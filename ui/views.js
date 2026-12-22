@@ -143,9 +143,9 @@ export function link({ state, error, net }) {
     ${ready ? connection(net) : offline(state, error)}
     ${ready ? net.health.map((h) => `<p class="warning">${esc(h.includes('MagicDNS') ? t('MagicDNS on the computer may not work. Connector uses the Tailscale address itself, so it is not affected.') : t(h))}</p>`).join('') : ''}
     ${choice(t('Appearance'), 'theme', options.theme, [
-      ['auto', t('Automatic')],
       ['light', t('Light')],
       ['dark', t('Dark')],
+      ['auto', t('Automatic')],
     ])}
     ${languages()}
     ${choice(t('Ask for the fingerprint or screen lock'), 'lock', options.lock && canLock ? 'on' : 'off', [

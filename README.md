@@ -53,7 +53,7 @@ Install the APK, run one command on the computer, scan the code it shows. The in
 | 📷 **Pair by scanning**     | One code, valid once and for five minutes. No password, no cable, no address to type.                     |
 | 🔒 **App lock**            | Asks for your fingerprint or screen lock before it shows a terminal.                                      |
 | ⏻ **Off when you want**    | `connector off` stops SSH on the computer, and it stays off until you turn it on again.                   |
-| 🌗 **Light and dark**      | Follows the phone, or stays the way you choose.                                                           |
+| 🌗 **Light and dark**      | Light from the start. Switch to dark, or let it follow the phone.                                         |
 
 ## Screenshots
 

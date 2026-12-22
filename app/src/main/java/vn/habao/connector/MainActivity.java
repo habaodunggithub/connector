@@ -42,6 +42,7 @@ public final class MainActivity extends Activity {
         store = getPreferences(MODE_PRIVATE);
         try { host = new JSONObject(store.getString("host", "")); }
         catch (JSONException notPaired) { host = null; }
+        startScreen();
         view = new WebView(this);
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         root.addView(view);
@@ -131,9 +132,19 @@ public final class MainActivity extends Activity {
         return wanted;
     }
 
+    /** Android draws the start screen before the app runs, so it has to know the theme from last time. */
+    private void startScreen() {
+        if (android.os.Build.VERSION.SDK_INT < 31) return;
+        String theme = options().optString("theme", "light");
+        getSystemService(android.app.UiModeManager.class).setApplicationNightMode(
+                theme.equals("dark") ? android.app.UiModeManager.MODE_NIGHT_YES
+                : theme.equals("light") ? android.app.UiModeManager.MODE_NIGHT_NO
+                : android.app.UiModeManager.MODE_NIGHT_AUTO);
+    }
+
     /** Hides the terminals behind a page in the theme that was chosen in the app. */
     private void cover() {
-        String theme = options().optString("theme", "auto");
+        String theme = options().optString("theme", "light");
         boolean dark = theme.equals("auto") ? isNight(getResources().getConfiguration()) : theme.equals("dark");
         int background = dark ? 0xFF0A0B0C : 0xFFE3E8E9;
         lock.lock(dark, background);
@@ -172,6 +183,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public String options() { return store.getString("options", "{}"); }
         @JavascriptInterface public void saveOptions(String options) {
             store.edit().putString("options", options).apply();
+            runOnUiThread(MainActivity.this::startScreen);
         }
         /** Matches the system bar icons to what the page draws behind them. */
         @JavascriptInterface public void look(boolean dark, String background) {

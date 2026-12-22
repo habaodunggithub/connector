@@ -81,7 +81,7 @@ export function toast(msg) {
 }
 
 // What the phone remembers between launches.
-export const options = { theme: 'auto', lang: 'en', lock: true, font: 12, ...JSON.parse(Connector.options?.() || '{}') }
+export const options = { theme: 'light', lang: 'en', lock: true, font: 12, ...JSON.parse(Connector.options?.() || '{}') }
 speak(options.lang)
 export function remember(change) {
   Object.assign(options, change)
