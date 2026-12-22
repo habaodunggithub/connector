@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/readme/icon.png" alt="Connector logo" width="128" height="128">
+  <img src=".github/readme/logo.png" alt="Connector logo" width="144" height="144">
 </p>
 
 <h1 align="center">Connector</h1>
