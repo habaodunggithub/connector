@@ -11,21 +11,22 @@ import {
   Plus,
 } from 'lucide'
 import { $, animate, btn, esc, icon, options, remember, tick } from './dom.js'
+import { t } from './i18n.js'
 import { historyReader } from './history.js'
 import { mobileKeyboard } from './keyboard.js'
 import { touchScroll } from './scroll.js'
 
 const KEYS = [
-  [Keyboard, 'keyboard', 'Bàn phím'],
+  [Keyboard, 'keyboard', 'Keyboard'],
   ['Esc', '\x1b'],
   ['Tab', '\t'],
   ['Ctrl', 'ctrl'],
   ['^C', '\x03'],
-  [ArrowUp, '\x1b[A', 'Lên'],
-  [ArrowDown, '\x1b[B', 'Xuống'],
-  [ArrowLeft, '\x1b[D', 'Trái'],
-  [ArrowRight, '\x1b[C', 'Phải'],
-  [ClipboardPaste, 'paste', 'Dán'],
+  [ArrowUp, '\x1b[A', 'Up'],
+  [ArrowDown, '\x1b[B', 'Down'],
+  [ArrowLeft, '\x1b[D', 'Left'],
+  [ArrowRight, '\x1b[C', 'Right'],
+  [ClipboardPaste, 'paste', 'Paste'],
   ['/', '/'],
   ['-', '-'],
   ['|', '|'],
@@ -52,7 +53,6 @@ export function terminalScreen({ request, step }) {
     queued = '',
     tabs = ''
 
-  newest.innerHTML = icon(ArrowDown) + 'Mới nhất'
   newest.onpointerdown = (e) => e.preventDefault()
   new ResizeObserver(() => fit?.fit()).observe(box)
 
@@ -120,7 +120,7 @@ export function terminalScreen({ request, step }) {
     const b = document.createElement('button')
     if (typeof face === 'string') b.textContent = face
     else b.innerHTML = icon(face)
-    if (label) b.setAttribute('aria-label', label)
+    if (label) b.dataset.label = label
     if (key === 'ctrl') b.id = 'ctrl'
     let timer,
       repeated = false
@@ -155,6 +155,8 @@ export function terminalScreen({ request, step }) {
 
     open(session) {
       token = session.token
+      newest.innerHTML = icon(ArrowDown) + t('Latest')
+      for (const b of document.querySelectorAll('#keys [data-label]')) b.setAttribute('aria-label', t(b.dataset.label))
       screen.hidden = false
       animate(screen, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], 220)
       term = new XTerm({
@@ -222,7 +224,7 @@ export function terminalScreen({ request, step }) {
     paint(session) {
       if (!term || !session) return
       const html =
-        btn('detach', ArrowLeft, '', 'circle', 'Rời terminal, giữ phiên chạy') +
+        btn('detach', ArrowLeft, '', 'circle', t('Leave the terminal, keep the session')) +
         `<b class="clip">${esc(session.name)}</b><div class="tabs">${
           session.windows.length > 1
             ? session.windows
@@ -232,8 +234,8 @@ export function terminalScreen({ request, step }) {
                 )
                 .join('')
             : ''
-        }${btn('newWindow', Plus, '', 'chip', 'Thêm cửa sổ')}</div>` +
-        btn('tools', Ellipsis, '', 'circle', 'Công cụ')
+        }${btn('newWindow', Plus, '', 'chip', t('New window'))}</div>` +
+        btn('tools', Ellipsis, '', 'circle', t('Tools'))
       if (html === tabs) return
       tabs = html
       $('#terminalBar').innerHTML = html

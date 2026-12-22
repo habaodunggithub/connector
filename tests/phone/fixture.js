@@ -21,8 +21,8 @@ const sessions = [
     win(1, 'fish', [pane(1, 'fish', CODE + '/Connector')]),
     win(2, 'vim', [pane(2, 'vim'), pane(3, 'htop', HOME, false)], false, 1),
   ]),
-  session(1, 'huấn luyện mô hình', 260, [win(3, 'python', [pane(4, 'python')])], 1),
-  session(2, 'web', 11000, [win(4, 'node', [pane(5, 'node')])]),
+  session(1, 'model training', 260, [win(3, 'python', [pane(4, 'python')])], 1),
+  session(2, 'website', 11000, [win(4, 'node', [pane(5, 'node')])]),
 ]
 const net = {
   host: 'linux-test',
@@ -40,7 +40,7 @@ const net = {
       tx: 210000,
       rx: 16384,
     },
-    { name: 'may-tinh-bang', os: 'android', ip: '100.64.0.3', online: false },
+    { name: 'tablet', os: 'android', ip: '100.64.0.3', online: false },
     { name: 'nas', os: 'linux', ip: '100.64.0.4', online: true },
   ],
   health: [],
@@ -48,11 +48,13 @@ const net = {
 const tree = {
   '/': ['etc/', 'home/', 'usr/'],
   '/home': ['test/'],
-  [HOME]: ['.config/', 'Code/', 'Tài liệu/', 'ghi-chú.md'],
-  [CODE]: ['Connector/', 'mô-hình-3d/', 'trang-web/', 'README.md'],
+  [HOME]: ['.config/', 'Code/', 'Documents/', 'notes.md'],
+  [CODE]: ['Connector/', 'model-training/', 'website/', 'README.md'],
   [CODE + '/Connector']: ['app/', 'docs/', 'host/', 'ui/', 'README.md', 'package.json', 'shot.png'],
   [CODE + '/Connector/app']: ['src/', 'build.gradle'],
 }
+// The window's name outlives a reload, also in a WebView without storage.
+const unpaired = () => (window.name ? window.name === 'new' : location.hash === '#new')
 const event = (name, value = '', wait = 120) => setTimeout(() => window.receive(name, value), wait)
 const reply = (value) => event('result', JSON.stringify(value))
 function browse({ path, hidden = false, query = '' }) {
@@ -78,8 +80,8 @@ async function history(r) {
   const lines = Array.from({ length: 1500 }, (_, i) => {
     const n = i + 1
     return n % 9 === 0
-      ? `\x1b[1;34m## Mục ${n / 9}\x1b[0m`
-      : `\x1b[2m${String(n).padStart(4)}\x1b[0m  dòng kết quả \x1b[32mđạt\x1b[0m ${'·'.repeat(n % 17)}`
+      ? `\x1b[1;34m## Part ${n / 9}\x1b[0m`
+      : `\x1b[2m${String(n).padStart(4)}\x1b[0m  tests/case \x1b[32mpassed\x1b[0m ${'·'.repeat(n % 17)}`
   })
   lines.push('Connector UI test', '\x1b[32mtest@linux-test\x1b[0m ~> ')
   while (lines.length < 1500 + rows) lines.push('')
@@ -93,9 +95,14 @@ async function history(r) {
   event('result', JSON.stringify({ history: answer, token: r.token }), 0)
 }
 const api = {
+  // Open the page with #new to see it before a computer is paired.
   config: () =>
-    JSON.stringify({ host: net.host, user: 'test', ip: net.ip, port: 22, home: HOME, projects: CODE }),
-  folders: () => '[]',
+    unpaired()
+      ? '{}'
+      : JSON.stringify({ host: net.host, user: 'test', ip: net.ip, port: 22, home: HOME }),
+  canLock: () => true,
+  cancelPairing: () => window.pairing?.({ error: 'The computer stopped pairing. Run connector pair again.' }),
+  folders: () => JSON.stringify([CODE]),
   saveFolders() {},
   // Like the Android side: one request at a time, answered in order.
   request(raw) {
@@ -107,8 +114,22 @@ const api = {
     const s = sessions.find((v) => v.token === r.token),
       w = s?.windows.find((v) => v.active)
     if (window.offline) {
-      event('failure', 'Không kết nối được SSH. Kiểm tra Tailscale và máy chủ.')
+      event('failure', 'The computer could not be reached. Check Tailscale on both devices, and that SSH is on there (connector on).\nconnection timed out')
       return
+    }
+    if (r.op === 'pair') {
+      // A code with AAAA is refused. window.wait keeps the question on the computer open.
+      const done = (answer) => {
+        if (answer.paired) window.name = 'paired'
+        reply(answer)
+      }
+      if (window.wait) window.pairing = done
+      else done(r.code.includes('AAAA') ? { error: 'The code is wrong or has expired.' } : { paired: true })
+      return
+    }
+    if (r.op === 'forget') {
+      window.name = 'new'
+      return reply({})
     }
     const select = (i) => s.windows.forEach((v, k) => (v.active = k === i))
     switch (r.op) {
@@ -119,12 +140,12 @@ const api = {
         tree[r.path + '/' + r.name] = []
         return reply({ directory: browse({ path: r.path + '/' + r.name }) })
       case 'read':
-        return reply({ file: { text: '# Ghi chú\n\nNội dung thử của ' + r.path, truncated: false } })
+        return reply({ file: { text: '# Notes\n\nSample text of ' + r.path, truncated: false } })
       case 'capture':
         return reply({
           sessions,
           token: s.token,
-          text: 'test@linux-test ~> make\nBước 1/3 xong\nBước 2/3 xong\nBước 3/3 xong\ntest@linux-test ~> ',
+          text: 'test@linux-test ~> make\nStep 1/3 done\nStep 2/3 done\nStep 3/3 done\ntest@linux-test ~> ',
         })
       case 'launch': {
         if (s) {
@@ -188,7 +209,7 @@ const api = {
     event('output', btoa(unescape(encodeURIComponent(data.replace(/\r/g, '\r\n')))), 5)
   },
   resize() {},
-  openApp: (name) => event('notice', 'Mở ' + name),
+  openApp: (name) => event('notice', 'Would open ' + name),
   bars: () => native?.bars() ?? JSON.stringify([28, 16].map((n) => n * devicePixelRatio)),
   night: () => native?.night() ?? matchMedia('(prefers-color-scheme: dark)').matches,
   look: (...a) => native?.look(...a),

@@ -1,10 +1,13 @@
 package vn.habao.connector;
 
 import android.annotation.SuppressLint;
+import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.net.Uri;
@@ -14,23 +17,31 @@ import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
-import java.io.*;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
     private WebView view;
     private SshConnection connection;
-    private JSONObject host;
+    private SharedPreferences store;
+    private volatile JSONObject host; // the paired computer, or null
+    private AppLock lock;
+    private final List<String> held = new ArrayList<>(); // requests made while locked
+    private PermissionRequest camera;
     private boolean destroyed;
     private volatile String bars = "[0,0]";
     private static final String ORIGIN = "https://connector.invalid/";
+    private static final String GUIDE = "https://github.com/habaodunggithub/connector#install";
 
     @Override @SuppressLint("SetJavaScriptEnabled")
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(getAssets().open("host.json")))) {
-            host = new JSONObject(reader.readLine());
-        } catch (Exception e) { throw new IllegalStateException("Run tools/configure.py before building", e); }
+        store = getPreferences(MODE_PRIVATE);
+        try { host = new JSONObject(store.getString("host", "")); }
+        catch (JSONException notPaired) { host = null; }
         view = new WebView(this);
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         root.addView(view);
@@ -49,7 +60,7 @@ public final class MainActivity extends Activity {
             });
         }
         setContentView(root);
-        connection = new SshConnection(getApplicationContext(), host, this::emit);
+        connection = new SshConnection(host, this::remember, this::emit);
         WebSettings settings = view.getSettings();
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
@@ -58,7 +69,8 @@ public final class MainActivity extends Activity {
         settings.setTextZoom(100);
         view.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
-                return true;
+                // The page starts over after pairing. It never goes anywhere else.
+                return !req.getUrl().toString().equals(ORIGIN + "index.html");
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
                 Uri uri = req.getUrl();
@@ -73,22 +85,93 @@ public final class MainActivity extends Activity {
                 return new WebResourceResponse("text/plain", "utf-8", null);
             }
         });
+        view.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                // Only the camera, to scan the code of a computer.
+                if (!ORIGIN.startsWith(request.getOrigin().toString()) || request.getResources().length != 1
+                        || !PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(request.getResources()[0])) {
+                    request.deny();
+                    return;
+                }
+                camera = request;
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) useCamera(true);
+                else requestPermissions(new String[] {Manifest.permission.CAMERA}, 1);
+            }
+        });
         view.addJavascriptInterface(new Bridge(), "Connector");
-        view.loadUrl(ORIGIN + "index.html");
+        lock = new AppLock(this, root, view, (english, vietnamese) ->
+                "vi".equals(options().optString("lang")) ? vietnamese : english, this::unlocked);
+        if (lockWanted()) cover();
+        else view.loadUrl(ORIGIN + "index.html");
+    }
+
+    private void useCamera(boolean allowed) {
+        if (camera == null) return;
+        if (allowed) camera.grant(new String[] {PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+        else camera.deny();
+        camera = null;
+    }
+
+    @Override public void onRequestPermissionsResult(int id, String[] names, int[] results) {
+        useCamera(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (request == AppLock.REQUEST) lock.answered(result);
+    }
+
+    private JSONObject options() {
+        try { return new JSONObject(store.getString("options", "{}")); }
+        catch (JSONException ex) { return new JSONObject(); }
+    }
+
+    private boolean lockWanted() {
+        boolean wanted = host != null && options().optBoolean("lock", true) && AppLock.available(this);
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!wanted);
+        return wanted;
+    }
+
+    /** Hides the terminals behind a page in the theme that was chosen in the app. */
+    private void cover() {
+        String theme = options().optString("theme", "auto");
+        boolean dark = theme.equals("auto") ? isNight(getResources().getConfiguration()) : theme.equals("dark");
+        int background = dark ? 0xFF0A0B0C : 0xFFE3E8E9;
+        lock.lock(dark, background);
+        barIcons(dark, background);
+    }
+
+    private void unlocked() {
+        if (view.getUrl() == null) view.loadUrl(ORIGIN + "index.html");
+        synchronized (held) {
+            held.forEach(connection::request);
+            held.clear();
+        }
+        emit("resume", "");
+    }
+
+    private void remember(JSONObject paired) {
+        host = paired;
+        SharedPreferences.Editor edit = store.edit();
+        (paired == null ? edit.remove("host") : edit.putString("host", paired.toString())).apply();
+    }
+
+    private String pins() {
+        JSONObject computer = host;
+        return (computer == null ? "" : computer.optString("ip")) + "_pins";
     }
 
     private final class Bridge {
         @JavascriptInterface public String folders() {
-            return getPreferences(MODE_PRIVATE).getString(host.optString("ip") + "_pins", "[]");
+            return store.getString(pins(), "[]");
         }
         @JavascriptInterface public void saveFolders(String pins) {
-            getPreferences(MODE_PRIVATE).edit().putString(host.optString("ip") + "_pins", pins).apply();
+            store.edit().putString(pins(), pins).apply();
         }
         @JavascriptInterface public String bars() { return bars; }
         @JavascriptInterface public boolean night() { return isNight(getResources().getConfiguration()); }
-        @JavascriptInterface public String options() { return getPreferences(MODE_PRIVATE).getString("options", "{}"); }
+        @JavascriptInterface public String options() { return store.getString("options", "{}"); }
         @JavascriptInterface public void saveOptions(String options) {
-            getPreferences(MODE_PRIVATE).edit().putString("options", options).apply();
+            store.edit().putString("options", options).apply();
         }
         /** Matches the system bar icons to what the page draws behind them. */
         @JavascriptInterface public void look(boolean dark, String background) {
@@ -109,19 +192,31 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void tick() {
             runOnUiThread(() -> view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP));
         }
-        @JavascriptInterface public String config() { return host.toString(); }
-        @JavascriptInterface public void request(String data) { connection.request(data); }
-        @JavascriptInterface public void send(String data) { connection.send(data); }
+        @JavascriptInterface public String config() { return host == null ? "{}" : host.toString(); }
+        @JavascriptInterface public boolean canLock() { return AppLock.available(MainActivity.this); }
+        @JavascriptInterface public void request(String data) {
+            synchronized (held) {
+                if (lock.isLocked()) held.add(data);
+                else connection.request(data);
+            }
+        }
+        @JavascriptInterface public void cancelPairing() { connection.cancelPairing(); }
+        @JavascriptInterface public void send(String data) { if (!lock.isLocked()) connection.send(data); }
         @JavascriptInterface public void resize(int cols, int rows) { connection.resize(cols, rows); }
         @JavascriptInterface public void hideKeyboard() { runOnUiThread(() ->
             getSystemService(android.view.inputmethod.InputMethodManager.class)
                 .hideSoftInputFromWindow(view.getWindowToken(), 0)); }
         @JavascriptInterface public void openApp(String target) {
             runOnUiThread(() -> {
-                String pkg = target.equals("tailscale") ? "com.tailscale.ipn" : "com.termux";
-                Intent intent = getPackageManager().getLaunchIntentForPackage(pkg);
-                if (intent != null) startActivity(intent);
-                else emit("notice", "Không tìm thấy ứng dụng trên điện thoại.");
+                Intent intent = target.equals("guide") ? new Intent(Intent.ACTION_VIEW, Uri.parse(GUIDE))
+                        : getPackageManager().getLaunchIntentForPackage(
+                                target.equals("tailscale") ? "com.tailscale.ipn" : "com.termux");
+                try {
+                    if (intent == null) throw new android.content.ActivityNotFoundException();
+                    startActivity(intent);
+                } catch (android.content.ActivityNotFoundException ex) {
+                    emit("notice", "This app is not on the phone.");
+                }
             });
         }
         @JavascriptInterface public void leave() { runOnUiThread(MainActivity.this::finish); }
@@ -158,7 +253,16 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() { emit("back", ""); }
-    @Override protected void onResume() { super.onResume(); emit("resume", ""); }
+    @Override protected void onStart() {
+        super.onStart();
+        if (lockWanted() && lock.isDue()) cover();
+    }
+    @Override protected void onStop() { super.onStop(); lock.stopped(); }
+    @Override protected void onResume() {
+        super.onResume();
+        if (lock.isLocked()) lock.resumed();
+        else emit("resume", "");
+    }
     @Override protected void onDestroy() {
         destroyed = true;
         connection.close();

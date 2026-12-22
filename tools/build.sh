@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [[ ! -d node_modules ]]; then npm ci --no-audit --no-fund; fi
+if [[ ! node_modules/.package-lock.json -nt package-lock.json ]]; then npm ci --no-audit --no-fund; fi
 npm run bundle
-python3 tools/configure.py
 ./gradlew :app:assembleRelease
 # Keep the app signing identity on this Linux account, outside the checkout.
 umask 077
@@ -18,3 +17,6 @@ fi
 "${ANDROID_HOME}/build-tools/35.0.0/apksigner" sign --ks "$keys/signing.p12" \
     --ks-pass "file:$keys/signing.pass" --out Connector.apk app/build/outputs/apk/release/app-release-unsigned.apk
 "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify Connector.apk
+# What the computer needs, for the release page.
+tar -czf connector-linux.tar.gz --owner=0 --group=0 --mode=755 --transform 's,^,connector-linux/,' \
+    -C host connector.py manage.py install.sh -C .. LICENSE

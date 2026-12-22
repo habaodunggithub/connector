@@ -1,6 +1,8 @@
 import { createElement } from 'lucide'
+import { locale, speak, t } from './i18n.js'
 
 export const $ = (sel) => document.querySelector(sel)
+/** The paired computer: user, ip, host, port, home. Empty before pairing. */
 export const host = JSON.parse(Connector.config())
 export const icon = (i) => createElement(i).outerHTML
 export const esc = (s) =>
@@ -14,7 +16,7 @@ export const row = (act, i, txt, note = '', cls = '') =>
   `<button class="item ${cls}" data-act="${esc(act)}">${icon(i)}<span class="grow">${esc(txt)}</span>${note ? `<small class="clip">${esc(note)}</small>` : ''}</button>`
 
 export const active = (list) => list.find((x) => x.active) || list[0]
-export const basename = (path) => path?.split('/').pop() || '/'
+export const basename = (path) => path.split('/').pop() || '/'
 /** Lets a long path wrap after a slash instead of in the middle of a name. */
 export const wrapPath = (path) => esc(path).replaceAll('/', '/<wbr>')
 
@@ -23,36 +25,33 @@ export const bytes = (n) => {
   return (n / 1024 ** i).toFixed(i ? 1 : 0) + ' ' + ['B', 'KB', 'MB', 'GB', 'TB'][i]
 }
 export const when = (timestamp) =>
-  new Date(timestamp * 1000).toLocaleString('vi-VN', {
+  new Date(timestamp * 1000).toLocaleString(locale(), {
     hour: '2-digit',
     minute: '2-digit',
     day: '2-digit',
     month: '2-digit',
   })
+export const windows = (n) => t(n === 1 ? '{n} window' : '{n} windows', { n })
 /** Elapsed time as [number, unit]. The number is null within the first minute. */
 export const elapsed = (seconds) =>
   seconds < 60
-    ? [null, 'Vừa xong']
+    ? [null, t('Just now')]
     : seconds < 3600
-      ? [Math.floor(seconds / 60), 'phút']
+      ? [Math.floor(seconds / 60), t('min')]
       : seconds < 86400
-        ? [Math.floor(seconds / 3600), 'giờ']
-        : [Math.floor(seconds / 86400), 'ngày']
+        ? [Math.floor(seconds / 3600), t('hours')]
+        : [Math.floor(seconds / 86400), t('days')]
 
 export function shortPath(path) {
-  for (const [base, label] of [
-    [host.projects, basename(host.projects)],
-    [host.home, '~'],
-  ])
-    if (base && (path === base || path.startsWith(base + '/'))) return label + path.slice(base.length)
-  return path
+  const { home } = host
+  return home && (path === home || path.startsWith(home + '/')) ? '~' + path.slice(home.length) : path
 }
 
 const NAME = /^[\p{L}\p{N}_][\p{L}\p{N}_ -]{0,39}$/u
 /** Returns what is wrong with a session name, or nothing when tmux will take it. */
 export function nameProblem(name, sessions) {
-  if (!NAME.test(name)) return 'Dùng chữ, số, dấu cách, _ hoặc -. Bắt đầu bằng chữ, số hoặc _.'
-  if (sessions.some((s) => s.name === name)) return 'Đã có phiên mang tên này.'
+  if (!NAME.test(name)) return t('Use letters, digits, spaces, _ or -. Start with a letter, a digit or _.')
+  if (sessions.some((s) => s.name === name)) return t('A session with this name already exists.')
 }
 /** A free session name taken from the folder it starts in. */
 export function nameFor(path, sessions) {
@@ -82,7 +81,8 @@ export function toast(msg) {
 }
 
 // What the phone remembers between launches.
-export const options = { theme: 'auto', font: 12, ...JSON.parse(Connector.options?.() || '{}') }
+export const options = { theme: 'auto', lang: 'en', lock: true, font: 12, ...JSON.parse(Connector.options?.() || '{}') }
+speak(options.lang)
 export function remember(change) {
   Object.assign(options, change)
   Connector.saveOptions?.(JSON.stringify(options))

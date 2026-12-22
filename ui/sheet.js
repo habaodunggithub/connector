@@ -1,12 +1,13 @@
 import { X } from 'lucide'
 import { $, btn, esc } from './dom.js'
+import { t } from './i18n.js'
 
 const sheet = $('#sheet')
 
 /** The one bottom sheet. Showing another replaces its content in place. */
 export function show(title, body) {
   sheet.style.transform = ''
-  sheet.innerHTML = `<div class="grab"><i></i><h2 class="grow">${esc(title)}</h2>${btn('cancel', X, '', 'circle', 'Đóng')}</div><div class="body">${body}</div>`
+  sheet.innerHTML = `<div class="grab"><i></i><h2 class="grow">${esc(title)}</h2>${btn('cancel', X, '', 'circle', t('Close'))}</div><div class="body">${body}</div>`
   sheet.classList.toggle('night', !$('#console').hidden)
   if (!sheet.open) sheet.showModal()
 }
@@ -14,10 +15,10 @@ export const hide = () => sheet.close()
 export const isOpen = () => sheet.open
 
 /** A sheet with one text field. `accept` returns a message to refuse the value. */
-export function ask(title, { value = '', placeholder = '', submit, accept }) {
+export function ask(title, { value = '', placeholder = '', keyboard = 'text', submit, accept }) {
   show(
     title,
-    `<form><input aria-label="${esc(title)}" spellcheck="false" autocomplete="off" autocapitalize="off" value="${esc(value)}" placeholder="${esc(placeholder)}">
+    `<form><input inputmode="${keyboard}" aria-label="${esc(title)}" spellcheck="false" autocomplete="off" autocapitalize="off" value="${esc(value)}" placeholder="${esc(placeholder)}">
     <p class="problem"></p><button class="solid full" type="submit">${esc(submit)}</button></form>`,
   )
   const form = sheet.querySelector('form'),

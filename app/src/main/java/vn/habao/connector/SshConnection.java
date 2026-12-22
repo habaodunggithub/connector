@@ -1,17 +1,18 @@
 package vn.habao.connector;
 
-import android.content.Context;
 import android.util.Base64;
 import com.jcraft.jsch.*;
 import java.io.*;
 import java.util.concurrent.*;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import org.json.JSONObject;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 final class SshConnection {
-    private final Context context;
-    private final JSONObject host;
+    private volatile JSONObject host; // null until paired
+    private final Pairing pairing = new Pairing();
+    private final Consumer<JSONObject> remember;
     private final BiConsumer<String, String> emit;
     private final ExecutorService control = Executors.newSingleThreadExecutor();
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
@@ -21,17 +22,38 @@ final class SshConnection {
     private volatile OutputStream input;
     private volatile boolean closed;
 
-    SshConnection(Context context, JSONObject host, BiConsumer<String, String> emit) {
-        this.context = context;
+    /** `remember` stores the paired computer, or forgets it when given null. */
+    SshConnection(JSONObject host, Consumer<JSONObject> remember, BiConsumer<String, String> emit) {
         this.host = host;
+        this.remember = remember;
         this.emit = emit;
     }
+
+    private DeviceIdentity identity() throws Exception {
+        if (identity == null) identity = new DeviceIdentity();
+        return identity;
+    }
+
+    /** Talks to `connector pair` on the computer. A failure leaves the present computer in place. */
+    private JSONObject pair(String code) throws Exception {
+        JSONObject answer = new JSONObject();
+        try {
+            JSONObject found = pairing.run(code, identity().publicKey());
+            disconnect();
+            host = found;
+            remember.accept(found);
+            return answer.put("paired", true);
+        } catch (IOException | org.json.JSONException ex) {
+            return answer.put("error", ex.getMessage());
+        }
+    }
+
+    void cancelPairing() { pairing.cancel(); }
 
     private void connect() throws Exception {
         if (session != null && session.isConnected()) return;
         JSch client = new JSch();
-        if (identity == null) identity = new DeviceIdentity(context);
-        client.addIdentity(identity, null);
+        client.addIdentity(identity(), null);
         String ip = host.getString("ip");
         int port = host.getInt("port");
         String knownHost = (port == 22 ? ip : "[" + ip + "]:" + port) + " " + host.getString("key") + "\n";
@@ -64,6 +86,17 @@ final class SshConnection {
                     emit.accept("detached", "");
                     return;
                 }
+                if (op.equals("pair")) {
+                    emit.accept("result", pair(request.getString("code")).toString());
+                    return;
+                }
+                if (op.equals("forget")) {
+                    disconnect();
+                    host = null;
+                    remember.accept(null);
+                    emit.accept("result", "{}");
+                    return;
+                }
                 connect();
                 channel = (ChannelExec) session.openChannel("exec");
                 String command = "connector " + Base64.encodeToString(raw.getBytes(UTF_8),
@@ -90,12 +123,12 @@ final class SshConnection {
                 disconnect();
                 String msg = String.valueOf(ex.getMessage());
                 if (msg.contains("Auth fail") || msg.contains("auth fail"))
-                    msg = "Máy chủ từ chối khóa SSH. Hãy kiểm tra IP Tailscale của điện thoại và ghép lại khóa qua USB.";
+                    msg = "The computer does not accept this phone. Pair it again with connector pair.";
                 else if (msg.contains("HostKey") || msg.contains("host key"))
-                    msg = "Khóa máy chủ không khớp. Hãy kiểm tra lại máy Linux.";
+                    msg = "The computer’s SSH key has changed. If you know why, pair again.";
                 else if (ex instanceof org.json.JSONException)
-                    msg = "Máy chủ không trả về dữ liệu Connector. Hãy kiểm tra cấu hình SSH.";
-                else msg = "Không kết nối được SSH. Kiểm tra Tailscale và máy chủ. " + msg;
+                    msg = "The computer gave an unexpected answer. Run install.sh there again.";
+                else msg = "The computer could not be reached. Check Tailscale on both devices, and that SSH is on there (connector on).\n" + msg;
                 emit.accept("failure", msg);
             } finally {
                 if (channel != null) channel.disconnect();
@@ -112,12 +145,12 @@ final class SshConnection {
                 int n = output.read(buf);
                 if (n < 0) break;
                 data.write(buf, 0, n);
-                if (data.size() > 2097152) throw new IOException("Phản hồi quá lớn.");
+                if (data.size() > 2097152) throw new IOException("The answer is too long.");
             } else if (channel.isEOF() || channel.isClosed()) {
                 break;
             } else Thread.sleep(15);
         }
-        if (!channel.isEOF() && !channel.isClosed()) throw new IOException("Quá thời gian chờ.");
+        if (!channel.isEOF() && !channel.isClosed()) throw new IOException("The computer took too long to answer.");
         return data.toString("UTF-8");
     }
 
@@ -176,6 +209,7 @@ final class SshConnection {
 
     synchronized void close() {
         closed = true;
+        pairing.cancel();
         control.execute(this::disconnect);
         control.shutdown();
         writer.shutdownNow();

@@ -14,7 +14,7 @@ await build({
 copyFileSync('ui/index.html', outdir + '/index.html')
 writeFileSync(
   outdir + '/licenses.txt',
-  ['@xterm/xterm', '@xterm/addon-fit', 'lucide', '@fontsource/lexend', '@fontsource-variable/doto']
+  ['@xterm/xterm', '@xterm/addon-fit', 'jsqr', 'lucide', '@fontsource/lexend', '@fontsource-variable/doto']
     .map((name) => name + '\n' + readFileSync('node_modules/' + name + '/LICENSE', 'utf8'))
     .join('\n\n'),
 )

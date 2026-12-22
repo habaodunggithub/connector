@@ -33,9 +33,11 @@ import {
 } from './dom.js'
 import { folderBrowser } from './folders.js'
 import { holdable, pullToRefresh } from './gestures.js'
+import { speak, t } from './i18n.js'
+import { pairing, welcome } from './pair.js'
 import { ask, hide, isOpen, show } from './sheet.js'
 import { terminalScreen } from './terminal.js'
-import { home, link } from './views.js'
+import { home, languages, link } from './views.js'
 
 const dash = $('#dashboard'),
   dock = $('#dock')
@@ -66,6 +68,10 @@ function request(op, data = {}) {
 
 const terminal = terminalScreen({ request, step: (direction) => change(direction) })
 const folders = folderBrowser({ request, render, open: openTerminal })
+const pair = pairing((code) => {
+  pair.waiting()
+  request('pair', { code })
+})
 const pull = pullToRefresh(dash, () => action('refresh'))
 
 /* Drawing */
@@ -96,8 +102,9 @@ function render() {
       return
     }
   }
-  const html =
-    page === 'link'
+  const html = !host.ip
+    ? welcome(languages())
+    : page === 'link'
       ? link({ state, error, net })
       : page === 'folders' && state === 'ready'
         ? folders.html()
@@ -109,20 +116,20 @@ function render() {
 
 /** Two places and, between them, the terminal: the one thing this app is for. */
 function drawDock() {
-  const ready = state === 'ready'
+  const ready = state === 'ready' && !!host.ip
   dock.hidden = page === 'link' || !ready
   if (!ready) return
   const last = sessions[0]
   const [act, i, label] =
     page === 'folders'
-      ? ['here', Terminal, 'Mở ở đây']
+      ? ['here', Terminal, t('Open here')]
       : last
         ? ['open:' + last.token, Terminal, last.name]
-        : ['create', Plus, 'Phiên mới']
+        : ['create', Plus, t('New session')]
   const html =
-    btn('home', LayoutGrid, '', 'circle ' + (page === 'home' ? 'on' : ''), 'Phiên') +
-    btn(act, i, label, 'capsule', act.startsWith('open') ? 'Mở tiếp ' + label : label) +
-    btn('folders', Folder, '', 'circle ' + (page === 'folders' ? 'on' : ''), 'Thư mục')
+    btn('home', LayoutGrid, '', 'circle ' + (page === 'home' ? 'on' : ''), t('Sessions')) +
+    btn(act, i, label, 'capsule', act.startsWith('open') ? t('Continue {name}', { name: label }) : label) +
+    btn('folders', Folder, '', 'circle ' + (page === 'folders' ? 'on' : ''), t('Folders'))
   if (html !== docked) dock.innerHTML = docked = html
 }
 
@@ -141,18 +148,14 @@ function go(next) {
 /* Sheets */
 
 function create() {
-  const places = [
-    [host.home || '~', 'Home'],
-    [host.projects, basename(host.projects)],
-    ...folders.pins.map((p) => [p, basename(p)]),
-  ].filter(([p]) => p)
+  const places = [[host.home || '~', t('Home')], ...folders.pins.map((p) => [p, basename(p)])]
   show(
-    'Phiên mới',
-    `<input id="name" aria-label="Tên phiên" placeholder="Tên phiên, để trống cũng được" maxlength="40" autocapitalize="off" autocomplete="off" spellcheck="false">
+    t('New session'),
+    `<input id="name" aria-label="${t('Session name')}" placeholder="${t('Session name (optional)')}" maxlength="40" autocapitalize="off" autocomplete="off" spellcheck="false">
     <p class="problem"></p>
-    <h3>Bắt đầu tại</h3>
+    <h3>${t('Start in')}</h3>
     ${places.map(([p, label]) => row('launch:' + p, Folder, label, ['~', label].includes(shortPath(p)) ? '' : shortPath(p))).join('')}
-    ${row('folders', Plus, 'Thư mục khác')}`,
+    ${row('folders', Plus, t('Another folder'))}`,
   )
 }
 function launch(path) {
@@ -171,20 +174,20 @@ function manage(s) {
   const cwd = active(active(s.windows).panes).cwd
   show(
     s.name,
-    `<p>Tạo lúc ${esc(when(s.created))}${s.clients ? ` · ${s.clients} thiết bị đang mở` : ''}</p>
+    `<p>${esc(t('Created {time}', { time: when(s.created) }))}${s.clients ? ' · ' + t(s.clients === 1 ? 'open on {n} device' : 'open on {n} devices', { n: s.clients }) : ''}</p>
     <pre id="peek" class="text" hidden></pre>` +
-      row('open:' + s.token, SquareTerminal, 'Mở terminal', '', 'strong') +
-      (cwd ? row('cwd:' + cwd, Folder, 'Xem thư mục', shortPath(cwd)) : '') +
-      row('rename', Pencil, 'Đổi tên') +
-      row('kill', Trash2, 'Kết thúc phiên', '', 'red'),
+      row('open:' + s.token, SquareTerminal, t('Open terminal'), '', 'strong') +
+      (cwd ? row('cwd:' + cwd, Folder, t('Show folder'), shortPath(cwd)) : '') +
+      row('rename', Pencil, t('Rename')) +
+      row('kill', Trash2, t('End session'), '', 'red'),
   )
   request('capture', { token: s.token })
 }
 
 function rename(s) {
-  ask('Đổi tên phiên', {
+  ask(t('Rename session'), {
     value: s.name,
-    submit: 'Lưu tên',
+    submit: t('Save'),
     accept(value) {
       const name = value.trim().normalize('NFC')
       if (name === s.name) return
@@ -201,10 +204,10 @@ function tools(s) {
     `<button class="tile" data-act="${act}"><i>${icon(i)}</i>${label}</button>`
   show(
     s.name,
-    `<div class="tiles">${tile('text', Copy, 'Sao chép')}${tile('right', Columns2, 'Chia dọc')}${tile('below', Rows2, 'Chia ngang')}${w.panes.length > 1 ? tile('zoom', Maximize, 'Phóng to') : tile('newWindow', Plus, 'Cửa sổ')}</div>
+    `<div class="tiles">${tile('text', Copy, t('Copy'))}${tile('right', Columns2, t('Split right'))}${tile('below', Rows2, t('Split below'))}${w.panes.length > 1 ? tile('zoom', Maximize, t('Zoom')) : tile('newWindow', Plus, t('Window'))}</div>
     ${
       w.panes.length > 1
-        ? `<h3>Khung trong ${esc(w.name)}</h3>` +
+        ? `<h3>${esc(t('Panes in {name}', { name: w.name }))}</h3>` +
           w.panes
             .map((p) =>
               row('pane:' + p.id, Terminal, p.cmd, p.cwd ? basename(p.cwd) : '', p.active ? 'here' : ''),
@@ -212,15 +215,16 @@ function tools(s) {
             .join('')
         : ''
     }
-    <div class="item size">${icon(ALargeSmall)}<span class="grow">Cỡ chữ</span>
-      <button class="circle" data-act="font:-1" aria-label="Chữ nhỏ hơn">−</button><output id="size">${options.font}</output><button class="circle" data-act="font:1" aria-label="Chữ lớn hơn">+</button></div>`,
+    <div class="item size">${icon(ALargeSmall)}<span class="grow">${t('Text size')}</span>
+      <button class="circle" data-act="font:-1" aria-label="${t('Smaller text')}">−</button><output id="size">${options.font}</output><button class="circle" data-act="font:1" aria-label="${t('Larger text')}">+</button></div>`,
   )
 }
 
 /* Actions */
 
 function refresh() {
-  if (busy('status')) return
+  if (!host.ip) pull.done()
+  if (!host.ip || busy('status')) return
   if (state !== 'ready') {
     state = 'loading'
     error = ''
@@ -232,7 +236,7 @@ function refresh() {
 function openTerminal(token) {
   const s = find(token)
   if (!s) {
-    toast('Phiên đã kết thúc.')
+    toast(t('The session has ended.'))
     refresh()
     return
   }
@@ -271,6 +275,7 @@ function action(act) {
       break
     case 'tailscale':
     case 'termux':
+    case 'guide':
       Connector.openApp(op)
       break
     case 'home':
@@ -300,6 +305,42 @@ function action(act) {
       look()
       render()
       break
+    case 'lang':
+      remember({ lang: arg })
+      speak(arg)
+      docked = ''
+      render()
+      break
+    case 'lock':
+      remember({ lock: arg === 'on' })
+      render()
+      break
+    case 'scan':
+      hide()
+      pair.scan()
+      break
+    case 'type':
+      hide()
+      pair.type()
+      break
+    case 'stopScan':
+      pair.close()
+      break
+    case 'stopPairing':
+      Connector.cancelPairing?.()
+      hide()
+      break
+    case 'forget':
+      show(
+        t('Forget {name}?', { name: host.host }),
+        `<p>${t('To use it again you have to pair again. To take away this phone’s access, also run {command} on the computer.', { command: '<code>connector unpair</code>' })}</p>
+        <div class="between">${btn('cancel', null, t('Cancel'), 'outline grow')}${btn('forgetNow', null, t('Forget'), 'danger grow')}</div>`,
+      )
+      break
+    case 'forgetNow':
+      hide()
+      request('forget')
+      break
     case 'disconnect':
       if (!busy(op)) request(op)
       break
@@ -323,9 +364,9 @@ function action(act) {
       const s = find(chosen)
       if (s)
         show(
-          `Kết thúc “${s.name}”?`,
-          `<p>Mọi chương trình trong phiên sẽ dừng. Không thể hoàn tác.</p>
-          <div class="between">${btn('cancel', null, 'Hủy', 'outline grow')}${btn('confirm', null, 'Kết thúc', 'danger grow')}</div>`,
+          t('End “{name}”?', { name: s.name }),
+          `<p>${t('Every program in the session stops. This cannot be undone.')}</p>
+          <div class="between">${btn('cancel', null, t('Cancel'), 'outline grow')}${btn('confirm', null, t('End'), 'danger grow')}</div>`,
         )
       break
     }
@@ -382,19 +423,19 @@ function captured(result, token) {
   const text = result.text
   if (terminal.isOpen) {
     if (result.error || !text) {
-      toast(result.error || 'Khung này đang trống.')
+      toast(result.error || t('This pane is empty.'))
       return
     }
     show(
-      'Sao chép',
-      `<pre class="text tall">${esc(text)}</pre><button class="solid full" id="copyAll">Sao chép tất cả</button>`,
+      t('Copy'),
+      `<pre class="text tall">${esc(text)}</pre><button class="solid full" id="copyAll">${t('Copy all')}</button>`,
     )
     const box = $('#sheet pre')
     box.scrollTop = box.scrollHeight
     $('#copyAll').onclick = () => {
       Connector.copy?.(text)
       hide()
-      toast('Đã sao chép')
+      toast(t('Copied'))
     }
   } else if (text && isOpen() && token === chosen && $('#peek')) {
     $('#peek').textContent = text.split('\n').slice(-6).join('\n')
@@ -403,6 +444,10 @@ function captured(result, token) {
 }
 
 function answered({ op, token, path }, result) {
+  if (result.error) result.error = t(result.error)
+  if (op === 'pair' && result.error) return pair.failed(result.error)
+  // Everything here belongs to one computer, so start over with the new one, or with none.
+  if (op === 'pair' || op === 'forget') return location.reload()
   if (op === 'scrollEnd') {
     terminal.scrollEnded()
     if (result.error) toast(result.error)
@@ -442,8 +487,8 @@ function answered({ op, token, path }, result) {
     openTerminal(result.opened)
     return
   }
-  if (op === 'rename') toast('Đã đổi tên')
-  if (op === 'kill') toast('Đã kết thúc phiên')
+  if (op === 'rename') toast(t('Renamed'))
+  if (op === 'kill') toast(t('Session ended'))
   if (terminal.isOpen) terminal.paint(find(terminal.token))
   render()
 }
@@ -455,22 +500,24 @@ window.receive = (event, value) => {
       terminal.output(value)
       return
     case 'back':
-      if (isOpen()) hide()
+      if (pair.isOpen) pair.close()
+      else if (isOpen()) hide()
       else if (terminal.isOpen) action('detach')
       else if (page === 'folders' && state === 'ready' && folders.back()) return
       else if (page !== 'home') go('home')
       else Connector.leave()
       return
     case 'resume':
+      look()
       if (terminal.isOpen || state === 'off') return
       if (state === 'error' || page !== 'folders') refresh()
       return
     case 'notice':
-      toast(value)
+      toast(t(value))
       return
     case 'paste':
       if (value) terminal.paste(value)
-      else toast('Bộ nhớ tạm đang trống.')
+      else toast(t('The clipboard is empty.'))
       return
     case 'bars':
       bars(value)
@@ -493,7 +540,7 @@ window.receive = (event, value) => {
     if (!terminal.isOpen) refresh()
   } else if (event === 'failure' || event === 'disconnected') {
     state = event === 'failure' ? 'error' : 'off'
-    error = value
+    error = value.split('\n').map((line) => t(line)).join(' ')
     sessions = []
     net = system = null
     folders.reset()

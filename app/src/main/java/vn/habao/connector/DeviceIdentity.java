@@ -1,26 +1,23 @@
 package vn.habao.connector;
 
-import android.content.Context;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import com.jcraft.jsch.Identity;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.security.*;
 import java.security.interfaces.RSAPublicKey;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 
-/** JSch signs through AndroidKeyStore. Only the public half is exported for USB pairing. */
+/** JSch signs through AndroidKeyStore. Only the public half leaves the phone, when it is paired. */
 final class DeviceIdentity implements Identity {
     private static final String ALIAS = "connector-ssh-v1";
     private final PrivateKey key;
     private final byte[] blob;
 
-    DeviceIdentity(Context context) throws Exception {
+    DeviceIdentity() throws Exception {
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
         ks.load(null);
         if (!ks.containsAlias(ALIAS)) {
@@ -36,13 +33,9 @@ final class DeviceIdentity implements Identity {
         RSAPublicKey pub = (RSAPublicKey) ks.getCertificate(ALIAS).getPublicKey();
         blob = pack("ssh-rsa".getBytes(US_ASCII), pub.getPublicExponent().toByteArray(),
                     pub.getModulus().toByteArray());
-        File dir = context.getExternalFilesDir(null);
-        if (dir != null) {
-            try (FileOutputStream out = new FileOutputStream(new File(dir, "connector.pub"))) {
-                out.write(("ssh-rsa " + Base64.encodeToString(blob, Base64.NO_WRAP)).getBytes(US_ASCII));
-            }
-        }
     }
+
+    String publicKey() { return "ssh-rsa " + Base64.encodeToString(blob, Base64.NO_WRAP); }
 
     private static byte[] pack(byte[]... parts) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

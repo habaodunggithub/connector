@@ -11,20 +11,23 @@ import {
   Settings2,
   Smartphone,
   SquareTerminal,
+  Trash2,
   Unplug,
 } from 'lucide'
 import logo from './logo.webp'
-import { active, btn, bytes, elapsed, esc, host, icon, options, row } from './dom.js'
+import { active, btn, bytes, elapsed, esc, host, icon, options, row, windows } from './dom.js'
+import { t } from './i18n.js'
 
 export const peerOf = (net) => net?.peers.find((p) => p.current)
 const routeName = (p) =>
-  !p?.active ? '' : p.direct ? 'Trực tiếp' : p.relay ? 'Qua ' + p.relay.toUpperCase() : ''
-const STATUS = {
-  ready: 'Đã kết nối',
-  loading: 'Đang kết nối…',
-  off: 'Đã ngắt SSH',
-  error: 'Mất kết nối',
-}
+  !p?.active ? '' : p.direct ? t('Direct') : p.relay ? t('Through {place}', { place: p.relay.toUpperCase() }) : ''
+const status = (state) =>
+  ({
+    ready: t('Connected'),
+    loading: t('Connecting…'),
+    off: t('Disconnected'),
+    error: t('No connection'),
+  })[state]
 
 /** CPU load over the last 15, 5 and 1 minutes, the three averages Linux keeps. */
 function loadCurve(load) {
@@ -36,7 +39,7 @@ function loadCurve(load) {
     return `C${mid} ${ys[i]} ${mid} ${ys[i + 1]} ${xs[i + 1]} ${ys[i + 1]}`
   }
   const labels = ['15′', '5′', '1′']
-  return `<svg class="curve" viewBox="0 0 340 166" role="img" aria-label="Tải CPU trung bình: 15 phút ${load[2]}%, 5 phút ${load[1]}%, 1 phút ${load[0]}%">
+  return `<svg class="curve" viewBox="0 0 340 166" role="img" aria-label="${t('Average CPU load: {a}% over 15 minutes, {b}% over 5, {c}% over 1', { a: load[2], b: load[1], c: load[0] })}">
     <path class="dots" d="M0 108H340M0 ${ys[0]}H${xs[0]}M${xs[2]} ${ys[2]}H340M${xs[2]} ${ys[2]}V126"/>
     <path class="line" d="M${xs[0]} ${ys[0]}${bend(0)}${bend(1)}"/>
     <circle class="lens" cx="${xs[2]}" cy="${ys[2]}" r="13"/><circle class="core" cx="${xs[2]}" cy="${ys[2]}" r="2.6"/>
@@ -44,26 +47,26 @@ function loadCurve(load) {
   </svg>`
 }
 
-const stat = (label, value, note = '') =>
+const stat = (label, value, limited, note = '') =>
   value == null
     ? ''
-    : `<div><dt class="${label !== 'Pin' && value >= 90 ? 'high' : ''}">${label}</dt><dd>${value}<small>%${note}</small></dd></div>`
+    : `<div><dt class="${limited && value >= 90 ? 'high' : ''}">${label}</dt><dd>${value}<small>%${note}</small></dd></div>`
 
 function hero(net, system) {
   const route = routeName(peerOf(net))
   const load = system?.load
-  return `<button class="hero aura sea" data-act="link" aria-label="Chi tiết kết nối">
-    <span class="between"><span class="live">${STATUS.ready}</span>${route ? `<span class="tag">${esc(route)}</span>` : ''}</span>
-    ${load ? `<span class="reading"><span>Tải CPU</span><b class="dot">${load[0]}<small>%</small></b></span>${loadCurve(load)}` : ''}
-    ${system ? `<dl>${stat('RAM', system.memory)}${stat('Ổ đĩa', system.disk)}${stat('Pin', system.battery, system.charging ? ' ⚡︎' : '')}</dl>` : `<span class="quiet">${esc(host.user)}@${esc(host.ip)}</span>`}
+  return `<button class="hero aura sea" data-act="link" aria-label="${t('Connection details')}">
+    <span class="between"><span class="live">${status('ready')}</span>${route ? `<span class="tag">${esc(route)}</span>` : ''}</span>
+    ${load ? `<span class="reading"><span>${t('CPU load')}</span><b class="dot">${load[0]}<small>%</small></b></span>${loadCurve(load)}` : ''}
+    ${system ? `<dl>${stat(t('Memory'), system.memory, true)}${stat(t('Disk'), system.disk, true)}${stat(t('Battery'), system.battery, false, system.charging ? ' ⚡︎' : '')}</dl>` : `<span class="quiet">${esc(host.user)}@${esc(host.ip)}</span>`}
   </button>`
 }
 
 function offline(state, error) {
   return `<section class="hero aura ${state === 'error' ? 'ember' : 'mist'} ${state === 'loading' ? 'breathe' : ''}">
-    <h2>${STATUS[state]}</h2>
-    <p>${esc(error || (state === 'off' ? 'Các phiên tmux vẫn chạy trên máy chủ.' : 'Đang tìm máy chủ qua Tailscale.'))}</p>
-    ${state === 'loading' ? '' : `<div class="between">${btn('refresh', Plug, 'Kết nối lại', 'solid')}${btn('tailscale', ExternalLink, 'Tailscale', 'outline')}</div>`}
+    <h2>${status(state)}</h2>
+    <p>${esc(error || (state === 'off' ? t('Your sessions keep running on the computer.') : t('Looking for the computer through Tailscale.')))}</p>
+    ${state === 'loading' ? '' : `<div class="between">${btn('refresh', Plug, t('Reconnect'), 'solid')}${btn('tailscale', ExternalLink, 'Tailscale', 'outline')}</div>`}
   </section>`
 }
 
@@ -75,22 +78,22 @@ function sessionBlob(s, now) {
   const [n, unit] = elapsed(now - s.activity)
   const cmd = active(w.panes).cmd
   return `<article class="blob aura ${hue(s)}">
-    <button class="hit" data-act="open:${esc(s.token)}" data-hold="more:${esc(s.token)}" aria-label="Mở ${esc(s.name)}">
+    <button class="hit" data-act="open:${esc(s.token)}" data-hold="more:${esc(s.token)}" aria-label="${esc(t('Open {name}', { name: s.name }))}">
       <b class="name">${esc(s.name)}</b>
-      <span class="quiet clip">${esc(cmd)}${s.windows.length > 1 ? ` · ${s.windows.length} cửa sổ` : ''}</span>
+      <span class="quiet clip">${esc(cmd)}${s.windows.length > 1 ? ` · ${windows(s.windows.length)}` : ''}</span>
       <span class="idle">${n === null ? `<span>${unit}</span>` : `<b class="dot">${n}</b><small>${unit}</small>`}</span>
     </button>
-    ${btn('more:' + s.token, Ellipsis, '', 'circle', 'Quản lý ' + s.name)}
+    ${btn('more:' + s.token, Ellipsis, '', 'circle', t('Manage {name}', { name: s.name }))}
   </article>`
 }
 
 export function home({ state, error, sessions, net, system, now }) {
   return `<header class="hello"><img class="logo" src="${logo}" alt="" /><div class="grow"><span>${esc(host.user)}</span><h1 class="clip">${esc(net?.host || host.host)}</h1></div>
-    ${btn('link', Settings2, '', 'circle', 'Kết nối và cài đặt')}</header>
+    ${btn('link', Settings2, '', 'circle', t('Connection and settings'))}</header>
     ${
       state === 'ready'
-        ? `${hero(net, system)}<section class="grid" aria-label="Phiên tmux">${sessions.map((s) => sessionBlob(s, now)).join('')}
-          <button class="blob add ${sessions.length ? '' : 'wide'}" data-act="create" aria-label="Phiên mới">${icon(Plus)}${sessions.length ? '' : '<span>Tạo phiên đầu tiên</span>'}</button></section>`
+        ? `${hero(net, system)}<section class="grid" aria-label="${t('tmux sessions')}">${sessions.map((s) => sessionBlob(s, now)).join('')}
+          <button class="blob add ${sessions.length ? '' : 'wide'}" data-act="create" aria-label="${t('New session')}">${icon(Plus)}${sessions.length ? '' : `<span>${t('Start your first session')}</span>`}</button></section>`
         : offline(state, error)
     }`
 }
@@ -103,43 +106,55 @@ function connection(net) {
   const node = (i, name, ip) =>
     `<div class="node"><i>${icon(i)}</i><b class="clip">${esc(name)}</b><small>${esc(ip)}</small></div>`
   return `<section class="hero aura dusk">
-    <span class="between"><span class="live">${STATUS.ready}</span>${routeName(p) ? `<span class="tag">${esc(routeName(p))}</span>` : ''}</span>
-    <div class="wire">${node(Smartphone, p?.name || 'Điện thoại', p?.ip || '—')}${node(Laptop, net.host, net.ip || host.ip)}</div>
-    ${p ? `<div class="between flow"><span>Máy chủ gửi <b>${bytes(p.tx)}</b></span><span>Nhận <b>${bytes(p.rx)}</b></span></div>` : ''}
+    <span class="between"><span class="live">${status('ready')}</span>${routeName(p) ? `<span class="tag">${esc(routeName(p))}</span>` : ''}</span>
+    <div class="wire">${node(Smartphone, p?.name || t('Phone'), p?.ip || '—')}${node(Laptop, net.host, net.ip || host.ip)}</div>
+    ${p ? `<div class="between flow"><span>${t('Computer sent')} <b>${bytes(p.tx)}</b></span><span>${t('Received')} <b>${bytes(p.rx)}</b></span></div>` : ''}
   </section>`
 }
 
 function devices(net) {
   const others = net.peers.filter((p) => !p.current)
   return others.length
-    ? `<h3>Thiết bị khác</h3><section class="panel">${others
+    ? `<h3>${t('Other devices')}</h3><section class="panel">${others
         .map(
           (d) => `<div class="item">${icon(/android|ios/i.test(d.os) ? Smartphone : Monitor)}
           <span class="grow"><span class="clip">${esc(d.name)}</span><small>${esc(d.ip)}</small></span>
-          <small class="${d.online ? 'live' : ''}">${d.online ? 'Online' : 'Offline'}</small></div>`,
+          <small class="${d.online ? 'live' : ''}">${d.online ? t('Online') : t('Offline')}</small></div>`,
         )
         .join('')}</section>`
     : ''
 }
 
+const choice = (title, act, chosen, list) =>
+  `<h3>${title}</h3><div class="segment" role="group" aria-label="${title}">${list
+    .map(([id, label]) => `<button data-act="${act}:${id}" aria-pressed="${chosen === id}">${label}</button>`)
+    .join('')}</div>`
+/** Each language under its own name, so it can be found from the other one. */
+export const languages = () =>
+  choice(t('Language'), 'lang', options.lang, [
+    ['en', 'English'],
+    ['vi', 'Tiếng Việt'],
+  ])
+
 export function link({ state, error, net }) {
+  const canLock = Connector.canLock?.() ?? true
   const ready = state === 'ready'
-  return `<header class="bar">${btn('home', ArrowLeft, '', 'circle', 'Quay lại')}<h1>Kết nối</h1>${btn('refresh', RefreshCw, '', 'circle', 'Làm mới')}</header>
+  return `<header class="bar">${btn('home', ArrowLeft, '', 'circle', t('Back'))}<h1>${t('Settings')}</h1>${btn('refresh', RefreshCw, '', 'circle', t('Refresh'))}</header>
     ${ready ? connection(net) : offline(state, error)}
-    ${ready ? net.health.map((h) => `<p class="warning">${esc(h.includes('MagicDNS') ? 'MagicDNS trên máy Linux có thể không hoạt động. Connector dùng thẳng IP Tailscale nên không bị ảnh hưởng.' : h)}</p>`).join('') : ''}
-    <h3>Giao diện</h3>
-    <div class="segment" role="group" aria-label="Giao diện">${[
-      ['auto', 'Tự động'],
-      ['light', 'Sáng'],
-      ['dark', 'Tối'],
-    ]
-      .map(
-        ([id, label]) =>
-          `<button data-act="theme:${id}" aria-pressed="${options.theme === id}">${label}</button>`,
-      )
-      .join('')}</div>
+    ${ready ? net.health.map((h) => `<p class="warning">${esc(h.includes('MagicDNS') ? t('MagicDNS on the computer may not work. Connector uses the Tailscale address itself, so it is not affected.') : t(h))}</p>`).join('') : ''}
+    ${choice(t('Appearance'), 'theme', options.theme, [
+      ['auto', t('Automatic')],
+      ['light', t('Light')],
+      ['dark', t('Dark')],
+    ])}
+    ${languages()}
+    ${choice(t('Ask for the fingerprint or screen lock'), 'lock', options.lock && canLock ? 'on' : 'off', [
+      ['on', t('On')],
+      ['off', t('Off')],
+    ])}
+    ${canLock ? '' : `<p class="warning">${t('Set a screen lock on this phone first. Without one, anyone who holds it can use the computer.')}</p>`}
     ${ready ? devices(net) : ''}
-    <h3>Máy chủ</h3>
-    <section class="panel">${fact('SSH', `${host.user}@${host.ip}:${host.port}`)}${fact('Khóa đăng nhập', 'Android Keystore')}${fact('Khóa máy chủ', 'ECDSA P-256')}</section>
-    <section class="panel">${row('tailscale', ExternalLink, 'Mở Tailscale')}${row('termux', SquareTerminal, 'Mở Termux')}${ready ? row('disconnect', Unplug, 'Ngắt SSH', 'Phiên vẫn chạy', 'red') : ''}</section>`
+    <h3>${t('Computer')}</h3>
+    <section class="panel">${fact('SSH', `${host.user}@${host.ip}:${host.port}`)}${fact(t('Login key'), 'Android Keystore')}${fact(t('Host key'), 'ECDSA P-256')}</section>
+    <section class="panel">${row('tailscale', ExternalLink, t('Open Tailscale'))}${row('termux', SquareTerminal, t('Open Termux'))}${ready ? row('disconnect', Unplug, t('Disconnect'), t('Sessions keep running')) : ''}${row('forget', Trash2, t('Forget this computer'), '', 'red')}</section>`
 }

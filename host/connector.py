@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Small SSH forced command. No HTTP service or inbound port besides sshd."""
+"""Small SSH forced command. No HTTP service or inbound port besides sshd.
+
+Messages are in English; the app translates the ones it knows (ui/vi.js)."""
 import base64
 import glob
 import json
@@ -13,7 +15,8 @@ import time
 import zlib
 
 # -u: sshd may start this without a UTF-8 locale, and tmux would then replace tabs and accents.
-TMUX = ["/usr/bin/tmux", "-u"]
+TMUX = [shutil.which("tmux") or "/usr/bin/tmux", "-u"]
+TAILSCALE = shutil.which("tailscale") or "/usr/bin/tailscale"
 FMT = "\t".join("#{" + k + "}" for k in (
     "pid", "start_time", "session_id", "session_created", "session_attached",
     "session_activity", "window_id", "window_index", "window_active", "pane_id",
@@ -22,7 +25,10 @@ FMT = "\t".join("#{" + k + "}" for k in (
 
 
 def run(*args):
-    return subprocess.run(args, capture_output=True, encoding="utf-8", errors="replace", timeout=6)
+    try:
+        return subprocess.run(args, capture_output=True, encoding="utf-8", errors="replace", timeout=6)
+    except FileNotFoundError:
+        raise ValueError(f"{os.path.basename(args[0])} is not installed on the computer.") from None
 
 
 def tmux(*args):
@@ -30,8 +36,8 @@ def tmux(*args):
     if p.returncode:
         msg = p.stderr.strip()
         if "duplicate session" in msg:
-            raise ValueError("Tên phiên đã tồn tại.")
-        raise ValueError(msg[:200] or "tmux không thực hiện được thao tác.")
+            raise ValueError("A session with this name already exists.")
+        raise ValueError(msg[:200] or "tmux could not do that.")
     return p.stdout.strip()
 
 
@@ -53,7 +59,7 @@ def sessions():
         elif rows:  # The folder comes last, and its name may hold tabs and line breaks.
             rows[-1][15] += "\n" + line
         else:
-            raise ValueError("Không đọc được danh sách phiên tmux.")
+            raise ValueError("The list of tmux sessions could not be read.")
     result = {}
     for fields in rows:
         pid, start, sid, created, count, activity, wid, wi, wa, pane, pi, pa, name, win, cmd, cwd = fields
@@ -71,7 +77,7 @@ def sessions():
 def network():
     ip = os.environ.get("SSH_CONNECTION", "").split(" ")[0]
     try:
-        status = json.loads(run("/usr/bin/tailscale", "status", "--json").stdout)
+        status = json.loads(run(TAILSCALE, "status", "--json").stdout)
         me = status["Self"]
         peers = []
         for item in (status.get("Peer") or {}).values():
@@ -85,7 +91,7 @@ def network():
                     ip=me["TailscaleIPs"][0], peers=peers, health=status.get("Health") or [])
     except (OSError, KeyError, IndexError, ValueError, subprocess.TimeoutExpired):
         return dict(state="Unknown", host=socket.gethostname(), peers=[],
-                    health=["Máy chủ không đọc được trạng thái Tailscale."])
+                    health=["The computer could not read its Tailscale status."])
 
 
 def system():
@@ -121,7 +127,7 @@ def capture(sid):
     """Recent text of the visible pane, for reading and copying on the phone."""
     p = run(*TMUX, "capture-pane", "-p", "-J", "-S", "-1000", "-t", sid + ":")
     if p.returncode:
-        raise ValueError(p.stderr.strip()[:200] or "Không đọc được nội dung khung.")
+        raise ValueError(p.stderr.strip()[:200] or "The pane could not be read.")
     return "\n".join(line.rstrip() for line in p.stdout.splitlines()).strip("\n")[-120000:]
 
 
@@ -135,7 +141,7 @@ def history(sid, req):
     Programs that draw their own screen or read the mouse have to scroll themselves."""
     col, row = req.get("col"), req.get("row")
     if type(col) is not int or type(row) is not int:
-        raise ValueError("Vị trí đọc không hợp lệ.")
+        raise ValueError("Invalid position.")
     panes = [dict(zip(PANE, line.split("\t"))) for line in
              tmux("list-panes", "-t", sid + ":", "-F", "\t".join("#{" + k + "}" for k in PANE)).splitlines()]
     lines = panes[0]["status"]  # off, on, or 2 to 5 lines
@@ -154,7 +160,7 @@ def history(sid, req):
         return dict(program=True, **place)
     p = run(*TMUX, "capture-pane", "-p", "-e", "-N", "-S", "-3000", "-t", chosen["pane_id"])
     if p.returncode:
-        raise ValueError(p.stderr.strip()[:200] or "Không đọc được nội dung khung.")
+        raise ValueError(p.stderr.strip()[:200] or "The pane could not be read.")
     return dict(program=False, mode=bool(chosen["pane_in_mode"]), **place,
                 data=base64.b64encode(zlib.compress(p.stdout.encode(), 6)).decode())
 
@@ -163,7 +169,7 @@ def absolute(raw):
     if raw == "~" or (isinstance(raw, str) and raw.startswith("~/")):
         raw = os.path.expanduser(raw)
     if not isinstance(raw, str) or not os.path.isabs(raw) or "\x00" in raw:
-        raise ValueError("Dùng / hoặc ~/ ở đầu đường dẫn.")
+        raise ValueError("Start the path with / or ~/.")
     return raw
 
 
@@ -174,12 +180,12 @@ def read_file(req):
         with os.fdopen(fd, "rb") as f:
             info = os.fstat(f.fileno())
             if not stat.S_ISREG(info.st_mode):
-                raise ValueError("Chỉ xem được tệp thông thường.")
+                raise ValueError("Only regular files can be shown.")
             data = f.read(65536)
     except PermissionError:
-        raise ValueError("Bạn không có quyền đọc tệp này.") from None
+        raise ValueError("You may not read this file.") from None
     except OSError:
-        raise ValueError("Không mở được tệp này.") from None
+        raise ValueError("This file could not be opened.") from None
     if b"\0" in data:
         return dict(text=None, truncated=False)
     truncated = info.st_size > len(data)
@@ -192,13 +198,13 @@ def directory_path(raw):
     try:
         path = os.path.realpath(raw, strict=True)
         if not os.path.isdir(path):
-            raise ValueError("Đường dẫn này không phải thư mục.")
+            raise ValueError("This path is not a folder.")
         if not os.access(path, os.R_OK | os.X_OK):
             raise PermissionError
     except PermissionError:
-        raise ValueError("Bạn không có quyền truy cập thư mục này.") from None
+        raise ValueError("You may not open this folder.") from None
     except (FileNotFoundError, NotADirectoryError):
-        raise ValueError("Thư mục không còn tồn tại. Hãy làm mới danh sách.") from None
+        raise ValueError("This folder no longer exists. Refresh the list.") from None
     return path
 
 
@@ -208,7 +214,7 @@ def browse(req):
     query = str(req.get("query", "")).casefold()
     offset = req.get("offset", 0)
     if type(offset) is not int or offset < 0:
-        raise ValueError("Vị trí đọc không hợp lệ.")
+        raise ValueError("Invalid position.")
     # Read a single level. Only stat the entries that fit on the requested page.
     items = []
     folders = 0
@@ -240,14 +246,14 @@ def make_folder(req):
     parent = directory_path(req.get("path"))
     name = req.get("name")
     if not isinstance(name, str) or not name.strip() or name in (".", "..") or "/" in name or "\x00" in name:
-        raise ValueError("Tên thư mục không được là . hoặc .. hoặc chứa dấu /.")
+        raise ValueError("A folder name cannot be . or .. or contain /.")
     try:
         path = os.path.join(parent, name)
         os.mkdir(path)
     except FileExistsError:
-        raise ValueError("Tên này đã được sử dụng trong thư mục.") from None
+        raise ValueError("This name is already taken in the folder.") from None
     except PermissionError:
-        raise ValueError("Bạn không có quyền tạo thư mục ở đây.") from None
+        raise ValueError("You may not create folders here.") from None
     return browse(dict(path=path, hidden=req.get("hidden")))
 
 
@@ -258,7 +264,7 @@ def launch(req, current):
     if "token" in req:
         session = next((s for s in current if s["token"] == req["token"]), None)
         if session is None:
-            raise ValueError("Phiên đã kết thúc. Hãy chọn lại.")
+            raise ValueError("The session has ended. Choose again.")
         sid = session["id"]
         tmux("new-window", "-t", sid + ":", "-c", literal)
     else:
@@ -268,13 +274,13 @@ def launch(req, current):
     updated = sessions()
     target = next((s for s in updated if s["id"] == sid), None)
     if target is None:
-        raise ValueError("Không tìm thấy phiên vừa mở. Hãy kiểm tra lại danh sách.")
+        raise ValueError("The new session is not in the list. Refresh it.")
     return dict(sessions=updated, opened=target["token"])
 
 
 def check_name(name):
     if not re.fullmatch(r"[\w][\w -]{0,39}", name):
-        raise ValueError("Tên gồm 1–40 chữ, số, dấu cách, _ hoặc -. Bắt đầu bằng chữ, số hoặc _.")
+        raise ValueError("Use letters, digits, spaces, _ or -. Start with a letter, a digit or _.")
 
 
 def handle(req):
@@ -300,7 +306,7 @@ def handle(req):
     else:
         s = next((s for s in current if s["token"] == req.get("token")), None)
         if s is None:
-            raise ValueError("Phiên đã thay đổi. Hãy tải lại danh sách.")
+            raise ValueError("The session has changed. Refresh the list.")
         sid = s["id"]
         if action == "attach":
             os.execv(TMUX[0], [*TMUX, "attach-session", "-t", sid])
@@ -308,7 +314,7 @@ def handle(req):
             tmux("rename-session", "-t", sid, name)
         elif action == "kill":
             if req.get("name") != s["name"]:
-                raise ValueError("Tên phiên đã thay đổi. Hãy kiểm tra lại.")
+                raise ValueError("The session was renamed. Check it again.")
             tmux("kill-session", "-t", sid)
         elif action == "newWindow":
             # Start next to the work in progress instead of in the session's first folder.
@@ -329,14 +335,14 @@ def handle(req):
         elif action in ("window", "pane", "right", "below", "zoom"):
             win = next((w for w in s["windows"] if w["id"] == req.get("window")), None)
             if not win:
-                raise ValueError("Cửa sổ không còn tồn tại.")
+                raise ValueError("This window no longer exists.")
             target = sid + ":" + win["id"]
             if action == "window":
                 tmux("select-window", "-t", target)
             else:
                 pane = req.get("pane")
                 if not any(p["id"] == pane for p in win["panes"]):
-                    raise ValueError("Khung không còn tồn tại.")
+                    raise ValueError("This pane no longer exists.")
                 if action == "pane":
                     tmux("select-window", "-t", target, ";", "select-pane", "-t", pane)
                 elif action == "zoom":
@@ -345,7 +351,7 @@ def handle(req):
                     tmux("split-window", "-h" if action == "right" else "-v", "-t", pane,
                          "-c", "#{pane_current_path}")
         else:
-            raise ValueError("Thao tác không hợp lệ.")
+            raise ValueError("Unknown request.")
     return dict(sessions=sessions())
 
 
@@ -353,7 +359,7 @@ def main():
     try:
         command = os.environ.get("SSH_ORIGINAL_COMMAND", "")
         if not re.fullmatch(r"connector [A-Za-z0-9_-]{1,65536}={0,2}", command):
-            raise ValueError("Yêu cầu SSH không hợp lệ.")
+            raise ValueError("Invalid SSH request.")
         req = json.loads(base64.urlsafe_b64decode(command.split()[1]))
         result = handle(req)
     except (ValueError, AttributeError, OSError, TypeError, subprocess.TimeoutExpired) as err:

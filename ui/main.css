@@ -634,6 +634,111 @@ dd small {
   font-weight: 400;
 }
 
+/* Before a computer is paired */
+.welcome {
+  padding: 34px 16px 30px;
+  text-align: center;
+}
+.welcome img {
+  width: 128px;
+  height: 128px;
+}
+.welcome h1 {
+  margin: 10px 0 6px;
+  font-size: 32px;
+  font-weight: 500;
+  letter-spacing: -1px;
+}
+.welcome p {
+  color: var(--dim);
+}
+.steps {
+  margin: 0 28px 26px;
+  padding: 0;
+  list-style: none;
+}
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 62px;
+}
+.steps .dot {
+  width: 26px;
+  flex: none;
+  font-size: 34px;
+  text-shadow: 0 4px 7px #ffffff66;
+}
+code {
+  font: 13px monospace;
+  user-select: text;
+  white-space: nowrap;
+}
+.steps code {
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: #0000003d;
+}
+.circle.bare {
+  border-color: #ffffff80;
+  background: none;
+  width: 52px;
+  height: 52px;
+}
+.links {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+.links > * {
+  flex: 1 1 auto;
+  padding: 0 16px;
+}
+#scanner {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  padding: calc(var(--top) + 14px) 18px calc(var(--bottom) + 26px);
+  background: #0a0b0c;
+  color: #fff;
+  text-align: center;
+  --glass: #0a0b0c8c;
+  --rim: #ffffff40;
+  --hair: #ffffff59;
+}
+#scanner video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+#scanner .frame {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(74vw, 50vh);
+  aspect-ratio: 1;
+  translate: -50% -54%;
+  border: 1.5px solid #ffffffd9;
+  border-radius: 44px;
+  box-shadow: 0 0 0 100vmax #0a0b0c8c;
+}
+#scanner header,
+#scanner footer {
+  position: relative;
+}
+#scanner header {
+  text-align: right;
+}
+#scanner p {
+  margin-bottom: 18px;
+}
+
 /* Lists */
 .panel {
   border-radius: 30px;

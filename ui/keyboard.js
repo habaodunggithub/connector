@@ -1,9 +1,11 @@
+import { t } from './i18n.js'
+
 // Gboard may replace a composing word several times. Forward only the changed
 // suffix instead of passing every composition event through xterm's textarea.
 export function mobileKeyboard(term, send, paste) {
   const input = document.createElement('textarea')
   input.className = 'ime'
-  input.setAttribute('aria-label', 'Nhập vào terminal')
+  input.setAttribute('aria-label', t('Type into the terminal'))
   input.autocapitalize = 'off'
   input.autocomplete = 'off'
   input.setAttribute('autocorrect', 'off')

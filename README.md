@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/habaodunggithub/connector/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/habaodunggithub/connector?label=download&color=2f6f86"></a>
   <img alt="Android 9 or newer" src="https://img.shields.io/badge/phone-Android%209%2B-2f6f86">
   <img alt="Linux with tmux" src="https://img.shields.io/badge/computer-Linux%20%C2%B7%20tmux-26496f">
   <img alt="Connects over SSH through Tailscale" src="https://img.shields.io/badge/connects%20over-SSH%20%C2%B7%20Tailscale-7f78d2">
@@ -37,7 +38,7 @@
 
 Start something on the computer, walk away, and pick it up on the phone. Connector shows the same tmux sessions you use at the desk, so nothing stops when you close the app or lose the network.
 
-The interface is in Vietnamese.
+Install the APK, run one command on the computer, scan the code it shows. The interface is in English and Vietnamese.
 
 ## Features
 
@@ -49,95 +50,132 @@ The interface is in Vietnamese.
 | 🪟 **Windows and panes**   | Swipe sideways between windows. Split, choose and zoom panes.                                             |
 | 📁 **Folders**             | Browse the computer, pin folders, look inside text files, and open a terminal right where you are.        |
 | 📊 **Computer at a glance** | CPU load, memory, disk and battery on the first screen.                                                   |
-| 🔑 **No password**         | The login key is made inside the phone's Android Keystore and is never exported.                          |
+| 📷 **Pair by scanning**     | One code, valid once and for five minutes. No password, no cable, no address to type.                     |
+| 🔒 **App lock**            | Asks for your fingerprint or screen lock before it shows a terminal.                                      |
+| ⏻ **Off when you want**    | `connector off` stops SSH on the computer, and it stays off until you turn it on again.                   |
 | 🌗 **Light and dark**      | Follows the phone, or stays the way you choose.                                                           |
 
 ## Screenshots
 
 <p align="center">
+  <img src=".github/readme/welcome-light.webp" alt="First start: turn on Tailscale, run connector pair on the computer, scan the code" width="250">
+  &nbsp;
   <img src=".github/readme/folders-light.webp" alt="Browsing a folder on the computer" width="250">
   &nbsp;
   <img src=".github/readme/open-light.webp" alt="Opening a terminal in a folder: an existing session, a new one, or a new window" width="250">
-  &nbsp;
-  <img src=".github/readme/tools-dark.webp" alt="Terminal tools: copy, split, new window and text size" width="250">
 </p>
-<p align="center"><b>Folders</b> · <b>Open a terminal here</b> · <b>Terminal tools</b></p>
+<p align="center"><b>First start</b> · <b>Folders</b> · <b>Open a terminal here</b></p>
+
+<p align="center">
+  <img src=".github/readme/tools-dark.webp" alt="Terminal tools: copy, split, new window and text size" width="250">
+  &nbsp;
+  <img src=".github/readme/settings-light.webp" alt="Settings: the connection, appearance, language and app lock" width="250">
+</p>
+<p align="center"><b>Terminal tools</b> · <b>Settings</b></p>
 
 All screenshots use invented data.
 
 ## Install
 
-There is no APK to download: each build belongs to **one computer**. Its address, user name and SSH host key are built into the app, which is how the phone knows it is talking to the right machine. You build the app on the computer you want to reach. For the same reason, do not share your APK.
-
 ### What you need
 
-| Where               | What                                                                                                                                                    |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 🐧 **The computer** | Linux with tmux, Python 3.10 or newer, [Tailscale](https://tailscale.com/), and an OpenSSH server on port 22 with an ECDSA host key                     |
-| 🔨 **To build**     | JDK 17, Node.js 22 with npm, OpenSSL, `adb`, and the Android SDK 35 with Build Tools 35.0.0 (set `ANDROID_HOME`)                                         |
-| 📱 **The phone**    | Android 9 or newer, Tailscale on the same network as the computer, and a USB cable with USB debugging turned on for the installation                     |
+| Where               | What                                                                                                                       |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 🐧 **The computer** | Linux with systemd, tmux, Python 3.10 or newer, an OpenSSH server, and [Tailscale](https://tailscale.com/download/linux)     |
+| 📱 **The phone**    | Android 9 or newer, and [Tailscale](https://play.google.com/store/apps/details?id=com.tailscale.ipn), signed in to the same account |
 
-`tmux`, `tailscale` and `python3` are expected in `/usr/bin`. Connector was tried on a Redmi A5 with Android 15 and on CachyOS with tmux 3.8; other phones and distributions should work but have not been tested.
+Tailscale is the only way Connector connects. It gives both devices a private address that works at home and away, without opening a port on your router. It is free for personal use.
 
-### Steps
+Connector was tried on a Redmi A5 with Android 15 and on CachyOS with tmux 3.8. Other phones and distributions should work but have not been tested.
 
-Run these on the computer, signed in as the user whose sessions you want to reach.
+### 1. On the computer
 
-1. Get the code, install the small helper that answers the phone, then build and install the app:
+Sign in as the user whose terminals you want to reach, then run:
+
+```sh
+curl -fsSL https://github.com/habaodunggithub/connector/releases/latest/download/connector-linux.tar.gz | tar xz
+./connector-linux/install.sh
+```
+
+This copies two Python files into your home folder and shows whether SSH and Tailscale are on. It needs no root and starts nothing. If one of them is off, run `connector on`.
+
+### 2. On the phone
+
+Download **`Connector-….apk`** from the [latest release](https://github.com/habaodunggithub/connector/releases/latest) and open it. Android asks once whether your browser may install apps.
+
+### 3. Pair them
+
+1. On the computer, run:
 
    ```sh
-   git clone https://github.com/habaodunggithub/connector.git
-   cd connector
-   ./tools/install-host.sh   # copies the helper to ~/.local/lib/connector
-   ./tools/build.sh          # makes and signs Connector.apk
-   ./tools/install.sh        # installs it over USB and opens it
+   connector pair
    ```
 
-2. Turn on Tailscale on the phone and find the phone's address with `tailscale status`.
-3. With the phone still connected by USB, allow its key to log in:
+2. In the app, tap **Scan the code** and point the camera at the terminal. If the camera cannot be used, tap the keyboard next to it and type the line under the code.
+3. Back on the computer, check the name of the phone and answer **y**.
 
-   ```sh
-   python3 tools/pair.py 100.x.y.z   # the phone's Tailscale address
-   ```
+That is all, and you do it once. After a restart of the computer the phone connects by itself, because SSH and Tailscale start with the system.
 
-4. In the app, tap **Kết nối lại** (Reconnect). You can now unplug the cable.
+If the shell does not find `connector`, use `~/.local/bin/connector`.
+
+> [!TIP]
+> SSH usually listens on every network the computer joins. Connector needs only Tailscale. With `ufw` you can close the rest, unless you also use SSH from elsewhere:
+>
+> ```sh
+> sudo ufw allow in on tailscale0 to any port 22 proto tcp
+> sudo ufw status numbered   # then delete the older rules for port 22 or OpenSSH
+> ```
 
 <details>
 <summary><b>Update</b></summary>
 
-```sh
-git pull
-./tools/install-host.sh
-./tools/build.sh
-./tools/install.sh
-```
+Repeat step 1, and install the new APK over the old one. The phone stays paired.
 
-Update the helper and the app together. The phone keeps its key and settings. The first build creates a signing key in `~/.local/share/connector`; keep that folder, because Android only accepts updates signed with the same key.
+Coming from version 2? That app was built on your own computer and signed with your own key, so Android does not accept this APK on top of it. Remove the old app first, then pair again.
 
 </details>
 
 <details>
 <summary><b>If it does not connect</b></summary>
 
-- **The phone cannot reach the computer:** check that Tailscale is on at both ends and that the SSH server is running (`systemctl status sshd`, or `ssh` on Debian and Ubuntu).
-- **The key is refused:** the phone's Tailscale address must be the one you paired. If it changed, or you cleared the app's data or reinstalled it, remove the old `connector-android` line from `~/.ssh/authorized_keys` and pair again.
-- **The host key does not match:** the computer's address or SSH key changed since the build. Make sure it really is your computer, then build again.
-- **The build cannot find `ssh_host_ecdsa_key.pub`:** run `sudo ssh-keygen -A` to create the missing host keys.
+- **Start with `connector status`** on the computer. It shows whether SSH and Tailscale are on and which phones are paired.
+- **The computer cannot be reached:** Tailscale must be on at both ends. On the phone, another VPN app may have turned it off.
+- **Pairing cannot reach the computer, but Tailscale is on:** a firewall may block the port that `connector pair` opens for these few minutes. With `ufw`: `sudo ufw allow in on tailscale0`. With `firewalld`: `sudo firewall-cmd --permanent --zone=trusted --add-interface=tailscale0`, then `sudo firewall-cmd --reload`.
+- **The key is refused:** the phone got a new Tailscale address, or the app's data was cleared. Pair again.
+- **The host key does not match:** the computer's SSH key changed. If you know why, choose **Forget this computer** in the app's settings and pair again.
+- **SSH has no ECDSA host key:** run `sudo ssh-keygen -A`.
+- **SSH uses another port:** pair with `connector pair --port 2222`.
 
 </details>
 
 <details>
 <summary><b>Uninstall</b></summary>
 
-1. Uninstall the app from the phone.
-2. On the computer, remove the line ending in `connector-android` from `~/.ssh/authorized_keys`.
-3. Delete `~/.local/lib/connector`, and `~/.local/share/connector` if you will not build the app again.
+1. On the computer, run `connector unpair` for each phone, then delete `~/.local/bin/connector`, `~/.local/lib/connector` and `~/.local/share/connector`. If you built the APK yourself, that last folder also holds your signing key.
+2. Uninstall the app from the phone.
+
+SSH, Tailscale and your tmux sessions stay as they are.
 
 </details>
 
+## Turn it off and on
+
+Connector runs nothing in the background itself. What waits for the phone is the computer's SSH server, and you can stop it whenever you like:
+
+| Command               | What it does                                                                                       |
+| --------------------- | -------------------------------------------------------------------------------------------------- |
+| `connector off`       | Stops SSH and closes your open SSH connections. It stays off after a restart.                      |
+| `connector off --all` | The same, and stops Tailscale too                                                                  |
+| `connector on`        | Starts SSH and Tailscale again, now and with the computer                                          |
+| `connector status`    | Shows what is on and which phones are paired                                                       |
+| `connector pair`      | Adds a phone. You can pair several                                                                 |
+| `connector unpair`    | Removes a phone and closes the open SSH connections                                                |
+
+`off` and `on` ask for your password, because they change system services. `off` stops SSH for everything, not only for Connector. Your tmux sessions keep running on the computer.
+
 ## How to use it
 
-The bar at the bottom holds two places, **Phiên** (Sessions) and **Thư mục** (Folders). The large button between them always opens a terminal: the session you used last, or the folder you are in.
+The bar at the bottom holds two places, **Sessions** and **Folders**. The large button between them always opens a terminal: the session you used last, or the folder you are in.
 
 | To                             | Do this                                                                          |
 | ------------------------------ | -------------------------------------------------------------------------------- |
@@ -145,12 +183,14 @@ The bar at the bottom holds two places, **Phiên** (Sessions) and **Thư mục**
 | Start something new            | Tap **+** and choose where to start                                              |
 | Preview, rename or end a session | Hold its card, or tap **…**                                                    |
 | Type                           | Tap the terminal. Hold an arrow key to repeat it                                 |
-| Read earlier output            | Swipe down. Tap **Mới nhất** (Latest) or start typing to return                  |
-| Copy                           | Hold a word in the history, or **… → Sao chép** for the text of the whole pane   |
+| Read earlier output            | Swipe down. Tap **Latest** or start typing to return                  |
+| Copy                           | Hold a word in the history, or **… → Copy** for the text of the whole pane       |
 | Change window                  | Swipe sideways, or tap its name at the top                                       |
 | Change the text size           | Pinch                                                                            |
 | Open a terminal in a folder    | Hold the folder                                                                  |
+| Keep a folder at hand          | Open it, tap **…**, then **Pin folder**                                          |
 | Refresh                        | Pull the page down                                                               |
+| Change language, colours or lock | Tap the button at the top right of Sessions                                    |
 | Leave, and keep it running     | Tap the arrow at the top left, or use Android's Back                             |
 
 Ending a session stops every program in it. Leaving or disconnecting never does.
@@ -163,20 +203,23 @@ set -g history-limit 3000
 
 ## Security
 
-**Anyone who can open Connector on your unlocked phone can run commands as your Linux user.** Keep a screen lock on the phone.
+**Anyone who gets past the lock of your phone and of the app can run commands as your Linux user.** Keep the app lock on.
 
-- **Encrypted, with nothing new to reach.** The app connects only to your computer, over SSH through your Tailscale network. The helper is no background service and opens no port: SSH starts it for each request.
-- **The key stays in the phone.** Only its public half leaves, over USB, when you pair.
+- **Only through Tailscale.** The app connects to Tailscale addresses and nothing else, over SSH. The helper is no service and opens no port: SSH starts it for each request.
+- **The key stays in the phone.** It is made inside the Android Keystore and cannot be copied out. Only its public half leaves the phone, when you pair.
 - **The key is limited.** It works only from the phone's Tailscale address and can only start the Connector helper, without port forwarding. The helper does open terminals, so treat the key as full access to your account.
-- **The computer is checked.** The app refuses to connect if the host key differs from the one it was built with.
+- **Pairing is checked on both sides.** The code holds a secret that proves the phone to the computer and the computer to the phone. It works once, for five minutes, only inside your Tailscale network, and you still confirm the phone by name. Do not show the code to others while it is valid.
+- **The computer is remembered.** The app refuses to connect if its host key changes later.
+- **The app lock** asks again after a minute in other apps. It covers the screen; it does not encrypt anything beyond what Android already does.
 - **Your files are safe from the browser.** The Folders page can list, read and create folders. It cannot change, move or delete anything; commands you type in a terminal can.
+
+The app has no accounts, ads or analytics. It uses the camera only while you scan a code.
 
 <details>
 <summary><b>If you lose the phone</b></summary>
 
-1. Remove the phone from your Tailscale network.
-2. Delete its `connector-android` line from `~/.ssh/authorized_keys`. This stops new logins.
-3. End SSH connections that are still open, for example by restarting the computer.
+1. On the computer, run `connector unpair`. This removes its key and closes open connections. In a hurry, `connector off` stops all of them.
+2. Remove the phone from your Tailscale network.
 
 </details>
 
@@ -186,7 +229,7 @@ set -g history-limit 3000
 Android app  ──  SSH over Tailscale  ──  sshd  ──  connector.py  ──  tmux
 ```
 
-The app is a page in a WebView with [xterm.js](https://xtermjs.org/) as its terminal, and a little Java for SSH and the key. On the computer, `connector.py` is one Python file without dependencies. SSH starts it with one request; it asks tmux and answers in JSON, or attaches the terminal to a session.
+The app is a page in a WebView with [xterm.js](https://xtermjs.org/) as its terminal, and a little Java for SSH, the key and the lock. On the computer, `connector.py` is one Python file without dependencies. SSH starts it with one request; it asks tmux and answers in JSON, or attaches the terminal to a session.
 
 ## Development
 
@@ -197,17 +240,25 @@ The app is a page in a WebView with [xterm.js](https://xtermjs.org/) as its term
 | ------- | ----------------------------------------------------------- |
 | `app/`  | The Android app: WebView, SSH, Android Keystore             |
 | `ui/`   | The interface: plain JavaScript and CSS, bundled by esbuild |
-| `host/` | The helper that runs on the computer                        |
-| `tools/` | Build, install and pair                                    |
+| `host/` | What runs on the computer: `connector.py` answers the phone, `manage.py` is the `connector` command |
+| `tools/` | Build the APK and install it over USB                      |
 | `tests/` | Tests, and invented data for the preview                   |
 | `ref/`  | Artwork: the logo and icon                             |
 
+To build the APK you need JDK 17, Node.js 22 with npm, OpenSSL and the Android SDK 35 with Build Tools 35.0.0 (set `ANDROID_HOME`). Installing over USB also needs `adb`.
+
 ```sh
-npm ci
-npm run preview                        # the interface with invented data, at http://127.0.0.1:4173
-python3 -m unittest discover -s tests  # the helper, on a separate tmux server
+./tools/build.sh                       # makes and signs Connector.apk, and packs connector-linux.tar.gz
+./tools/install.sh                     # installs it over USB and opens it
+./host/install.sh                      # installs the computer side from this folder
+npm run preview                        # the interface with invented data, at http://127.0.0.1:4173 (add #new for the first start)
+python3 -m unittest discover -s tests  # the computer side, on a separate tmux server
 ./tests/phone/build.sh                 # the interface on a phone, as a separate app without internet access
 ```
+
+The first build creates a signing key in `~/.local/share/connector`. Keep that folder safe: Android only accepts updates signed with the same key. An APK you build is signed with your key, so it cannot replace one from the releases without uninstalling first.
+
+The interface is written in English in the code, as `t('…')`; `ui/vi.js` holds the Vietnamese. A test fails when a sentence has no translation.
 
 The launcher icon (`app/src/main/res/mipmap-*`) and the logo (`ui/logo.webp`) are images rendered from `ref/HBA-aura.svg`; the icon leaves out its soft glow. Render them again after changing it.
 
@@ -252,6 +303,7 @@ Connector includes software by others, each under its own license. Every APK car
 | ------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------ |
 | [xterm.js](https://xtermjs.org/)                                                                                          | The terminal  | MIT          |
 | [JSch](https://github.com/mwiede/jsch)                                                                                    | SSH           | BSD-3-Clause |
+| [jsQR](https://github.com/cozmo/jsQR)                                                                                     | Reading the pairing code | Apache-2.0 |
 | [Lucide](https://lucide.dev/)                                                                                             | Icons         | ISC          |
 | [Lexend](https://fonts.google.com/specimen/Lexend) and [Doto](https://fonts.google.com/specimen/Doto)                     | The typefaces | OFL-1.1      |
 

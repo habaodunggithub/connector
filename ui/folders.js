@@ -32,8 +32,10 @@ import {
   shortPath,
   toast,
   when,
+  windows,
   wrapPath,
 } from './dom.js'
+import { t } from './i18n.js'
 import { ask, hide, isOpen, show } from './sheet.js'
 
 const parent = (path) => path.slice(0, path.lastIndexOf('/')) || '/'
@@ -76,12 +78,12 @@ export function folderBrowser({ request, render, open }) {
     const data = result.directory
     if (result.error || !data) {
       if (done.kind === 'back') history.pop()
-      problem = result.error || 'Máy chủ chưa hỗ trợ duyệt thư mục.'
+      problem = result.error || t('The folder could not be read.')
       toast(problem)
     } else if (done.kind === 'expand') {
       // Symlinks can point back to an ancestor. Only follow them as a new root.
       if (data.path === done.path) branches.set(done.path, data)
-      else toast('Chạm tên liên kết để mở thư mục đích.')
+      else toast(t('Tap the name of the link to open its folder.'))
     } else if (done.kind === 'more') {
       const node = done.path === root.path ? root : branches.get(done.path)
       if (node && data.path === node.path) {
@@ -98,7 +100,7 @@ export function folderBrowser({ request, render, open }) {
       if (done.kind !== 'refresh') branches.clear()
       root = data
       hidden = data.hidden
-      if (done.kind === 'mkdir') toast('Đã tạo thư mục')
+      if (done.kind === 'mkdir') toast(t('Folder created'))
     }
     render()
     if ($('#list')) {
@@ -153,7 +155,7 @@ export function folderBrowser({ request, render, open }) {
     else pins.unshift(root.path)
     Connector.saveFolders?.(JSON.stringify(pins))
     render()
-    toast(idx >= 0 ? 'Đã bỏ ghim' : 'Đã ghim thư mục')
+    toast(idx >= 0 ? t('Unpinned') : t('Pinned'))
   }
 
   function menu() {
@@ -161,48 +163,48 @@ export function folderBrowser({ request, render, open }) {
     sheetCalls = []
     show(
       basename(root.path),
-      row(later(togglePin), Star, pinned ? 'Bỏ ghim' : 'Ghim thư mục', '', pinned ? 'pinned' : '') +
+      row(later(togglePin), Star, pinned ? t('Unpin') : t('Pin folder'), '', pinned ? 'pinned' : '') +
         row(
           later(() =>
-            ask('Tạo thư mục', {
-              placeholder: 'Tên thư mục mới',
-              submit: 'Tạo và mở',
+            ask(t('New folder'), {
+              placeholder: t('Name of the folder'),
+              submit: t('Create and open'),
               accept(name) {
                 if (!name.trim() || name.includes('/') || ['.', '..'].includes(name))
-                  return 'Nhập tên hợp lệ, không chứa dấu /.'
+                  return t('A folder name cannot be . or .. or contain /.')
                 load(root.path, 'mkdir', { name })
               },
             }),
           ),
           FolderPlus,
-          'Tạo thư mục',
+          t('New folder'),
         ) +
         row(
           later(() =>
-            ask('Đi đến đường dẫn', {
+            ask(t('Go to a path'), {
               value: root.path,
-              placeholder: '/ hoặc ~/…',
-              submit: 'Mở',
+              placeholder: t('/ or ~/…'),
+              submit: t('Open'),
               accept(path) {
-                if (!path) return 'Nhập đường dẫn trên máy tính.'
+                if (!path) return t('Type a path on the computer.')
                 load(path)
               },
             }),
           ),
           PencilLine,
-          'Nhập đường dẫn',
+          t('Go to a path'),
         ) +
         row(
           later(() => load(root.path, 'filter', { hidden: !hidden, query: root.query })),
           hidden ? EyeOff : Eye,
-          hidden ? 'Giấu mục ẩn' : 'Hiện mục ẩn',
+          hidden ? t('Hide hidden items') : t('Show hidden items'),
         ) +
-        row(later(() => copy(root.path)), Copy, 'Sao chép đường dẫn'),
+        row(later(() => copy(root.path)), Copy, t('Copy the path')),
     )
   }
   function copy(text) {
     Connector.copy?.(text)
-    toast('Đã sao chép')
+    toast(t('Copied'))
   }
 
   function openFile(path, item) {
@@ -210,14 +212,14 @@ export function folderBrowser({ request, render, open }) {
     sheetCalls = []
     show(
       item.name,
-      `<p>${item.size == null ? '—' : bytes(item.size)} · Sửa ${item.modified == null ? '—' : esc(when(item.modified))}</p>
+      `<p>${item.size == null ? '—' : bytes(item.size)} · ${t('Changed {time}', { time: item.modified == null ? '—' : esc(when(item.modified)) })}</p>
       <pre id="fileText" class="text" aria-busy="true"></pre>
       <div class="between">${btn(
         later(() => copy(path)),
         Copy,
-        'Đường dẫn',
+        t('Path'),
         'outline grow',
-      )}<button class="solid grow" id="copyFile" hidden>Sao chép nội dung</button></div>`,
+      )}<button class="solid grow" id="copyFile" hidden>${t('Copy text')}</button></div>`,
     )
     request('read', { path })
   }
@@ -228,11 +230,11 @@ export function folderBrowser({ request, render, open }) {
     const file = result.file
     if (!file || file.text == null) {
       box.className = 'path'
-      box.innerHTML = `${wrapPath(reading)}<br>${esc(result.error || 'Tệp nhị phân, không xem được dưới dạng chữ.')}`
+      box.innerHTML = `${wrapPath(reading)}<br>${esc(result.error || t('A binary file. It cannot be shown as text.'))}`
       return
     }
-    box.textContent = file.text || 'Tệp trống.'
-    if (file.truncated) box.append('\n\n… chỉ hiện 64 KB đầu')
+    box.textContent = file.text || t('The file is empty.')
+    if (file.truncated) box.append('\n\n… ' + t('only the first 64 KB are shown'))
     $('#copyFile').hidden = !file.text
     $('#copyFile').onclick = () => copy(file.text)
   }
@@ -250,12 +252,11 @@ export function folderBrowser({ request, render, open }) {
   function places() {
     const here = root?.path
     const list = [
-      [home, 'Home'],
-      [host.projects, basename(host.projects)],
-      ['/', 'Gốc'],
+      [home, t('Home')],
+      ['/', t('Root')],
       ...pins.map((p) => [p, basename(p)]),
-    ].filter(([p]) => p)
-    return `<div class="places">${root ? button(find, Search, '', 'circle', 'Tìm trong thư mục') : ''}${list
+    ]
+    return `<div class="places">${root ? button(find, Search, '', 'circle', t('Search this folder')) : ''}${list
       .map(([p, label]) => button(() => load(p), null, label, p === here ? 'chip on' : 'chip', p))
       .join('')}</div>`
   }
@@ -285,7 +286,7 @@ export function folderBrowser({ request, render, open }) {
                   child ? ChevronDown : ChevronRight,
                   '',
                   'expand',
-                  (child ? 'Thu gọn ' : 'Mở rộng ') + item.name,
+                  t(child ? 'Collapse {name}' : 'Expand {name}', { name: item.name }),
                 )
           }</div>${child ? `<div class="branch" style="--step:${depth < 4 ? 14 : 5}px">${tree(child, depth + 1)}</div>` : ''}`
       })
@@ -296,15 +297,15 @@ export function folderBrowser({ request, render, open }) {
         ? button(
             () => load(node.path, 'more', { query: node.query, offset: node.entries.length }),
             ChevronDown,
-            'Xem thêm ' + left,
+            t('Show {n} more', { n: left }),
             'entry more',
           )
         : ''
     const empty = node.query
-      ? 'Không có tên nào khớp.'
+      ? t('No names match.')
       : hidden
-        ? 'Thư mục trống.'
-        : 'Không có mục nào đang hiện.'
+        ? t('This folder is empty.')
+        : t('Nothing to show here.')
     return (rows || `<p class="none">${empty}</p>`) + more
   }
 
@@ -328,7 +329,7 @@ export function folderBrowser({ request, render, open }) {
     )
     sheetCalls = []
     show(
-      'Mở terminal',
+      t('Open terminal'),
       `<p class="path">${wrapPath(shortPath(path))}</p>` +
         inside
           .map((s) =>
@@ -336,7 +337,7 @@ export function folderBrowser({ request, render, open }) {
               later(() => open(s.token)),
               SquareTerminal,
               s.name,
-              'Đang mở ở đây',
+              t('Open here now'),
               'strong',
             ),
           )
@@ -344,18 +345,18 @@ export function folderBrowser({ request, render, open }) {
         row(
           later(() => request('launch', { path, name })),
           Plus,
-          'Phiên mới “' + name + '”',
+          t('New session “{name}”', { name }),
           '',
           'strong',
         ) +
-        `<h3>Thêm cửa sổ vào</h3>` +
+        `<h3>${t('Add a window to')}</h3>` +
         sessions
           .map((s) =>
             row(
               later(() => request('launch', { path, token: s.token })),
               FolderPlus,
               s.name,
-              s.windows.length + ' cửa sổ',
+              windows(s.windows.length),
             ),
           )
           .join(''),
@@ -365,25 +366,25 @@ export function folderBrowser({ request, render, open }) {
   function list() {
     return `${crumbs()}${problem ? `<p class="warning">${esc(problem)}</p>` : ''}${tree(root)}`
   }
-  const count = () => `${root.folders} thư mục · ${root.files} tệp`
+  const count = () => `${t(root.folders === 1 ? '{n} folder' : '{n} folders', { n: root.folders })} · ${t(root.files === 1 ? '{n} file' : '{n} files', { n: root.files })}`
 
   function html() {
     callbacks = []
     if (!root) {
-      const page = `<header class="bar"><span class="circle ghost"></span><h1>Thư mục</h1><span class="circle ghost"></span></header>${places()}
-        ${problem ? `<p class="warning">${esc(problem)}</p>` : '<section class="panel" id="list" aria-busy="true"><p class="none">Đang đọc thư mục…</p></section>'}`
+      const page = `<header class="bar"><span class="circle ghost"></span><h1>${t('Folders')}</h1><span class="circle ghost"></span></header>${places()}
+        ${problem ? `<p class="warning">${esc(problem)}</p>` : `<section class="panel" id="list" aria-busy="true"><p class="none">${t('Reading the folder…')}</p></section>`}`
       return page
     }
     requestAnimationFrame(() => {
       const el = $('.crumbs')
       if (el) el.scrollLeft = el.scrollWidth
     })
-    const page = `<header class="bar">${button(() => root.path !== '/' && load(parent(root.path)), ArrowUp, '', 'circle', 'Lên thư mục cha')}
+    const page = `<header class="bar">${button(() => root.path !== '/' && load(parent(root.path)), ArrowUp, '', 'circle', t('Up one folder'))}
       <div class="grow"><h1 class="clip">${esc(basename(root.path))}</h1><small id="count">${count()}</small></div>
-      ${button(menu, Ellipsis, '', 'circle', 'Tùy chọn thư mục')}</header>
+      ${button(menu, Ellipsis, '', 'circle', t('Folder options'))}</header>
       ${
         finding
-          ? `<label class="find">${icon(Search)}<input id="find" class="grow" placeholder="Tìm trong ${esc(basename(root.path))}" value="${esc(root.query)}" enterkeyhint="search" spellcheck="false" autocomplete="off" autocapitalize="off">${button(stopFinding, X, '', '', 'Đóng tìm kiếm')}</label>`
+          ? `<label class="find">${icon(Search)}<input id="find" class="grow" placeholder="${esc(t('Search in {name}', { name: basename(root.path) }))}" value="${esc(root.query)}" enterkeyhint="search" spellcheck="false" autocomplete="off" autocapitalize="off">${button(stopFinding, X, '', '', t('Close search'))}</label>`
           : places()
       }
       <section class="panel tree" id="list" aria-busy="${!!task}">${list()}</section>`
