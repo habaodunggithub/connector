@@ -1,0 +1,22 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'vn.habao.connector'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'vn.habao.connector'
+        minSdk 28
+        targetSdk 35
+        versionCode 8
+        versionName '2.1.2'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    packaging {
+        resources.excludes += ['META-INF/versions/**', 'META-INF/DEPENDENCIES']
+        resources.excludes -= '/META-INF/LICENSE.txt' // JSch asks for its license to travel along.
+    }
+}
+dependencies { implementation 'com.github.mwiede:jsch:2.27.3' }

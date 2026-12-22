@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:"
+    />
+    <title>Connector</title>
+    <link rel="stylesheet" href="main.css" />
+    <script defer src="main.js"></script>
+  </head>
+  <body>
+    <div id="pull" aria-hidden="true"></div>
+    <main id="dashboard"></main>
+    <nav id="dock"></nav>
+    <section id="console" hidden>
+      <header id="terminalBar"></header>
+      <div id="terminal"></div>
+      <button id="latest" data-act="latest" hidden></button>
+      <div id="keys"></div>
+    </section>
+    <dialog id="sheet"></dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>

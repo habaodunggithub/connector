@@ -1,0 +1,16 @@
+{
+  "name": "connector",
+  "private": true,
+  "scripts": {
+    "bundle": "node tools/bundle.mjs",
+    "preview": "npm run bundle && node tests/preview.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/doto": "5.3.1",
+    "@fontsource/lexend": "5.3.1",
+    "@xterm/addon-fit": "0.10.0",
+    "@xterm/xterm": "5.5.0",
+    "esbuild": "0.25.12",
+    "lucide": "0.468.0"
+  }
+}

@@ -1,0 +1,427 @@
+import {
+  ArrowUp,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Ellipsis,
+  Eye,
+  EyeOff,
+  File,
+  FileText,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Link2,
+  PencilLine,
+  Plus,
+  Search,
+  SquareTerminal,
+  Star,
+  X,
+} from 'lucide'
+import {
+  $,
+  basename,
+  btn,
+  bytes,
+  esc,
+  host,
+  icon,
+  nameFor,
+  row,
+  shortPath,
+  toast,
+  when,
+  wrapPath,
+} from './dom.js'
+import { ask, hide, isOpen, show } from './sheet.js'
+
+const parent = (path) => path.slice(0, path.lastIndexOf('/')) || '/'
+const join = (dir, name) => (dir === '/' ? '' : dir) + '/' + name
+const TEXT = /\.(md|txt|log|json|py|js|ts|css|html|xml|java|c|h|cpp|rs|go|sh|fish|toml|ya?ml|conf|ini)$/i
+
+export function folderBrowser({ request, render, open }) {
+  const pins = JSON.parse(Connector.folders?.() || '[]')
+  const home = host.home || '~'
+  const branches = new Map()
+  let root,
+    task,
+    problem = '',
+    hidden = false,
+    finding = false,
+    findTimer,
+    callbacks = [], // of the page
+    sheetCalls = [], // of the sheet above it, which outlives a re-render
+    history = [],
+    target, // folder waiting for the list of sessions
+    reading // file waiting for its text
+  const action = (fn) => 'dir:' + (callbacks.push(fn) - 1)
+  const later = (fn) => 'dir:s' + (sheetCalls.push(fn) - 1)
+  const button = (fn, i, txt, cls, label) => btn(action(fn), i, txt, cls, label)
+
+  function load(path, kind = 'go', extra = {}) {
+    if (task) return false
+    task = { path, kind, y: scrollY }
+    problem = ''
+    request(kind === 'mkdir' ? 'mkdir' : 'browse', { path, hidden, ...extra })
+    $('#list')?.setAttribute('aria-busy', 'true')
+    return true
+  }
+
+  function complete(result) {
+    const done = task
+    task = null
+    if (!done) return
+    $('#list')?.setAttribute('aria-busy', 'false')
+    const data = result.directory
+    if (result.error || !data) {
+      if (done.kind === 'back') history.pop()
+      problem = result.error || 'Máy chủ chưa hỗ trợ duyệt thư mục.'
+      toast(problem)
+    } else if (done.kind === 'expand') {
+      // Symlinks can point back to an ancestor. Only follow them as a new root.
+      if (data.path === done.path) branches.set(done.path, data)
+      else toast('Chạm tên liên kết để mở thư mục đích.')
+    } else if (done.kind === 'more') {
+      const node = done.path === root.path ? root : branches.get(done.path)
+      if (node && data.path === node.path) {
+        data.entries = [...node.entries, ...data.entries]
+        Object.assign(node, data)
+      }
+    } else {
+      if (done.kind === 'back') history.pop()
+      else if (root && root.path !== data.path) {
+        history.push({ path: root.path, y: done.y })
+        if (history.length > 50) history.shift()
+      }
+      if (root?.path !== data.path) finding = false
+      if (done.kind !== 'refresh') branches.clear()
+      root = data
+      hidden = data.hidden
+      if (done.kind === 'mkdir') toast('Đã tạo thư mục')
+    }
+    render()
+    if ($('#list')) {
+      if (!problem && ['go', 'mkdir', 'filter'].includes(done.kind)) scrollTo(0, 0)
+      else if (!problem && done.kind === 'back') scrollTo(0, done.restore)
+      else scrollTo(0, done.y)
+    }
+    // Typing went on while the previous filter was being read.
+    if (finding && root && $('#find') && $('#find').value.trim() !== root.query) filter()
+    else if (!finding && !problem && root?.query) load(root.path, 'filter')
+  }
+
+  function back() {
+    if (finding) {
+      stopFinding()
+      return true
+    }
+    if (task) return true
+    const last = history.at(-1)
+    if (!last) return false
+    load(last.path, 'back')
+    task.restore = last.y
+    return true
+  }
+
+  function filter() {
+    const query = $('#find')?.value.trim()
+    if (query != null && query !== root.query) load(root.path, 'filter', { query })
+  }
+  function find() {
+    finding = true
+    render()
+    const field = $('#find')
+    field.oninput = () => {
+      clearTimeout(findTimer)
+      findTimer = setTimeout(filter, 220)
+    }
+    field.onkeydown = (e) => {
+      if (e.key === 'Enter') field.blur()
+    }
+    field.focus()
+  }
+  function stopFinding() {
+    clearTimeout(findTimer)
+    finding = false
+    if (!root?.query || !load(root.path, 'filter')) render()
+  }
+
+  function togglePin() {
+    const idx = pins.indexOf(root.path)
+    if (idx >= 0) pins.splice(idx, 1)
+    else pins.unshift(root.path)
+    Connector.saveFolders?.(JSON.stringify(pins))
+    render()
+    toast(idx >= 0 ? 'Đã bỏ ghim' : 'Đã ghim thư mục')
+  }
+
+  function menu() {
+    const pinned = pins.includes(root.path)
+    sheetCalls = []
+    show(
+      basename(root.path),
+      row(later(togglePin), Star, pinned ? 'Bỏ ghim' : 'Ghim thư mục', '', pinned ? 'pinned' : '') +
+        row(
+          later(() =>
+            ask('Tạo thư mục', {
+              placeholder: 'Tên thư mục mới',
+              submit: 'Tạo và mở',
+              accept(name) {
+                if (!name.trim() || name.includes('/') || ['.', '..'].includes(name))
+                  return 'Nhập tên hợp lệ, không chứa dấu /.'
+                load(root.path, 'mkdir', { name })
+              },
+            }),
+          ),
+          FolderPlus,
+          'Tạo thư mục',
+        ) +
+        row(
+          later(() =>
+            ask('Đi đến đường dẫn', {
+              value: root.path,
+              placeholder: '/ hoặc ~/…',
+              submit: 'Mở',
+              accept(path) {
+                if (!path) return 'Nhập đường dẫn trên máy tính.'
+                load(path)
+              },
+            }),
+          ),
+          PencilLine,
+          'Nhập đường dẫn',
+        ) +
+        row(
+          later(() => load(root.path, 'filter', { hidden: !hidden, query: root.query })),
+          hidden ? EyeOff : Eye,
+          hidden ? 'Giấu mục ẩn' : 'Hiện mục ẩn',
+        ) +
+        row(later(() => copy(root.path)), Copy, 'Sao chép đường dẫn'),
+    )
+  }
+  function copy(text) {
+    Connector.copy?.(text)
+    toast('Đã sao chép')
+  }
+
+  function openFile(path, item) {
+    reading = path
+    sheetCalls = []
+    show(
+      item.name,
+      `<p>${item.size == null ? '—' : bytes(item.size)} · Sửa ${item.modified == null ? '—' : esc(when(item.modified))}</p>
+      <pre id="fileText" class="text" aria-busy="true"></pre>
+      <div class="between">${btn(
+        later(() => copy(path)),
+        Copy,
+        'Đường dẫn',
+        'outline grow',
+      )}<button class="solid grow" id="copyFile" hidden>Sao chép nội dung</button></div>`,
+    )
+    request('read', { path })
+  }
+  function fileRead(result, path) {
+    const box = $('#fileText')
+    if (!box || !isOpen() || path !== reading) return
+    box.removeAttribute('aria-busy')
+    const file = result.file
+    if (!file || file.text == null) {
+      box.className = 'path'
+      box.innerHTML = `${wrapPath(reading)}<br>${esc(result.error || 'Tệp nhị phân, không xem được dưới dạng chữ.')}`
+      return
+    }
+    box.textContent = file.text || 'Tệp trống.'
+    if (file.truncated) box.append('\n\n… chỉ hiện 64 KB đầu')
+    $('#copyFile').hidden = !file.text
+    $('#copyFile').onclick = () => copy(file.text)
+  }
+
+  function crumbs() {
+    const parts = root.path.split('/').filter(Boolean)
+    return `<div class="crumbs">${['/', ...parts]
+      .map((name, i) => {
+        const path = '/' + parts.slice(0, i).join('/')
+        return (i ? icon(ChevronRight) : '') + button(() => load(path), null, name, 'crumb', path)
+      })
+      .join('')}</div>`
+  }
+
+  function places() {
+    const here = root?.path
+    const list = [
+      [home, 'Home'],
+      [host.projects, basename(host.projects)],
+      ['/', 'Gốc'],
+      ...pins.map((p) => [p, basename(p)]),
+    ].filter(([p]) => p)
+    return `<div class="places">${root ? button(find, Search, '', 'circle', 'Tìm trong thư mục') : ''}${list
+      .map(([p, label]) => button(() => load(p), null, label, p === here ? 'chip on' : 'chip', p))
+      .join('')}</div>`
+  }
+
+  function tree(node, depth = 0) {
+    const rows = node.entries
+      .map((item) => {
+        const path = join(node.path, item.name)
+        const child = branches.get(path)
+        if (!item.directory)
+          return `<button class="entry file" data-act="${action(() => openFile(path, item))}">
+            ${icon(item.link ? Link2 : TEXT.test(item.name) ? FileText : File)}
+            <span class="grow">${esc(item.name)}</span><small>${item.size == null ? '—' : bytes(item.size)}</small></button>`
+        const toggle = () => {
+          if (child) {
+            branches.delete(path)
+            render()
+          } else load(path, 'expand')
+        }
+        return `<div class="branchLine"><button class="entry grow" data-act="${action(() => load(path))}" data-hold="${action(() => pick(path))}">
+          ${icon(item.link ? Link2 : child ? FolderOpen : Folder)}<span class="grow">${esc(item.name)}</span></button>
+          ${
+            item.link || depth >= 8
+              ? ''
+              : button(
+                  toggle,
+                  child ? ChevronDown : ChevronRight,
+                  '',
+                  'expand',
+                  (child ? 'Thu gọn ' : 'Mở rộng ') + item.name,
+                )
+          }</div>${child ? `<div class="branch" style="--step:${depth < 4 ? 14 : 5}px">${tree(child, depth + 1)}</div>` : ''}`
+      })
+      .join('')
+    const left = node.files + node.folders - node.entries.length
+    const more =
+      left > 0
+        ? button(
+            () => load(node.path, 'more', { query: node.query, offset: node.entries.length }),
+            ChevronDown,
+            'Xem thêm ' + left,
+            'entry more',
+          )
+        : ''
+    const empty = node.query
+      ? 'Không có tên nào khớp.'
+      : hidden
+        ? 'Thư mục trống.'
+        : 'Không có mục nào đang hiện.'
+    return (rows || `<p class="none">${empty}</p>`) + more
+  }
+
+  /** Opens a terminal in a folder. Asks where only when there is a choice to make. */
+  function pick(path = root?.path) {
+    if (!path) return
+    target = path
+    request('targets')
+  }
+  function launch(sessions) {
+    const path = target
+    target = null
+    if (!path) return
+    const name = nameFor(path, sessions)
+    if (!sessions.length) {
+      request('launch', { path, name })
+      return
+    }
+    const inside = sessions.filter((s) =>
+      s.windows.some((w) => w.panes.some((p) => p.cwd === path)),
+    )
+    sheetCalls = []
+    show(
+      'Mở terminal',
+      `<p class="path">${wrapPath(shortPath(path))}</p>` +
+        inside
+          .map((s) =>
+            row(
+              later(() => open(s.token)),
+              SquareTerminal,
+              s.name,
+              'Đang mở ở đây',
+              'strong',
+            ),
+          )
+          .join('') +
+        row(
+          later(() => request('launch', { path, name })),
+          Plus,
+          'Phiên mới “' + name + '”',
+          '',
+          'strong',
+        ) +
+        `<h3>Thêm cửa sổ vào</h3>` +
+        sessions
+          .map((s) =>
+            row(
+              later(() => request('launch', { path, token: s.token })),
+              FolderPlus,
+              s.name,
+              s.windows.length + ' cửa sổ',
+            ),
+          )
+          .join(''),
+    )
+  }
+
+  function list() {
+    return `${crumbs()}${problem ? `<p class="warning">${esc(problem)}</p>` : ''}${tree(root)}`
+  }
+  const count = () => `${root.folders} thư mục · ${root.files} tệp`
+
+  function html() {
+    callbacks = []
+    if (!root) {
+      const page = `<header class="bar"><span class="circle ghost"></span><h1>Thư mục</h1><span class="circle ghost"></span></header>${places()}
+        ${problem ? `<p class="warning">${esc(problem)}</p>` : '<section class="panel" id="list" aria-busy="true"><p class="none">Đang đọc thư mục…</p></section>'}`
+      return page
+    }
+    requestAnimationFrame(() => {
+      const el = $('.crumbs')
+      if (el) el.scrollLeft = el.scrollWidth
+    })
+    const page = `<header class="bar">${button(() => root.path !== '/' && load(parent(root.path)), ArrowUp, '', 'circle', 'Lên thư mục cha')}
+      <div class="grow"><h1 class="clip">${esc(basename(root.path))}</h1><small id="count">${count()}</small></div>
+      ${button(menu, Ellipsis, '', 'circle', 'Tùy chọn thư mục')}</header>
+      ${
+        finding
+          ? `<label class="find">${icon(Search)}<input id="find" class="grow" placeholder="Tìm trong ${esc(basename(root.path))}" value="${esc(root.query)}" enterkeyhint="search" spellcheck="false" autocomplete="off" autocapitalize="off">${button(stopFinding, X, '', '', 'Đóng tìm kiếm')}</label>`
+          : places()
+      }
+      <section class="panel tree" id="list" aria-busy="${!!task}">${list()}</section>`
+    return page
+  }
+
+  return {
+    html,
+    load,
+    complete,
+    back,
+    launch,
+    pick,
+    fileRead,
+    pins,
+    refresh: () => load(root?.path || home, 'refresh', { query: root?.query || '' }),
+    run: (i) => (i[0] === 's' ? sheetCalls[i.slice(1)] : callbacks[i])?.(),
+    /** While the filter field is in use only the list below it changes. */
+    patch() {
+      if (!finding || !root || !$('#find')) return false
+      const field = $('#find')
+      const page = document.createElement('div')
+      page.innerHTML = html()
+      $('#list').replaceWith(page.querySelector('#list'))
+      $('#count').textContent = count()
+      field.nextElementSibling.dataset.act = page.querySelector('#find').nextElementSibling.dataset.act
+      return true
+    },
+    ensure() {
+      if (!task && !root && !problem) this.refresh()
+    },
+    reset() {
+      root = task = target = null
+      history = []
+      finding = false
+      branches.clear()
+      problem = ''
+      if (isOpen()) hide()
+    },
+  }
+}
