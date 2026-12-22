@@ -200,7 +200,7 @@ The app is a page in a WebView with [xterm.js](https://xtermjs.org/) as its term
 | `host/` | The helper that runs on the computer                        |
 | `tools/` | Build, install and pair                                    |
 | `tests/` | Tests, and invented data for the preview                   |
-| `ref/`  | Sources of the logo and the icon                            |
+| `ref/`  | Artwork: the logo and icon                             |
 
 ```sh
 npm ci
@@ -209,7 +209,7 @@ python3 -m unittest discover -s tests  # the helper, on a separate tmux server
 ./tests/phone/build.sh                 # the interface on a phone, as a separate app without internet access
 ```
 
-The launcher icon (`app/src/main/res/mipmap-*`) and the logo (`ui/logo.webp`) are images rendered from the SVG files in `ref/`. Render them again after changing those.
+The launcher icon (`app/src/main/res/mipmap-*`) and the logo (`ui/logo.webp`) are images rendered from `ref/HBA-aura.svg`; the icon leaves out its soft glow. Render them again after changing it.
 
 </details>
 
