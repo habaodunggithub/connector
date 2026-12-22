@@ -215,10 +215,22 @@ The launcher icon (`app/src/main/res/mipmap-*`) and the logo (`ui/logo.webp`) ar
 
 ## Support
 
-Connector is free, and one person makes it in their spare time. If it is useful to you:
+Connector is free, and one person makes it in their spare time. If it is useful to you, here are two ways to say thanks:
 
 - ⭐ **Star this repository** with the **Star** button at the top of this page. It helps other people find Connector, and tells me it is worth carrying on.
-- ☕ **Buy me a coffee**: the details are on [Sorta's page](https://github.com/habaodunggithub/sorta#support), my app for clearing out photos and files.
+- ☕ **Buy me a coffee** by scanning the VietQR code below with any Vietnamese banking app. Any amount is welcome.
+
+<p align="center">
+  <img src=".github/readme/support-qr.svg" alt="VietQR code for a bank transfer to the Vietcombank account below" width="220" height="220">
+</p>
+
+<div align="center">
+
+| Bank        | Account      | Name             |
+| ----------- | ------------ | ---------------- |
+| Vietcombank | `1024342186` | HA VAN THIEN BAO |
+
+</div>
 
 ## License
 
