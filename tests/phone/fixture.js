@@ -72,6 +72,33 @@ function browse({ path, hidden = false, query = '' }) {
   const folders = entries.filter((e) => e.directory).length
   return { path, entries, folders, files: entries.length - folders, offset: 0, hidden, query }
 }
+const texts = {}
+/** Renames an item of the tree, removes it (to = null) or adds it (from = null). */
+function put(from, to) {
+  const split = (p) => [p.slice(0, p.lastIndexOf('/')) || '/', p.split('/').pop()]
+  const folder = (p) => tree[p] || tree[split(p)[0]].includes(split(p)[1] + '/')
+  const mark = folder(from || to) ? '/' : ''
+  if (from) {
+    const [dir, name] = split(from)
+    if (to && tree[split(to)[0]].some((n) => n.replace('/', '') === split(to)[1])) return { error: 'This name is already taken in the folder.' }
+    tree[dir] = tree[dir].filter((n) => n !== name + mark)
+  }
+  if (to) {
+    const [dir, name] = split(to)
+    tree[dir].push(name + mark)
+    if (from && mark) for (const p of Object.keys(tree)) if (p === from || p.startsWith(from + '/')) {
+      tree[to + p.slice(from.length)] = tree[p]
+      delete tree[p]
+    }
+  }
+  return { old: from, path: to }
+}
+const programs = [
+  { pid: 21, start: 1, name: 'python', count: 9, cpu: 61.4, memory: 6.1e9, stop: true, folder: 'model-training' },
+  { pid: 22, start: 1, name: 'firefox', count: 18, cpu: 7.2, memory: 3.4e9, stop: true, folder: 'test' },
+  { pid: 23, start: 1, name: 'node', count: 2, cpu: 3.1, memory: 4.2e8, stop: true, folder: 'website' },
+  { pid: 24, start: 1, name: 'tailscaled', count: 1, cpu: 0.4, memory: 6e7, stop: false, folder: '' },
+]
 let line = Promise.resolve()
 const ports = [
   { port: 3000, name: 'node', folder: 'website', pid: 7 },
@@ -153,7 +180,32 @@ const api = {
         tree[r.path + '/' + r.name] = []
         return reply({ directory: browse({ path: r.path + '/' + r.name }) })
       case 'read':
-        return reply({ file: { text: '# Notes\n\nSample text of ' + r.path, truncated: false } })
+        return reply({ file: { text: texts[r.path] ?? '# Notes\n\nSample text of ' + r.path, truncated: false, stamp: 's1' } })
+      case 'write':
+        texts[r.path] = r.text
+        return reply(window.changed ? { error: 'The file has changed on the computer. Copy your text and open it again.' } : { stamp: 's2' })
+      case 'renameItem':
+        return reply(put(r.path, r.path.replace(/[^/]+$/, r.name)))
+      case 'moveItem':
+        return reply(put(r.path, r.to + '/' + r.path.split('/').pop()))
+      case 'trash':
+        put(r.path, null)
+        return reply({ old: r.path, trashed: '/trash/files' + r.path })
+      case 'untrash':
+        put(null, r.path.slice(12))
+        return reply({ old: r.path, path: r.path.slice(12) })
+      case 'usage':
+        return reply({ programs })
+      case 'stopProgram':
+        if (r.pid === 21 && !r.force) return reply({ stopped: false })
+        programs.splice(programs.findIndex((p) => p.pid === r.pid), 1)
+        return reply({ stopped: true, programs })
+      case 'locate':
+        return reply({ file: r.names.includes('ui/main.js') ? { path: CODE + '/Connector/ui/main.js', name: 'main.js', size: 5321, modified: now } : null, token: r.token })
+      case 'closePane':
+        w.panes = w.panes.filter((p) => p.id !== r.pane)
+        w.panes[0].active = true
+        break
       case 'capture':
         return reply({
           sessions,
@@ -200,7 +252,7 @@ const api = {
         break
       case 'attach':
         event('attached')
-        event('output', btoa('Connector UI test\r\n\x1b[32mtest@linux-test\x1b[0m ~> '), 160)
+        event('output', btoa((window.screenText || '') + 'Connector UI test\r\n\x1b[32mtest@linux-test\x1b[0m ~> '), 160)
         return
       case 'detach':
         return event('detached')
@@ -269,7 +321,15 @@ const api = {
   },
   drop() {},
   save: () => event('saved', '', 5),
-  web: (port) => (window.opened = port),
+  web: (port, path) => (window.opened = port + path),
+  browse: (link) => (window.browsed = link),
+  sessions: (list) => (window.offered = list),
+  pin: (name) => (window.pinned = name),
+  wanted() {
+    const name = window.wish || ''
+    window.wish = ''
+    return name
+  },
   hideKeyboard: () => native?.hideKeyboard(),
   leave: () => native?.leave(),
 }

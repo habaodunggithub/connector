@@ -14,6 +14,7 @@ import {
 import { $, active, animate, btn, esc, icon, options, remember, tick, toast } from './dom.js'
 import { t } from './i18n.js'
 import { historyReader } from './history.js'
+import { linkAt } from './links.js'
 import { mobileKeyboard } from './keyboard.js'
 import { touchScroll } from './scroll.js'
 
@@ -36,10 +37,11 @@ const KEYS = [
 ]
 
 /** The full-screen terminal: xterm, its key row and the state of one attachment. */
-export function terminalScreen({ request, step, hold }) {
+export function terminalScreen({ request, step, hold, follow }) {
   const screen = $('#console'),
     box = $('#terminal'),
-    newest = $('#latest')
+    newest = $('#latest'),
+    banner = $('#lost')
   let term = null,
     fit = null,
     keyboard = null,
@@ -47,6 +49,7 @@ export function terminalScreen({ request, step, hold }) {
     reader = null, // history laid over the live screen
     token = null,
     attached = false,
+    lost = '', // the connection is 'gone', or 'back' and the terminal is on its way
     ctrl = false,
     scrolled = false, // tmux itself is in copy mode, started by another device
     leaving = false, // waiting for tmux to leave copy mode
@@ -98,6 +101,38 @@ export function terminalScreen({ request, step, hold }) {
     swipe?.stop()
     reader?.close()
     if (scrolled) leaveCopyMode()
+  }
+
+  /** What the finger points at on the live screen, unless it is the row being typed on. */
+  function tap(col, row) {
+    const { active } = term.buffer
+    if (row === active.cursorY) return false
+    const cellsOf = (y) => {
+      const line = y >= 0 && y < term.rows && active.getLine(active.viewportY + y)
+      return line ? Array.from({ length: term.cols }, (_, x) => {
+        const cell = line.getCell(x)
+        return cell?.getWidth() === 0 ? '' : cell?.getChars() || ' '
+      }) : undefined
+    }
+    const link = linkAt(cellsOf, col, row, term.cols)
+    if (!link) return false
+    follow(link, { col, row }, () => {
+      if (!term) return
+      // It was an ordinary tap after all. Programs that read the mouse get theirs.
+      if (attached && term.modes.mouseTrackingMode !== 'none') {
+        const at = `${col + 1};${row + 1}`
+        Connector.send(`\x1b[<0;${at}M\x1b[<0;${at}m`)
+      }
+      keyboard.focus()
+    })
+    return true
+  }
+
+  function setLost(state) {
+    lost = state
+    banner.hidden = !state
+    banner.textContent = t('Reconnecting…')
+    box.classList.toggle('still', !!state)
   }
 
   function setFont(size) {
@@ -154,6 +189,9 @@ export function terminalScreen({ request, step, hold }) {
     get isAttached() {
       return attached
     },
+    get isLost() {
+      return lost === 'gone'
+    },
 
     open(session, text = '') {
       token = session.token
@@ -202,7 +240,11 @@ export function terminalScreen({ request, step, hold }) {
       reader = historyReader(term, {
         ask: (col, row) => request('history', { token, col, row }),
         wheel: (dy, place) => swipe.wheel(dy, place),
-        focus: () => keyboard.focus(),
+        tap(rows, col, row, cols, place) {
+          const link = linkAt(rows, col, row, cols)
+          if (link) follow(link, place, () => keyboard?.focus())
+          else keyboard.focus()
+        },
         changed(open, copyMode) {
           if (open) {
             swipe.attach(reader.view)
@@ -220,6 +262,7 @@ export function terminalScreen({ request, step, hold }) {
           tick()
           hold()
         },
+        tap,
         canStep: () => tabs.split('data-act="window:').length > 2,
         step(direction) {
           tick()
@@ -267,9 +310,28 @@ export function terminalScreen({ request, step, hold }) {
 
     attached() {
       if (!term) return false
+      if (lost) {
+        // tmux draws everything again, on a terminal that knows nothing.
+        reader.close()
+        reader.printed()
+        term.reset()
+        setLost('')
+      }
       attached = true
       Connector.resize(term.cols, term.rows)
       return true
+    },
+    /** The network is gone. What is on the screen stays there, to be read. */
+    pause() {
+      if (!term) return
+      attached = scrolled = leaving = false
+      queued = ''
+      newest.hidden = !reader.view
+      setLost('gone')
+    },
+    resume() {
+      setLost('back')
+      request('attach', { token, rows: term.rows, cols: term.cols })
     },
     output(data) {
       if (!attached) return
@@ -309,6 +371,7 @@ export function terminalScreen({ request, step, hold }) {
       setCtrl(false)
       attached = scrolled = leaving = false
       queued = tabs = first = ''
+      setLost('')
       newest.hidden = true
       term.dispose()
       term = fit = swipe = reader = keyboard = token = null

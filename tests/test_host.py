@@ -60,6 +60,33 @@ class TmuxTest(unittest.TestCase):
             c.handle(dict(op="scrollEnd", token=s["token"]))
             self.assertEqual(mode(), "")
 
+    def test_close_pane(self):
+        s, = c.handle(dict(op="create", name="panes"))["sessions"]
+        window, first = s["windows"][0]["id"], s["windows"][0]["panes"][0]["id"]
+        def do(op, pane):
+            return c.handle(dict(op=op, token=s["token"], window=window, pane=pane))["sessions"][0]["windows"][0]["panes"]
+        self.assertRaises(ValueError, do, "closePane", first)  # That would close the window.
+        second = next(p["id"] for p in do("right", first) if p["id"] != first)
+        self.assertRaises(ValueError, do, "closePane", "%999")
+        self.assertEqual([p["id"] for p in do("closePane", second)], [first])
+
+    def test_locate(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        home = Path(temp.name).resolve() / "tab\there"
+        (home / "ui").mkdir(parents=True)
+        (home / "ui/main.js").write_text("12345")
+        c.tmux("new-session", "-d", "-s", "find", "-c", str(home), "sleep", "60")
+        s, = c.sessions()
+        def find(name):
+            return c.handle(dict(op="locate", token=s["token"], col=0, row=0, names=name if isinstance(name, list) else [name]))["file"]
+        for name in ("ui/main.js", "./ui/main.js", "a/ui/main.js", "b/ui/main.js", str(home / "ui/main.js")):
+            self.assertEqual((find(name)["path"], find(name)["size"]), (str(home / "ui/main.js"), 5))
+        for name in ("ui", "", "main.js", "/", "~", "a/", None, 5, "x" * 5000):
+            self.assertIsNone(find(name))
+        self.assertEqual(find(["ui/main.jsnext", "ui/main.js"])["name"], "main.js")
+        self.assertIsNone(find([]))
+
     def test_serve_and_stop(self):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))

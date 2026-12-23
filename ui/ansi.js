@@ -77,6 +77,8 @@ const clean = (text) =>
     .replace(/\x0e([^\x0f]*)\x0f?/g, (_, t) => t.replace(/[^\x1b]/g, (c) => BOXES[c] || c))
 const CODE = /\x1b\[([\d;:]*)m/g
 
+export const plain = (text) => text.replace(CODE, '')
+
 /** Splits a capture into blocks of lines. Each can be turned into HTML on its own, in any order. */
 export function blocks(capture, size) {
   const lines = clean(capture).replace(/\n$/, '').split('\n')

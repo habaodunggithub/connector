@@ -3,6 +3,8 @@
 
 Messages are in English; the app translates the ones it knows (ui/vi.js)."""
 import base64
+import ctypes
+import errno
 import glob
 import json
 import mimetypes
@@ -19,6 +21,7 @@ import tempfile
 import threading
 import time
 import unicodedata
+import urllib.parse
 import zlib
 from concurrent.futures import ThreadPoolExecutor
 
@@ -150,6 +153,107 @@ def system():
     return info
 
 
+# What keeps this login, its terminals or this connection alive.
+KEEP = re.compile(r"systemd|\(sd-pam\)|tmux|sshd|dbus|login|sddm|gdm|lightdm|agetty|kwin|gnome-s|Xorg|Xwayland|startplasma"
+                  r"|ksmserver|Hyprland|sway|mutter|cinnamon-se|xfce4-se|niri|labwc|river|wayfire")
+
+
+def processes():
+    """Every program on this computer but the kernel's own threads, as {pid: facts}."""
+    page, me = os.sysconf("SC_PAGE_SIZE"), os.getuid()
+    found = {}
+    for entry in os.scandir("/proc"):
+        if not entry.name.isdigit():
+            continue
+        try:
+            with open(f"/proc/{entry.name}/stat") as f:
+                head, _, rest = f.read().rpartition(")")
+            with open(f"/proc/{entry.name}/statm") as f:
+                _, resident, shared = map(int, f.read().split()[:3])
+            fields = rest.split()
+            pid, parent = int(entry.name), int(fields[1])
+            if 2 in (pid, parent) or fields[0] in "ZX":
+                continue
+            try:
+                source = os.readlink(f"/proc/{pid}/exe")
+            except OSError:
+                source = ""
+            found[pid] = dict(name=head.split("(", 1)[1], source=source, parent=parent, ticks=int(fields[11]) + int(fields[12]),
+                              start=int(fields[19]), memory=max(0, resident - shared) * page,
+                              mine=entry.stat().st_uid == me)
+        except (OSError, ValueError, IndexError):
+            continue
+    return found
+
+
+def helps(p, parent):
+    """Whether a program is a part of the one that started it, as the many processes of a browser are."""
+    if p["mine"] != parent["mine"]:
+        return False
+    if not p["source"] or p["source"] == parent["source"]:
+        return p["name"] == parent["name"] or bool(p["source"])
+    folder = os.path.dirname(p["source"])
+    return folder == os.path.dirname(parent["source"]) and os.path.basename(folder) not in ("bin", "sbin")
+
+
+def usage():
+    """The programs that use most of the processor and the memory. Helpers count for the one that started them."""
+    before, since = processes(), time.monotonic()
+    time.sleep(0.5)
+    now, spent = processes(), time.monotonic() - since
+    whole = spent * os.sysconf("SC_CLK_TCK") * (os.cpu_count() or 1)
+    groups = {}
+    for pid, p in now.items():
+        top, seen_from = pid, p
+        while (up := now.get(seen_from["parent"])) and helps(seen_from, up):
+            top, seen_from = seen_from["parent"], up
+        group = groups.setdefault(top, dict(pid=top, start=now[top]["start"], name=now[top]["name"], count=0, cpu=0, memory=0,
+                                            stop=p["mine"] and not KEEP.match(now[top]["name"])))
+        old = before.get(pid)
+        ticks = p["ticks"] - (old["ticks"] if old and old["start"] == p["start"] else 0)
+        group["count"] += 1
+        group["cpu"] += 100 * max(0, ticks) / whole
+        group["memory"] += p["memory"]
+    chosen = {}
+    for key in ("cpu", "memory"):
+        for group in sorted(groups.values(), key=lambda g: -g[key])[:10]:
+            chosen[group["pid"]] = group
+    for group in chosen.values():
+        group["cpu"] = round(group["cpu"], 1)
+        try:
+            group["folder"] = os.path.basename(os.readlink(f"/proc/{group['pid']}/cwd"))
+        except OSError:
+            group["folder"] = ""
+    return list(chosen.values())
+
+
+def stop_program(req):
+    """Asks a program to end, or with `force` ends it and its helpers at once."""
+    pid, start = req.get("pid"), req.get("start")
+    now = processes()
+    p = now.get(pid) if type(pid) is int else None
+    # Only the program that was shown and confirmed: its number may belong to another by now.
+    if not p or p["start"] != start:
+        raise ValueError("This program has already ended.")
+    if not p["mine"] or KEEP.match(p["name"]) or pid in ancestors(os.getpid()):
+        raise ValueError("This program cannot be stopped from the phone.")
+    targets = [pid]
+    if req.get("force") is True:
+        for other in targets:  # It grows while it is read.
+            targets += [n for n, q in now.items() if q["parent"] == other and helps(q, now[other])]
+    for target in targets:
+        try:
+            os.kill(target, signal.SIGKILL if req.get("force") is True else signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    for _ in range(25):
+        q = processes().get(pid)
+        if not q or q["start"] != start:
+            return dict(stopped=True, programs=usage())
+        time.sleep(0.1)
+    return dict(stopped=False)
+
+
 def capture(target, *options):
     """Text on the screen of a pane, for reading and copying on the phone."""
     p = run(*TMUX, "capture-pane", "-p", *options, "-t", target)
@@ -169,17 +273,15 @@ def seen(target):
 
 PANE = ("pane_id", "pane_left", "pane_top", "pane_width", "pane_height", "pane_active",
         "window_zoomed_flag", "alternate_on", "mouse_any_flag", "pane_in_mode", "status", "status-position",
-        "pane_current_command")
+        "pane_current_command", "pane_current_path")
 
 
-def history(sid, req):
-    """The pane under the finger with its colours and past output, to scroll on the phone itself.
-
-    Programs that draw their own screen or read the mouse have to scroll themselves."""
+def touched(sid, req):
+    """The pane under the finger, and its place on the screen."""
     col, row = req.get("col"), req.get("row")
     if type(col) is not int or type(row) is not int:
         raise ValueError("Invalid position.")
-    panes = [dict(zip(PANE, line.split("\t"))) for line in
+    panes = [dict(zip(PANE, line.split("\t", len(PANE) - 1))) for line in
              tmux("list-panes", "-t", sid + ":", "-F", "\t".join("#{" + k + "}" for k in PANE)).splitlines()]
     lines = panes[0]["status"]  # off, on, or 2 to 5 lines
     offset = 0 if panes[0]["status-position"] != "top" or lines == "off" else int(lines) if lines.isdigit() else 1
@@ -191,8 +293,35 @@ def history(sid, req):
         chosen = next((p for p in panes
                        if p["pane_left"] <= col < p["pane_left"] + p["pane_width"]
                        and p["pane_top"] <= row - offset < p["pane_top"] + p["pane_height"]), chosen)
-    place = dict(left=chosen["pane_left"], top=chosen["pane_top"] + offset,
-                 width=chosen["pane_width"], height=chosen["pane_height"])
+    return chosen, dict(left=chosen["pane_left"], top=chosen["pane_top"] + offset,
+                        width=chosen["pane_width"], height=chosen["pane_height"])
+
+
+def locate(sid, req):
+    """The file a program wrote about: a name on the screen, seen from the folder of its pane.
+
+    Folders are left out. A prompt is full of them, and a tap there is meant for typing."""
+    names = req.get("names")
+    if not isinstance(names, list) or not all(isinstance(n, str) and len(n) <= 4096 and "\x00" not in n for n in names):
+        return None
+    base = touched(sid, req)[0]["pane_current_path"]
+    # git writes a/ and b/ before the names in a diff.
+    for guess in [g for n in map(os.path.expanduser, names[:8]) for g in (n, n[2:] if n.startswith(("a/", "b/")) else "")]:
+        path = os.path.normpath(os.path.join(base, guess))
+        try:
+            info = os.stat(path)
+        except (OSError, ValueError):
+            continue
+        if guess and stat.S_ISREG(info.st_mode):
+            return dict(path=path, name=os.path.basename(path), size=info.st_size, modified=int(info.st_mtime))
+    return None
+
+
+def history(sid, req):
+    """The pane under the finger with its colours and past output, to scroll on the phone itself.
+
+    Programs that draw their own screen or read the mouse have to scroll themselves."""
+    chosen, place = touched(sid, req)
     if chosen["alternate_on"] or chosen["mouse_any_flag"]:
         return dict(program=True, id=chosen["pane_id"], cmd=chosen["pane_current_command"], **place)
     p = run(*TMUX, "capture-pane", "-p", "-e", "-N", "-S", "-3000", "-t", chosen["pane_id"])
@@ -226,8 +355,16 @@ def read_file(req):
     if b"\0" in data:
         return dict(text=None, truncated=False)
     truncated = info.st_size > len(data)
-    # The cut may fall inside a multi-byte character.
-    return dict(text=data.decode("utf-8", "ignore" if truncated else "replace"), truncated=truncated)
+    result = dict(truncated=truncated)
+    try:
+        result["text"] = data.decode()
+        # Only what comes back the same can be edited, and only the whole of it.
+        if not truncated and line_end(data) and os.access(req["path"], os.W_OK):
+            result["stamp"] = stamp(info)
+    except UnicodeDecodeError:
+        # The cut may fall inside a multi-byte character.
+        result["text"] = data.decode("utf-8", "ignore" if truncated else "replace")
+    return result
 
 
 def directory_path(raw):
@@ -299,6 +436,219 @@ def make_folder(req):
     except PermissionError:
         raise ValueError("You may not create folders here.") from None
     return browse(dict(path=path, hidden=req.get("hidden"), sort=req.get("sort")))
+
+
+# Changing files. Nothing here replaces or erases anything but the text that was edited.
+
+def stamp(info):
+    return f"{info.st_ino}-{info.st_size}-{info.st_mtime_ns}"
+
+
+def line_end(data):
+    """How the lines of a text end, or None when they do not all end the same way."""
+    crlf = data.count(b"\r\n")
+    if data.count(b"\r") != crlf or crlf and data.count(b"\n") != crlf:
+        return None
+    return b"\r\n" if crlf else b"\n"
+
+
+def write_file(req, source):
+    """Saves an edited text, unless the file changed since it was read."""
+    size = req.get("size")
+    if type(size) is not int or not 0 <= size <= 1 << 20:
+        raise ValueError("The text is too long to edit on the phone.")
+    text = source.read(size)
+    if len(text) != size:
+        raise ValueError("The text did not arrive in one piece. Save it again.")
+    path = os.path.realpath(absolute(req.get("path")))
+    draft = None
+    try:
+        with open(path, "rb") as f:
+            info = os.fstat(f.fileno())
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError("Only regular files can be shown.")
+            old = f.read((2 << 20) + 1)
+        if line_end(old) == b"\r\n":  # The phone knows only one kind.
+            text = text.replace(b"\n", b"\r\n")
+        if text == old:  # Perhaps saved before, by a request whose answer was lost with the network.
+            return dict(stamp=stamp(info))
+        if stamp(info) != req.get("stamp"):
+            raise ValueError("The file has changed on the computer. Copy your text and open it again.")
+        if info.st_nlink == 1 and info.st_uid == os.getuid() and os.access(os.path.dirname(path), os.W_OK):
+            # In one step: a full disk or a lost connection leaves the old text.
+            fd, draft = tempfile.mkstemp(prefix=".saving-", dir=os.path.dirname(path))
+            with os.fdopen(fd, "wb") as f:
+                f.write(text)
+                f.flush()
+                os.fsync(f.fileno())
+            shutil.copystat(path, draft)
+            os.utime(draft)
+            os.replace(draft, path)
+            draft = None
+        else:
+            with open(path, "r+b") as f:
+                f.write(text)
+                f.truncate()
+        return dict(stamp=stamp(os.stat(path)))
+    except OSError:
+        raise ValueError("The file could not be saved on the computer.") from None
+    finally:
+        if draft:
+            os.unlink(draft)
+
+
+def rename_new(old, new):
+    """Renames, but never onto something that exists."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    here, no_replace = -100, 1
+    if hasattr(libc, "renameat2"):
+        if libc.renameat2(here, os.fsencode(old), here, os.fsencode(new), no_replace) == 0:
+            return
+        code = ctypes.get_errno()
+        if code not in (errno.EINVAL, errno.ENOSYS):  # Not every file system knows how.
+            raise OSError(code, os.strerror(code))
+    if os.path.lexists(new):
+        raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST))
+    os.rename(old, new)
+
+
+def movable(req):
+    """The file, folder or link itself. What the system or the login rests on stays where it is."""
+    folder, name = os.path.split(absolute(req.get("path")).rstrip("/"))
+    if name in ("", ".", ".."):
+        raise ValueError("This folder has to stay where it is.")
+    path = os.path.join(os.path.realpath(folder or "/"), name)
+    if not os.path.lexists(path):
+        raise ValueError("It is no longer there. Refresh the list.")
+    home = os.path.realpath(os.path.expanduser("~"))
+    if path == "/" or (home + "/").startswith(path + "/") or os.path.ismount(path):
+        raise ValueError("This folder has to stay where it is.")
+    return path
+
+
+def change(action, req):
+    """Renames, moves or trashes one item. The answer says where it is now."""
+    path = movable(req)
+    try:
+        if action == "renameItem":
+            name = req.get("name")
+            if not isinstance(name, str) or not name.strip() or name in (".", "..") or "/" in name or "\x00" in name:
+                raise ValueError("A name cannot be . or .. or contain /.")
+            new = os.path.join(os.path.dirname(path), name)
+            if new != path:
+                rename_new(path, new)
+        elif action == "moveItem":
+            new = move(path, directory_path(req.get("to")))
+        else:
+            return trash(path)
+        return dict(old=path, path=new)
+    except FileExistsError:
+        raise ValueError("This name is already taken in the folder.") from None
+    except PermissionError:
+        raise ValueError("You may not change this.") from None
+    except (OSError, shutil.Error):
+        raise ValueError("The computer could not do that.") from None
+
+
+def weight(path):
+    total = 0
+    for folder, _, names in os.walk(path):
+        total += sum(os.lstat(os.path.join(folder, n)).st_size for n in names)
+    return total or os.lstat(path).st_size
+
+
+def move(path, folder):
+    if (folder + "/").startswith(path + "/"):
+        raise ValueError("A folder cannot go into itself.")
+    new = os.path.join(folder, os.path.basename(path))
+    try:
+        rename_new(path, new)
+        return new
+    except OSError as err:
+        if err.errno != errno.EXDEV:
+            raise
+    # Another disk: copy, and let go of the original only when the copy is complete.
+    if weight(path) > 1 << 30:
+        raise ValueError("More than 1 GB cannot go to another disk from the phone.")
+    draft = tempfile.mkdtemp(prefix=".moving-", dir=folder)
+    try:
+        copy = os.path.join(draft, "item")
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.copytree(path, copy, symlinks=True)
+        else:
+            shutil.copy2(path, copy, follow_symlinks=False)
+        rename_new(copy, new)
+    finally:
+        shutil.rmtree(draft, ignore_errors=True)
+    # Not erased: should anything have been missed, it is in the trash.
+    trash(path)
+    return new
+
+
+def trash_for(path):
+    """The trash folder of the disk an item is on, by the rules file managers share, and that disk's root."""
+    base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    os.makedirs(base, exist_ok=True)
+    disk = os.lstat(path).st_dev
+    if os.stat(base).st_dev == disk:
+        return os.path.join(base, "Trash"), None
+    top = os.path.dirname(path)
+    while not os.path.ismount(top):
+        top = os.path.dirname(top)
+    return os.path.join(top, f".Trash-{os.getuid()}"), top
+
+
+def trash(path):
+    can, top = trash_for(path)
+    if (path + "/").startswith(can + "/") or (can + "/").startswith(path + "/"):
+        raise ValueError("This is the trash itself.")
+    try:
+        for part in ("", "files", "info"):
+            os.makedirs(os.path.join(can, part), mode=0o700, exist_ok=True)
+    except OSError:
+        raise ValueError("This disk has no trash. Delete it in a terminal.") from None
+    stem, ending = os.path.splitext(os.path.basename(path))
+    said = urllib.parse.quote(os.path.relpath(path, top) if top else path)
+    for i in range(1, 10000):
+        name = stem + (f".{i}" if i > 1 else "") + ending
+        note = os.path.join(can, "info", name + ".trashinfo")
+        try:
+            fd = os.open(note, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            continue
+        with os.fdopen(fd, "w") as f:
+            f.write(f"[Trash Info]\nPath={said}\nDeletionDate={time.strftime('%Y-%m-%dT%H:%M:%S')}\n")
+        try:
+            rename_new(path, os.path.join(can, "files", name))
+        except FileExistsError:
+            os.unlink(note)
+            continue
+        except OSError:
+            os.unlink(note)
+            raise
+        return dict(old=path, trashed=os.path.join(can, "files", name))
+    raise OSError
+
+
+def untrash(req):
+    """Puts back what trash() took, to where its note says it was."""
+    item = absolute(req.get("path"))
+    folder, name = os.path.split(os.path.normpath(item))
+    can = os.path.dirname(folder)
+    if os.path.basename(folder) != "files" or os.path.basename(can) not in ("Trash", f".Trash-{os.getuid()}"):
+        raise ValueError("This is not in the trash.")
+    note = os.path.join(can, "info", name + ".trashinfo")
+    try:
+        with open(note) as f:
+            said = next(line[5:].strip() for line in f if line.startswith("Path="))
+        path = os.path.join(os.path.dirname(can), urllib.parse.unquote(said))
+        rename_new(item, path)
+        os.unlink(note)
+    except FileExistsError:
+        raise ValueError("Something else has this name now. It is still in the trash.") from None
+    except (OSError, StopIteration):
+        raise ValueError("It could not be put back. Look in the trash on the computer.") from None
+    return dict(old=item, path=path)
 
 
 # Files between the phone and the computer. Their bytes follow the request, or its answer.
@@ -595,6 +945,16 @@ def handle(req):
         return dict(file=read_file(req))
     if action == "put":
         return put(req, sys.stdin.buffer)
+    if action == "write":
+        return write_file(req, sys.stdin.buffer)
+    if action in ("renameItem", "moveItem", "trash"):
+        return change(action, req)
+    if action == "untrash":
+        return untrash(req)
+    if action == "usage":
+        return dict(programs=usage())
+    if action == "stopProgram":
+        return stop_program(req)
     if action == "ports":
         return dict(ports=ports())
     if action == "stopPort":
@@ -637,6 +997,8 @@ def handle(req):
             return dict(sessions=current, token=s["token"], text=capture(sid + ":", "-J", "-S", "-1000"))
         elif action == "history":
             return dict(history=history(sid, req), token=s["token"])
+        elif action == "locate":
+            return dict(file=locate(sid, req), token=s["token"])
         elif action in ("next", "previous"):
             if len(s["windows"]) > 1:
                 tmux(action + "-window", "-t", sid + ":")
@@ -646,7 +1008,7 @@ def handle(req):
             for line in tmux("list-panes", "-t", sid, "-F", "#{pane_id} #{pane_mode}").splitlines():
                 pane, _, mode = line.partition(" ")
                 leave_copy_mode(pane, mode)
-        elif action in ("window", "closeWindow", "pane", "right", "below", "zoom"):
+        elif action in ("window", "closeWindow", "pane", "closePane", "right", "below", "zoom"):
             win = next((w for w in s["windows"] if w["id"] == req.get("window")), None)
             if not win:
                 raise ValueError("This window no longer exists.")
@@ -665,6 +1027,10 @@ def handle(req):
                 pane = pane["id"]
                 if action == "pane":
                     tmux("select-window", "-t", target, ";", "select-pane", "-t", pane)
+                elif action == "closePane":
+                    if len(win["panes"]) == 1:
+                        raise ValueError("This is the only pane. Close the window instead.")
+                    tmux("kill-pane", "-t", pane)
                 elif action == "zoom":
                     tmux("resize-pane", "-Z", "-t", pane)
                 else:

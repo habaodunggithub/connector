@@ -1,0 +1,6 @@
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:inset="4dp">
+    <shape>
+        <corners android:radius="24dp"/>
+        <gradient android:angle="270" android:startColor="#8e2a20" android:centerColor="#ad401d" android:endColor="#b9652a"/>
+    </shape>
+</inset>

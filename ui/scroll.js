@@ -28,7 +28,7 @@ export function moved(before, after, direction) {
   return best
 }
 
-export function touchScroll(term, { reader, send, hold, canStep, step, pinch }) {
+export function touchScroll(term, { reader, send, hold, tap, canStep, step, pinch }) {
   const live = term.element
   let start = null, // first touch, until the direction is known or while dragging
     at = { col: 1, row: 1 }, // the cell under it, from 1
@@ -180,6 +180,8 @@ export function touchScroll(term, { reader, send, hold, canStep, step, pinch }) 
           return
         }
         const was = dragging && start
+        // The history answers a click itself.
+        if (start && !dragging && !native && !stoppedGlide && !held && tap(at.col - 1, at.row - 1)) e.preventDefault()
         start = null
         dragging = false
         if (was) fling(e.timeStamp)

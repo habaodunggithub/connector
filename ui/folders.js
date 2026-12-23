@@ -11,17 +11,21 @@ import {
   File,
   FileText,
   Folder,
+  FolderInput,
   FolderOpen,
   FolderPlus,
   Globe,
   HardDriveDownload,
   Image,
   Link2,
+  Pencil,
   PencilLine,
   Plus,
   Search,
   SquareTerminal,
+  SquarePen,
   Star,
+  Trash2,
   X,
 } from 'lucide'
 import {
@@ -48,7 +52,7 @@ const join = (dir, name) => (dir === '/' ? '' : dir) + '/' + name
 const PICTURE = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i
 const TEXT = /\.(md|txt|log|json|py|js|ts|css|html|xml|java|c|h|cpp|rs|go|sh|fish|toml|ya?ml|conf|ini)$/i
 
-export function folderBrowser({ request, render, open, serve }) {
+export function folderBrowser({ request, render, open, serve, edit }) {
   const pins = JSON.parse(Connector.folders?.() || '[]')
   const home = host.home || '~'
   const branches = new Map()
@@ -64,7 +68,10 @@ export function folderBrowser({ request, render, open, serve }) {
     history = [],
     target, // folder waiting for the list of sessions
     reading, // file waiting for its text
-    keep // what to do with a file that was fetched
+    keep, // what to do with a file that was fetched
+    carried = '', // path of what is being moved to another folder
+    unpinned = [], // with the last item that went to the trash
+    stale = [] // folders on the page to read again
   const action = (fn) => 'dir:' + (callbacks.push(fn) - 1)
   const later = (fn) => 'dir:s' + (sheetCalls.push(fn) - 1)
   const button = (fn, i, txt, cls, label) => btn(action(fn), i, txt, cls, label)
@@ -119,6 +126,14 @@ export function folderBrowser({ request, render, open, serve }) {
     // Typing went on while the previous filter was being read.
     if (finding && root && $('#find') && $('#find').value.trim() !== root.query) filter()
     else if (!finding && !problem && root?.query) load(root.path, 'filter')
+    readStale()
+  }
+  function readStale() {
+    while (!task && stale.length) {
+      const path = stale.shift()
+      if (path === root?.path) load(path, 'refresh', { query: root.query })
+      else if (branches.has(path)) load(path, 'expand')
+    }
   }
 
   function back() {
@@ -155,6 +170,83 @@ export function folderBrowser({ request, render, open, serve }) {
     clearTimeout(findTimer)
     finding = false
     if (!root?.query || !load(root.path, 'filter')) render()
+  }
+
+  /* Changing what is there */
+
+  const within = (path, folder) => path === folder || path.startsWith(folder + '/')
+  function manageRows(path) {
+    if (path === '/' || within(home, path)) return ''
+    const name = basename(path)
+    return (
+      row(
+        later(() =>
+          ask(t('Rename'), {
+            value: name,
+            submit: t('Save'),
+            accept(value) {
+              if (!value.trim() || value.includes('/') || ['.', '..'].includes(value)) return t('A name cannot be . or .. or contain /.')
+              if (value !== name) request('renameItem', { path, name: value })
+            },
+          }),
+        ),
+        Pencil,
+        t('Rename'),
+      ) +
+      row(
+        later(() => {
+          carried = path
+          finding = false
+          render()
+          toast(t('Open the folder it should go to.'))
+        }),
+        FolderInput,
+        t('Move'),
+      ) +
+      row(later(() => request('trash', { path })), Trash2, t('Move to the trash'), '', 'red')
+    )
+  }
+  function drop() {
+    const path = carried
+    carried = ''
+    render()
+    toast(t('Moving {name}…', { name: basename(path) }))
+    request('moveItem', { path, to: root.path })
+  }
+  /** Something was renamed, moved, thrown away or put back. */
+  function changed(op, result) {
+    if (result.error) {
+      toast(result.error)
+      return root && stale.push(root.path) && readStale()
+    }
+    const { old, path, trashed } = result
+    if (op === 'untrash') {
+      pins.push(...unpinned)
+      unpinned = []
+    } else {
+      const now = (p) => (within(p, old) ? path && path + p.slice(old.length) : p)
+      const before = pins.join('\n')
+      if (!path) unpinned = pins.filter((p) => within(p, old))
+      pins.splice(0, pins.length, ...pins.map(now).filter(Boolean))
+      history = history.map((h) => ({ ...h, path: now(h.path) })).filter((h) => h.path)
+      if (carried && within(carried, old)) carried = now(carried) || ''
+      for (const p of [...branches.keys()]) if (within(p, old)) branches.delete(p)
+      if (before !== pins.join('\n')) Connector.saveFolders?.(JSON.stringify(pins))
+      if (root && within(root.path, old)) {
+        root.path = now(root.path) || parent(old)
+        branches.clear()
+        stale = [root.path]
+      }
+    }
+    if (op === 'untrash') Connector.saveFolders?.(JSON.stringify(pins))
+    if (trashed) toast(t('{name} is in the trash', { name: basename(old) }), 'undo:' + trashed, t('Undo'))
+    else toast({ renameItem: t('Renamed'), moveItem: t('Moved'), untrash: t('It is back') }[op])
+    reread([parent(old), path && parent(path)])
+    render()
+  }
+  function reread(list) {
+    stale.push(...list.filter((p) => p && !stale.includes(p)))
+    readStale()
   }
 
   function togglePin() {
@@ -216,7 +308,8 @@ export function folderBrowser({ request, render, open, serve }) {
           newest ? t('Sort by name') : t('Newest first'),
         ) +
         row(later(() => setTimeout(() => serve(root.path))), Globe, t('Create a port here')) +
-        row(later(() => copy(root.path)), Copy, t('Copy the path')),
+        row(later(() => copy(root.path)), Copy, t('Copy the path')) +
+        manageRows(root.path),
     )
   }
   function copy(text) {
@@ -224,7 +317,8 @@ export function folderBrowser({ request, render, open, serve }) {
     toast(t('Copied'))
   }
 
-  function openFile(path, item) {
+  /** `manage` is off for a file opened from the terminal, where there is no list to move it in. */
+  function openFile(path, item, manage = true) {
     reading = path
     sheetCalls = []
     const picture = PICTURE.test(item.name) && item.size <= 20 << 20
@@ -251,7 +345,9 @@ export function folderBrowser({ request, render, open, serve }) {
         Copy,
         t('Path'),
         'outline grow',
-      )}<button class="solid grow" id="copyFile" hidden>${t('Copy text')}</button></div>` + row(later(save), HardDriveDownload, t('Save on the phone')),
+      )}<button class="solid grow" id="copyFile" hidden>${t('Copy text')}</button></div><button class="item" id="editFile" hidden>${icon(SquarePen)}<span class="grow">${t('Edit')}</span></button>` +
+        row(later(save), HardDriveDownload, t('Save on the phone')) +
+        (manage ? manageRows(path) : ''),
     )
     request(picture ? 'get' : 'read', { path })
   }
@@ -274,6 +370,11 @@ export function folderBrowser({ request, render, open, serve }) {
     if (file.truncated) box.append('\n\n… ' + t('only the first 64 KB are shown'))
     $('#copyFile').hidden = !file.text
     $('#copyFile').onclick = () => copy(file.text)
+    $('#editFile').hidden = !file.stamp
+    $('#editFile').onclick = () => {
+      hide()
+      edit(path, file.text, file.stamp)
+    }
   }
 
   function crumbs() {
@@ -424,6 +525,22 @@ export function folderBrowser({ request, render, open, serve }) {
           ? `<label class="find">${icon(Search)}<input id="find" class="grow" placeholder="${esc(t('Search in {name}', { name: basename(root.path) }))}" value="${esc(root.query)}" enterkeyhint="search" spellcheck="false" autocomplete="off" autocapitalize="off">${button(stopFinding, X, '', '', t('Close search'))}</label>`
           : places()
       }
+      ${
+        carried
+          ? `<div class="carry">${icon(FolderInput)}<span class="clip grow">${esc(basename(carried))}</span>${
+              root.path === parent(carried) || within(root.path, carried) ? '' : button(drop, null, t('Move here'), 'solid')
+            }${button(
+              () => {
+                carried = ''
+                render()
+              },
+              X,
+              '',
+              'circle',
+              t('Cancel'),
+            )}</div>`
+          : ''
+      }
       <section class="panel tree" id="list" aria-busy="${!!task}">${list()}</section>`
     return page
   }
@@ -438,6 +555,15 @@ export function folderBrowser({ request, render, open, serve }) {
     fileRead,
     fileGot,
     pins,
+    openFile,
+    changed,
+    reread,
+    /** The network went away. What was asked for will not come. */
+    interrupted() {
+      task = target = null
+      stale = []
+      $('#list')?.setAttribute('aria-busy', 'false')
+    },
     refresh: () => load(root?.path || home, 'refresh', { query: root?.query || '' }),
     run: (i) => (i[0] === 's' ? sheetCalls[i.slice(1)] : callbacks[i])?.(),
     /** While the filter field is in use only the list below it changes. */
@@ -456,6 +582,8 @@ export function folderBrowser({ request, render, open, serve }) {
     },
     reset() {
       root = task = target = null
+      carried = ''
+      stale = []
       history = []
       finding = false
       branches.clear()

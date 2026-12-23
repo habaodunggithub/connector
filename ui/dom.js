@@ -94,12 +94,14 @@ export function animate(el, frames, ms) {
 }
 
 let toastTimer
-export function toast(msg) {
+/** A short message, with a button when there is something to do about it. */
+export function toast(msg, act, label) {
   const box = $('#toast')
   clearTimeout(toastTimer)
   box.textContent = msg
+  if (act) box.insertAdjacentHTML('beforeend', btn(act, null, label, 'undo'))
   box.classList.add('on')
-  toastTimer = setTimeout(() => box.classList.remove('on'), 2600)
+  toastTimer = setTimeout(() => box.classList.remove('on'), act ? 7000 : 2600)
 }
 
 // What the phone remembers between launches.

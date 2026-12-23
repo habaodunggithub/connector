@@ -1435,3 +1435,135 @@ body:has(#find:focus) #dock {
     animation: none !important;
   }
 }
+
+/* While the connection is being restored */
+#lost {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--top) + 66px);
+  left: 50%;
+  translate: -50% 0;
+  padding: 9px 18px;
+  border-radius: 20px;
+  background: var(--solid);
+  color: #14181a;
+  font-size: 13px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+#lost::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: #d49a1e;
+  animation: blink 0.9s ease-in-out infinite alternate;
+}
+@keyframes blink {
+  to {
+    opacity: 0.2;
+  }
+}
+#terminal.still .xterm-screen {
+  opacity: 0.55;
+}
+
+#toast:has(.undo) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 6px 4px 20px;
+}
+#toast.on .undo {
+  pointer-events: auto;
+}
+.undo {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  font-weight: 500;
+  color: #1f6a80;
+}
+
+/* An item on its way to another folder */
+.carry {
+  position: sticky;
+  z-index: 2;
+  top: calc(var(--top) + 6px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 6px 6px 6px 18px;
+  border-radius: 30px;
+  background: var(--sheet);
+  box-shadow: 0 6px 22px #0a121526;
+}
+.carry .solid {
+  min-height: 44px;
+  padding: 0 18px;
+  flex: none;
+}
+.carry .circle {
+  width: 44px;
+  height: 44px;
+}
+
+/* Programs, with what each takes of the one that takes most */
+.use {
+  position: relative;
+}
+.use::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  bottom: 3px;
+  width: calc((100% - 24px) * var(--part));
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.55;
+}
+.use b {
+  flex: none;
+  font-weight: 400;
+}
+
+/* Editing a text */
+#editor {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  padding: var(--top) 0 var(--bottom);
+  background: var(--page);
+}
+#editor .bar {
+  flex: none;
+  padding: 0 14px;
+}
+#editor .solid {
+  min-height: 48px;
+}
+#editor .solid:disabled {
+  opacity: 0.4;
+}
+#editor textarea {
+  flex: 1;
+  min-height: 0;
+  margin: 0 10px 10px;
+  padding: 14px 12px;
+  border: 1px solid var(--rim);
+  border-radius: 24px;
+  outline: none;
+  resize: none;
+  background: var(--glass);
+  color: var(--ink);
+  caret-color: var(--accent);
+  font: 400 13px/1.55 var(--mono);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}

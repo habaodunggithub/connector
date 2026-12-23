@@ -1,0 +1,14 @@
+<!-- Four sessions at most, in the colours of their cards. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+    <LinearLayout android:id="@+id/first" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <TextView android:id="@+id/cell0" android:background="@drawable/h0" style="@style/Cell"/>
+        <TextView android:id="@+id/cell1" android:background="@drawable/h1" style="@style/Cell"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/second" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <TextView android:id="@+id/cell2" android:background="@drawable/h2" style="@style/Cell"/>
+        <TextView android:id="@+id/cell3" android:background="@drawable/h3" style="@style/Cell"/>
+    </LinearLayout>
+    <TextView android:id="@+id/empty" style="@style/Cell" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:background="@drawable/h0" android:visibility="gone"/>
+</LinearLayout>

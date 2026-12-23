@@ -66,7 +66,7 @@ final class WebPanel {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    void open(int port) {
+    void open(int port, String path) {
         if (web != null) close();
         LinearLayout bar = (LinearLayout) panel.getChildAt(0);
         for (int i = 0; i < bar.getChildCount(); i++)
@@ -104,7 +104,7 @@ final class WebPanel {
         title.setText("localhost:" + port);
         panel.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         panel.setVisibility(View.VISIBLE);
-        web.loadUrl("http://localhost:" + port + "/");
+        web.loadUrl("http://localhost:" + port + (path.startsWith("/") ? path : "/"));
     }
 
     /** Android's Back: through the pages first, then out. */

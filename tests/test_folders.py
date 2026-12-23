@@ -58,7 +58,7 @@ class FolderTest(unittest.TestCase):
         (self.root / "a.md").write_text("Xin chào\n")
         (self.root / "b.bin").write_bytes(b"\x00\x01")
         (self.root / "big.log").write_text("x" + "ế" * 40000)
-        self.assertEqual(read("a.md"), dict(text="Xin chào\n", truncated=False))
+        self.assertEqual({**read("a.md"), "stamp": 1}, dict(text="Xin chào\n", truncated=False, stamp=1))
         self.assertIsNone(read("b.bin")["text"])
         big = read("big.log")
         self.assertTrue(big["truncated"])

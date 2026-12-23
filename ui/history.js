@@ -1,7 +1,8 @@
 // Reading earlier output. The history lives in tmux; a compressed copy of it is laid over
 // the live screen as ordinary scrolling text, so the phone scrolls it without the network.
 import { $ } from './dom.js'
-import { blocks, html } from './ansi.js'
+import { blocks, html, plain } from './ansi.js'
+import { cells } from './links.js'
 
 const LINES = 40 // per block
 const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 16))
@@ -13,7 +14,7 @@ async function unpack(data) {
 }
 
 /** `ask(col, row)` requests a copy, `wheel(px, place)` scrolls a program that does it itself. */
-export function historyReader(term, { ask, wheel, changed, focus }) {
+export function historyReader(term, { ask, wheel, changed, tap }) {
   const box = $('#terminal'),
     screen = term.element.querySelector('.xterm-screen')
   let copy = null, // last answer
@@ -180,8 +181,15 @@ export function historyReader(term, { ask, wheel, changed, focus }) {
         timer = setTimeout(settle, 140)
       }, { passive: true })
     // A tap types without losing the place. Holding a word selects it.
-    view.addEventListener('click', () => {
-      if (getSelection().isCollapsed) focus()
+    view.addEventListener('click', (e) => {
+      if (!getSelection().isCollapsed) return
+      const edge = view.getBoundingClientRect()
+      const row = (n) => {
+        const block = text.list[Math.floor(n / LINES)]
+        const line = block && n >= 0 ? plain(block.text).split('\n')[n % LINES] : null
+        return line == null ? undefined : cells(line)
+      }
+      tap(row, Math.floor((e.clientX - edge.left) / w), Math.floor((e.clientY - edge.top + view.scrollTop) / h), width, { col: left, row: top })
     })
     changed(true, copy.mode)
   }

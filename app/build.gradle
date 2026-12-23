@@ -7,8 +7,8 @@ android {
         applicationId 'vn.habao.connector'
         minSdk 28
         targetSdk 35
-        versionCode 16
-        versionName '3.3.0'
+        versionCode 17
+        versionName '3.4.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

@@ -36,7 +36,7 @@
   <img src=".github/readme/home-dark.webp" alt="Sessions in the dark theme" width="270">
 </p>
 
-Start something at your desk, walk away, and carry on from the phone. Connector shows the same tmux sessions you use on the computer, so nothing stops when you close the app or lose the network. It works with whatever runs in them: a shell, an editor, a build, a coding agent.
+Start something at your desk, walk away, and carry on from the phone. Connector shows the same tmux sessions you use on the computer, so nothing stops when you close the app. If the network drops, the terminal waits and connects again by itself. It works with whatever runs in them: a shell, an editor, a build, a coding agent.
 
 To set it up, install the APK, run one command on the computer and scan the code it shows. The app is in English and Vietnamese.
 
@@ -48,11 +48,15 @@ To set it up, install the APK, run one command on the computer and scan the code
 | 🔔 **Who needs you**        | A card says when a program rang the bell and waits for you, and when one failed.                                                                    |
 | ⌨️ **A real terminal**     | Full colour, the keys a phone lacks (Esc, Tab, Ctrl, arrows, …), copy and paste, and pinch to resize the text.                                      |
 | 📜 **Smooth scrolling**     | Read up to 3,000 earlier lines from a copy on the phone, so a slow network does not matter. Programs that scroll themselves follow your finger too. |
-| 🪟 **Windows and panes**    | Swipe between windows, open and close them. Split, choose and zoom panes.                                                                           |
+| 🪟 **Windows and panes**    | Swipe between windows, open and close them. Split, choose, zoom, close panes.                                                                       |
+| 🔁 **Back by itself**       | After a lost network the same session returns, with its screen, as soon as the computer can be reached.                                             |
+| 🔗 **Links**                | Tap a web address in the terminal to open it, also one on `localhost`, or a file name to see the file.                                              |
 | 📁 **Folders**              | Browse the computer, look at text and pictures, pin folders, and open a terminal right where you are.                                               |
+| ✏️ **Change files**        | Edit a small text, rename and move. What you delete goes to the trash, with an Undo.                                                                |
 | 🖼️ **Files both ways**     | Send photos and files to a session, also from Android's Share menu. Save files from the computer on the phone.                                      |
 | 🌐 **Localhost ports**      | Open the site you are developing at its usual `localhost` address. Start a web server in any folder, or stop one.                                   |
-| 📊 **Computer at a glance** | CPU load, memory, disk and battery on the first screen.                                                                                             |
+| 📊 **Computer at a glance** | CPU load, memory, disk and battery on the first screen. Tap them for the programs that use the most, and stop one.                                  |
+| 🏠 **From the home screen** | A widget with your sessions, the menu of the app's icon, and icons for single sessions.                                                             |
 | 📷 **Pair by scanning**     | One code, valid once and for five minutes. No password, no cable, no address to type.                                                               |
 | 🔒 **App lock**             | Asks for your fingerprint or screen lock before it shows a terminal.                                                                                |
 | ⏻ **Off when you want**    | `connector off` stops SSH on the computer, and it stays off until you turn it on again.                                                             |
@@ -190,6 +194,7 @@ The bar at the bottom holds two places, **Sessions** and **Folders**. The large 
 | Go back to what you were doing   | Tap the middle button, or a session card |
 | Start something new              | Tap **+** and choose where to start      |
 | Rename or end a session          | Hold its card, or tap **…** on it        |
+| See what keeps the computer busy | Tap the large card with the CPU load     |
 | Refresh                          | Pull the page down                       |
 | Change language, colours or lock | Tap the button at the top right          |
 
@@ -203,7 +208,9 @@ The bar at the bottom holds two places, **Sessions** and **Folders**. The large 
 | Copy from inside a program   | Copy in tmux, or with the program's own command, while the terminal is open on the phone |
 | Change window                | Swipe sideways, or tap its name at the top                                               |
 | Open or close a window       | Tap **+** beside the tabs, or **×** on the tab in front. The last window has no **×**    |
+| Open a link or a file        | Tap it, except on the row you are typing on                                              |
 | Split, zoom or choose a pane | Tap **…**                                                                                |
+| Close a pane                 | **…**, then **×** beside it                                                              |
 | Change the text size         | Pinch                                                                                    |
 | Leave, and keep it running   | Tap the arrow at the top left, or use Android's Back                                     |
 
@@ -213,6 +220,8 @@ The bar at the bottom holds two places, **Sessions** and **Folders**. The large 
 | --------------------------------- | ------------------------------------------------------------------------------------ |
 | Send photos or files to a session | In its terminal, **… → Send photos or files**. In another app, **Share → Connector** |
 | Save a file on the phone          | In Folders, tap it, then **Save on the phone**                                       |
+| Edit a text                       | Tap the file, then **Edit**                                                          |
+| Rename, move or delete            | Tap the file. For a folder, open it, then **…**                                      |
 | Find what was made last           | In Folders, **… → Newest first**                                                     |
 | Open a terminal in a folder       | Hold the folder, or open it and tap the middle button                                |
 | Keep a folder at hand             | Open it, then **… → Pin folder**                                                     |
@@ -225,7 +234,15 @@ The bar at the bottom holds two places, **Sessions** and **Folders**. The large 
 | Start a web server | **Create a port**. In Folders, **… → Create a port here** |
 | Stop one           | Tap the button beside its port                            |
 
-Ending a session or closing a window stops the programs in it. Leaving or disconnecting never does.
+**On the phone's home screen**
+
+| To                             | Do this                                                         |
+| ------------------------------ | --------------------------------------------------------------- |
+| See up to four sessions        | Add the Connector widget. It shows the ones you used last       |
+| Give one session its own icon  | In the app, hold its card, then **Put on the home screen**      |
+| Reach a session from the icon  | Hold the icon of the app                                        |
+
+Ending a session or closing a window or a pane stops the programs in it. Leaving or disconnecting never does.
 
 ### Labels on the cards
 
@@ -241,6 +258,13 @@ To notice a bell while the session is also open on the computer, Connector adds 
 
 - **From the phone** they go to `Connector` in the Downloads folder of the computer, up to 200 MB each. Their paths are typed into the terminal for you, without pressing Enter.
 - **From the computer** they go to `Pictures/Connector` or `Download/Connector` on the phone. This needs Android 10 or newer.
+- **Editing** is for texts up to 64 KB. If the file changed on the computer in the meantime, the app does not save over it.
+- **Deleted items** go to the trash of the computer's desktop, on the same disk. **Undo** shows for a few seconds; later, restore them from the trash there.
+- **Renaming and moving** never replace something that has the same name.
+
+### Programs
+
+The list counts the helpers of a program, such as the processes of a browser, with the program itself. **Stop** asks it to end, as closing it would. If it is still running after a few seconds, you can end it at once, and it loses what it had not saved. Programs of other users and those that keep your login and this connection alive cannot be stopped here.
 
 ### Localhost ports
 
@@ -275,7 +299,8 @@ set -g history-limit 3000
 - **The computer is remembered.** The app refuses to connect if its host key changes later.
 - **Web pages stay between the two devices.** Nothing is published. While you have a page open, other apps on the phone can reach the listed `localhost` ports as well; closing the page ends that.
 - **The app lock** asks again after a minute in other apps. It covers the screen; it does not encrypt anything beyond what Android already does.
-- **Browsing cannot harm your files.** Connector can read what your user can, create folders, and add files to `Downloads/Connector`, where a new file never replaces another. It cannot change, move or delete files. Commands you type in a terminal can, and so can those you start with a port.
+- **Nothing is overwritten by accident.** Connector can read and change what your user can. It replaces only a text you edited yourself, and nothing it does erases a file: deleting moves it to the trash. Your home folder and the folders above it stay where they are. Commands you type in a terminal have no such limits.
+- **The home screen shows session names.** The widget and the icons keep the names of your sessions on the phone, where anyone who sees the screen can read them. Opening one still goes through the app lock.
 
 The app has no accounts, ads or analytics. It uses the camera only while you scan a code.
 

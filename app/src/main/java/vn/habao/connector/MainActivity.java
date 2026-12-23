@@ -35,6 +35,8 @@ public final class MainActivity extends Activity {
     private AppLock lock;
     private Files files;
     private WebPanel web;
+    private String wanted; // session chosen on the home screen, until the page takes it
+    private android.net.ConnectivityManager.NetworkCallback network;
     private JSONArray arrived; // picked or shared files the page has not taken yet
     private final ExecutorService disk = Executors.newSingleThreadExecutor();
     private static final int PICK = 8;
@@ -123,7 +125,12 @@ public final class MainActivity extends Activity {
         });
         view.addJavascriptInterface(new Bridge(), "Connector");
         lock = new AppLock(this, root, pages, this::say, this::unlocked);
-        if (state == null) shared(getIntent());
+        // Opening the app again from the list of recent ones repeats its last intent.
+        if (state == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) asked(getIntent());
+        network = new android.net.ConnectivityManager.NetworkCallback() {
+            @Override public void onAvailable(android.net.Network now) { emit("network", ""); }
+        };
+        getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(network);
         if (lockWanted()) cover();
         else view.loadUrl(ORIGIN + "index.html");
     }
@@ -134,7 +141,17 @@ public final class MainActivity extends Activity {
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        shared(intent);
+        asked(intent);
+    }
+
+    private void asked(Intent intent) {
+        String session = Home.wanted(intent);
+        if (session == null) shared(intent);
+        else {
+            synchronized (files) { wanted = session; }
+            web.close();
+            emit("wanted", "");
+        }
     }
 
     /** Files another app shares. The page asks where they should go; nothing is sent before that. */
@@ -227,6 +244,7 @@ public final class MainActivity extends Activity {
         host = paired;
         SharedPreferences.Editor edit = store.edit();
         (paired == null ? edit.remove("host") : edit.putString("host", paired.toString())).apply();
+        Home.remember(this, "[]"); // Those of another computer.
     }
 
     private String pins() {
@@ -246,7 +264,10 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public String options() { return store.getString("options", "{}"); }
         @JavascriptInterface public void saveOptions(String options) {
             store.edit().putString("options", options).apply();
-            runOnUiThread(MainActivity.this::startScreen);
+            runOnUiThread(() -> {
+                startScreen();
+                Home.refresh(MainActivity.this);
+            });
         }
         /** Matches the system bar icons to what the page draws behind them. */
         @JavascriptInterface public void look(boolean dark, String background) {
@@ -321,10 +342,36 @@ public final class MainActivity extends Activity {
                 } catch (IOException ex) { emit("notice", ex.getMessage()); }
             });
         }
-        @JavascriptInterface public void web(int port) {
+        /** What the home screen can offer: a list of {name, hue}. */
+        @JavascriptInterface public void sessions(String list) {
+            runOnUiThread(() -> Home.remember(MainActivity.this, list));
+        }
+        /** The session chosen on the home screen, once. */
+        @JavascriptInterface public String wanted() {
+            synchronized (files) {
+                String session = wanted == null ? "" : wanted;
+                wanted = null;
+                return session;
+            }
+        }
+        @JavascriptInterface public void pin(String session) {
+            runOnUiThread(() -> {
+                if (!Home.pin(MainActivity.this, session)) emit("notice", "The home screen of this phone takes no such icons.");
+            });
+        }
+        /** A link from a terminal, for the phone's own browser. */
+        @JavascriptInterface public void browse(String link) {
+            Uri uri = Uri.parse(link);
+            if (!"https".equals(uri.getScheme()) && !"http".equals(uri.getScheme())) return;
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)); }
+                catch (android.content.ActivityNotFoundException ex) { emit("notice", "This app is not on the phone."); }
+            });
+        }
+        @JavascriptInterface public void web(int port, String path) {
             runOnUiThread(() -> {
                 hide();
-                web.open(port);
+                web.open(port, path);
                 barIcons(true, 0xFF0A0B0C);
             });
         }
@@ -378,6 +425,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         destroyed = true;
+        getSystemService(android.net.ConnectivityManager.class).unregisterNetworkCallback(network);
         web.close();
         disk.shutdownNow();
         connection.close();

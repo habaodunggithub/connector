@@ -161,6 +161,12 @@ final class SshConnection {
                     emit.accept("result", web(request).toString());
                     return;
                 }
+                byte[] text = null;
+                if (op.equals("write")) { // Too long for the command line of a request.
+                    text = request.getString("text").getBytes(UTF_8);
+                    request.remove("text");
+                    request.put("size", text.length);
+                }
                 File sending = op.equals("put") ? files.file(request.getString("id")) : null;
                 if (sending != null) request.put("size", sending.length());
                 connect();
@@ -184,25 +190,32 @@ final class SshConnection {
                     channel.connect(7000);
                     emit.accept("result", download(output).toString());
                 } else {
-                    OutputStream sink = sending == null ? null : channel.getOutputStream();
+                    OutputStream sink = sending == null && text == null ? null : channel.getOutputStream();
                     channel.connect(7000);
                     if (sending != null) upload(sending, sink);
-                    // What was written may still be on its way over a slow network.
-                    String result = readResponse(output, channel, sending == null ? 15000 : 90000);
+                    if (text != null) try (OutputStream all = sink) { all.write(text); }
+                    catch (IOException refused) {} // The answer says why.
+                    // What was written may still be on its way over a slow network, and another disk takes its time.
+                    String result = readResponse(output, channel, op.equals("moveItem") ? 300000 : sink != null ? 90000
+                            : op.equals("windows") ? 8000 : 15000);
                     if (sending != null) files.forget(request.getString("id"));
                     emit.accept("result", new JSONObject(result).toString());
                 }
             } catch (Exception ex) {
-                disconnect();
+                hangUp();
                 String msg = String.valueOf(ex.getMessage());
+                boolean lasting = true; // Trying again would not help.
                 if (msg.contains("Auth fail") || msg.contains("auth fail"))
                     msg = "The computer does not accept this phone. Pair it again with connector pair.";
                 else if (msg.contains("HostKey") || msg.contains("host key"))
                     msg = "The computer’s SSH key has changed. If you know why, pair again.";
                 else if (ex instanceof org.json.JSONException)
                     msg = "The computer gave an unexpected answer. Run install.sh there again.";
-                else msg = "The computer could not be reached. Check Tailscale on both devices, and that SSH is on there (connector on).\n" + msg;
-                emit.accept("failure", msg);
+                else {
+                    msg = "The computer could not be reached. Check Tailscale on both devices, and that SSH is on there (connector on).\n" + msg;
+                    lasting = false;
+                }
+                emit.accept(lasting ? "refused" : "failure", msg);
             } finally {
                 if (channel != null) channel.disconnect();
             }
@@ -234,14 +247,18 @@ final class SshConnection {
             while ((n = output.read(buf)) != -1 && terminal == active)
                 emit.accept("output", Base64.encodeToString(buf, 0, n, Base64.NO_WRAP));
         } catch (IOException ignored) {
-            // A lost network and a normal tmux exit both return to the session list.
+            // The exit status below tells a lost network from a normal end of tmux.
         } finally {
+            for (int i = 0; i < 20 && active.getExitStatus() == -1 && active.isConnected(); i++)
+                try { Thread.sleep(25); } catch (InterruptedException ex) { break; }
+            String how = active.getExitStatus() == -1 ? "lost" : "ended";
             synchronized (this) {
                 if (closed) return;
                 control.execute(() -> {
                     if (terminal == active) {
-                        detach();
-                        emit.accept("ended", "");
+                        if (how.equals("lost")) hangUp();
+                        else detach();
+                        emit.accept(how, "");
                     }
                 });
             }
@@ -275,8 +292,13 @@ final class SshConnection {
     }
 
     private void disconnect() {
-        detach();
         closeWeb();
+        hangUp();
+    }
+
+    /** Ends the connection, but not an open web page: that has its own, and dials again by itself. */
+    private void hangUp() {
+        detach();
         if (session != null) session.disconnect();
         session = null;
     }
