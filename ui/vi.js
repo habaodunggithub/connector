@@ -123,6 +123,8 @@ export default {
   'Smaller text': 'Chữ nhỏ hơn',
   'Larger text': 'Chữ lớn hơn',
   'Copy all': 'Sao chép tất cả',
+  'Hold a word to choose a part.': 'Nhấn giữ một từ để chọn từng đoạn.',
+  'Copied to the phone': 'Đã chép vào điện thoại',
   'This pane is empty.': 'Khung này đang trống.',
   'The clipboard is empty.': 'Bộ nhớ tạm đang trống.',
 

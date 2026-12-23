@@ -21,7 +21,7 @@ const sessions = [
     win(1, 'fish', [pane(1, 'fish', CODE + '/Connector')]),
     win(2, 'vim', [pane(2, 'vim'), pane(3, 'htop', HOME, false)], false, 1),
   ]),
-  session(1, 'model training', 260, [win(3, 'python', [pane(4, 'python')]), { ...win(6, 'claude', [{ ...pane(6, 'claude'), wheel: 1 }], false, 1), waiting: true }], 1),
+  session(1, 'model training', 260, [win(3, 'python', [pane(4, 'python')]), { ...win(6, 'claude', [{ ...pane(6, 'claude'), wheel: 1, width: 57 }], false, 1), waiting: true }], 1),
   session(2, 'website', 11000, [win(4, 'node', [{ ...pane(5, 'node'), dead: true, code: 3 }])]),
 ]
 const net = {
@@ -74,7 +74,14 @@ function browse({ path, hidden = false, query = '' }) {
 }
 let line = Promise.resolve()
 const screens = {}
-const QUESTION = 'Edit ui/main.js\n\n  12 - const page = 1\n  12 + const page = 2\n\nDo you want to make this edit to main.js in the folder ui?\n❯ 1. Yes\n  2. Yes, and do not ask again\n  3. No'
+const TABLE = [
+  '┌────────────────────────────┬──────────┬──────────┐',
+  '│ Thử giả lập, trễ mạng      │   Bản    │   Bản    │',
+  '├────────────────────────────┼──────────┼──────────┤',
+  '│ Kéo 27 dòng                │ gửi 8    │ gửi 26   │',
+  '└────────────────────────────┴──────────┴──────────┘',
+].join('\n')
+const QUESTION = 'Edit ui/main.js\n\n  12 - const page = 1\n  12 + const page = 2\n\nDo you want to make this edit to main.js in the folder ui?\n❯ 1. Yes\n  2. Yes, and do not ask again\n  3. No\n\n' + TABLE
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 /** 1,500 coloured lines, packed the way host/connector.py does it. */
 async function history(r) {
@@ -85,8 +92,8 @@ async function history(r) {
       ? `\x1b[1;34m## Part ${n / 9}\x1b[0m`
       : `\x1b[2m${String(n).padStart(4)}\x1b[0m  tests/case \x1b[32mpassed\x1b[0m ${'·'.repeat(n % 17)}`
   })
-  lines.push('Connector UI test', '\x1b[32mtest@linux-test\x1b[0m ~> ')
-  while (lines.length < 1500 + rows) lines.push('')
+  lines.push(...TABLE.split('\n'), 'Connector UI test', '\x1b[32mtest@linux-test\x1b[0m ~> ')
+  while (lines.length < 1505 + rows) lines.push('')
   const packed = await new Response(
     new Blob([lines.join('\n') + '\n']).stream().pipeThrough(new CompressionStream('deflate')),
   ).arrayBuffer()

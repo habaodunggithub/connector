@@ -1,13 +1,14 @@
 // Touch on the terminal. A vertical drag reads the history, a sideways swipe moves to the
-// next tmux window and a pinch changes the text size.
+// next tmux window and a pinch changes the text size. Holding still shows the text to copy.
 const WHEEL_UP = 64,
   WHEEL_DOWN = 65,
   BEAT = 50, // ms between wheel events: Claude Code takes a faster stream for a spun wheel and leaps
   SLOP = 8,
   STEP = 64, // sideways travel that switches windows
+  HOLD = 480, // ms
   GLIDE = 520 // ms for a fling to lose most of its speed
 
-export function touchScroll(term, { reader, send, canStep, step, pinch }) {
+export function touchScroll(term, { reader, send, hold, canStep, step, pinch }) {
   const live = term.element
   let start = null, // first touch, until the direction is known or while dragging
     at = { col: 1, row: 1 }, // the cell under it, from 1
@@ -20,6 +21,8 @@ export function touchScroll(term, { reader, send, canStep, step, pinch }) {
     samples = [],
     glide = 0,
     stoppedGlide = false,
+    holding = 0,
+    held = false,
     turns = 0, // of the wheel, not sent yet; positive is up
     sent = 0,
     beat = 0
@@ -56,7 +59,7 @@ export function touchScroll(term, { reader, send, canStep, step, pinch }) {
 
   /** `native` marks the history itself: the browser already scrolls it vertically. */
   function attach(el, native) {
-    const hold = (e) => {
+    const keep = (e) => {
       if (native) return
       e.preventDefault()
       e.stopPropagation()
@@ -67,6 +70,8 @@ export function touchScroll(term, { reader, send, canStep, step, pinch }) {
         stoppedGlide = stopGlide()
         if (stoppedGlide) reader.release()
         if (sideways !== null) slideBack()
+        clearTimeout(holding)
+        held = false
         if (e.touches.length !== 1) {
           start = null
           if (e.touches.length === 2) {
@@ -82,7 +87,13 @@ export function touchScroll(term, { reader, send, canStep, step, pinch }) {
         rest = 0
         dragging = false
         samples = [{ y: t.clientY, t: e.timeStamp }]
-        if (native) return
+        if (native) return // The browser selects the word itself.
+        if (!stoppedGlide)
+          holding = setTimeout(() => {
+            start = null
+            held = true
+            hold()
+          }, HOLD)
         locate(t.clientX, t.clientY)
         reader.prepare(at.col - 1, at.row - 1)
       },
@@ -93,14 +104,14 @@ export function touchScroll(term, { reader, send, canStep, step, pinch }) {
       'touchmove',
       (e) => {
         if (span && e.touches.length === 2) {
-          hold(e)
+          keep(e)
           pinch(spread(e.touches) / span)
           return
         }
         if (!start || e.touches.length !== 1) return
         const t = e.touches[0]
         if (sideways !== null) {
-          hold(e)
+          keep(e)
           sideways = t.clientX - start.x
           slide(sideways * (canStep() ? 0.4 : 0.08), 'none')
           return
@@ -109,6 +120,7 @@ export function touchScroll(term, { reader, send, canStep, step, pinch }) {
           const dx = t.clientX - start.x,
             dy = t.clientY - start.y
           if (Math.abs(dy) < SLOP && Math.abs(dx) < SLOP) return
+          clearTimeout(holding)
           if (Math.abs(dx) > Math.abs(dy)) {
             sideways = dx
             return
@@ -120,7 +132,7 @@ export function touchScroll(term, { reader, send, canStep, step, pinch }) {
           dragging = true
           last = t.clientY - Math.sign(dy) // Start from here, without a jump over the slop.
         }
-        hold(e)
+        keep(e)
         reader.move(t.clientY - last)
         last = t.clientY
         samples.push({ y: t.clientY, t: e.timeStamp })
@@ -133,7 +145,8 @@ export function touchScroll(term, { reader, send, canStep, step, pinch }) {
       'touchend',
       (e) => {
         // A drag, or a tap that only stopped a fling, must not open the keyboard.
-        if (dragging || stoppedGlide || span || sideways !== null) e.preventDefault()
+        clearTimeout(holding)
+        if (held || dragging || stoppedGlide || span || sideways !== null) e.preventDefault()
         if (!e.touches.length) span = 0
         if (sideways !== null) {
           const direction = sideways < 0 ? 'next' : 'previous'
@@ -154,6 +167,7 @@ export function touchScroll(term, { reader, send, canStep, step, pinch }) {
     el.addEventListener(
       'touchcancel',
       () => {
+        clearTimeout(holding)
         if (dragging) reader.release()
         start = null
         dragging = false

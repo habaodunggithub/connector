@@ -24,6 +24,7 @@ import {
   basename,
   btn,
   esc,
+  fitText,
   host,
   icon,
   nameFor,
@@ -72,7 +73,11 @@ function request(op, data = {}) {
   Connector.request(JSON.stringify({ op, ...data }))
 }
 
-const terminal = terminalScreen({ request, step: (direction) => change(direction) })
+const terminal = terminalScreen({
+  request,
+  step: (direction) => change(direction),
+  hold: () => action('text'),
+})
 const folders = folderBrowser({ request, render, open: openTerminal })
 const pair = pairing((code) => {
   pair.waiting()
@@ -216,6 +221,8 @@ function peeked(text) {
   const follow = box.hidden || box.scrollTop + box.clientHeight > box.scrollHeight - 24
   box.textContent = text
   box.hidden = !text
+  const panes = find(chosen)?.windows.flatMap((w) => w.panes) || []
+  fitText(box, panes.find((p) => p.id === target)?.width)
   if (follow) box.scrollTop = box.scrollHeight
 }
 
@@ -511,9 +518,11 @@ function captured({ error, text }) {
   }
   show(
     t('Copy'),
-    `<pre class="text tall">${esc(text)}</pre><button class="solid full" id="copyAll">${t('Copy all')}</button>`,
+    `<p>${t('Hold a word to choose a part.')}</p><pre class="text tall">${esc(text)}</pre><button class="solid full" id="copyAll">${t('Copy all')}</button>`,
   )
   const box = $('#sheet pre')
+  const s = find(terminal.token)
+  if (s) fitText(box, active(active(s.windows).panes).width)
   box.scrollTop = box.scrollHeight
   $('#copyAll').onclick = () => {
     Connector.copy?.(text)
@@ -636,6 +645,7 @@ window.receive = (event, value) => {
   if (!busy('status', 'browse')) pull.done()
 }
 
+document.fonts.load("12px 'Fira Code'", '─') // The terminal measures it only once.
 look()
 bars(Connector.bars?.() || '[0,0]')
 render()

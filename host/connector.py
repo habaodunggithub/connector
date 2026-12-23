@@ -21,7 +21,8 @@ FMT = "\t".join("#{" + k + "}" for k in (
     "pid", "start_time", "session_id", "session_created", "session_attached",
     "session_activity", "window_id", "window_index", "window_active", "pane_id",
     "pane_index", "pane_active", "window_activity", "window_bell_flag", "@connector-bell",
-    "pane_dead", "pane_dead_status", "alternate_on", "mouse_any_flag", "q:session_name", "q:window_name", "q:pane_current_command", "q:pane_current_path",
+    "pane_dead", "pane_dead_status", "alternate_on", "mouse_any_flag", "pane_width",
+    "q:session_name", "q:window_name", "q:pane_current_command", "q:pane_current_path",
 ))
 LAST = FMT.count("\t")
 # tmux drops a bell when its window is open on some screen, even if nobody sits there. This hook
@@ -83,7 +84,7 @@ def sessions():
     result = {}
     for fields in rows:
         (pid, start, sid, created, count, activity, wid, wi, wa, pane, pi, pa,
-         output, flag, mark, dead, code, alternate, mouse, name, win, cmd, cwd) = fields
+         output, flag, mark, dead, code, alternate, mouse, width, name, win, cmd, cwd) = fields
         session = result.setdefault(sid, dict(
             id=sid, token=f"{pid}/{start}/{sid}/{created}", name=unquote(name),
             clients=int(count), activity=int(activity), created=int(created), windows={}))
@@ -92,7 +93,8 @@ def sessions():
             waiting=waiting(output, flag, mark), panes=[]))
         window["panes"].append(dict(id=pane, index=int(pi), active=pa == "1", cmd=unquote(cmd), cwd=unquote(cwd),
                                     dead=dead == "1", code=int(code) if code else None,
-                                    wheel=wheel(unquote(cmd)) if "1" in (alternate, mouse) else 0))
+                                    wheel=wheel(unquote(cmd)) if "1" in (alternate, mouse) else 0,
+                                    width=int(width)))
     for session in result.values():
         session["windows"] = list(session["windows"].values())
     return sorted(result.values(), key=lambda s: -s["activity"])

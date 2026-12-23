@@ -188,7 +188,8 @@ The bar at the bottom holds two places, **Sessions** and **Folders**. The large 
 | Keep a reply for later         | Type it and tap the bookmark. Tap it to use it, hold it to remove it             |
 | Type                           | Tap the terminal. Hold an arrow key to repeat it                                 |
 | Read earlier output            | Swipe down. Tap **Latest** or start typing to return                  |
-| Copy                           | Hold a word in the history, or **… → Copy** for the text of the whole pane       |
+| Copy                           | Hold the terminal, or **… → Copy**, for its text. In the history, hold a word    |
+| Copy an answer of Claude Code  | Type `/copy` in it while the terminal is open on the phone. What you copy in tmux arrives too |
 | Change window                  | Swipe sideways, or tap its name at the top                                       |
 | Change the text size           | Pinch                                                                            |
 | Open a terminal in a folder    | Hold the folder                                                                  |
@@ -322,6 +323,7 @@ Connector includes software by others, each under its own license. Every APK car
 | [jsQR](https://github.com/cozmo/jsQR)                                                                                     | Reading the pairing code | Apache-2.0 |
 | [Lucide](https://lucide.dev/)                                                                                             | Icons         | ISC          |
 | [Lexend](https://fonts.google.com/specimen/Lexend) and [Doto](https://fonts.google.com/specimen/Doto)                     | The typefaces | OFL-1.1      |
+| [Fira Code](https://github.com/tonsky/FiraCode)                                                                           | Lines of tables in the terminal | OFL-1.1 |
 
 ---
 

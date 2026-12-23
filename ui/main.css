@@ -2,10 +2,14 @@
 @import '@fontsource/lexend/400.css';
 @import '@fontsource/lexend/500.css';
 @import '@fontsource-variable/doto/full.css';
+@import '@fontsource/fira-code/symbols2-400.css';
 @import '@xterm/xterm/css/xterm.css';
 
 /* Pearl page, soft fields of colour that dissolve into it, thin type, round glass. */
 :root {
+  /* Android's monospace cannot draw boxes, and what it borrows is wider than a cell. The first
+     font holds nothing but those lines, so tables stay inside the screen. */
+  --mono: 'Fira Code', monospace;
   --top: 0px;
   --bottom: 0px;
   --page: #e3e8e9;
@@ -1143,7 +1147,7 @@ dialog:not([open])::backdrop {
 }
 .text {
   margin-bottom: 14px;
-  padding: 16px 18px;
+  padding: 14px 12px;
   min-height: 52px;
   max-height: 46dvh;
   overflow: auto;
@@ -1151,7 +1155,7 @@ dialog:not([open])::backdrop {
   border-radius: 24px;
   background: #0a0b0c;
   color: #e9edef;
-  font: 11.5px/1.5 monospace;
+  font: 11.5px/1.5 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
@@ -1316,7 +1320,7 @@ dialog:not([open])::backdrop {
   overflow-anchor: none;
   background: #0a0b0c;
   color: #e9edef;
-  font-family: monospace;
+  font-family: var(--mono);
   font-weight: 400;
   font-kerning: none;
   font-variant-ligatures: none;

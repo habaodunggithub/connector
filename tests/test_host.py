@@ -27,6 +27,7 @@ class TmuxTest(unittest.TestCase):
         self.assertEqual(renamed["name"], "demo")
         first, = renamed["windows"]
         pane, = first["panes"]
+        self.assertEqual(pane["width"], 80)
         split, = run("right", window=first["id"], pane=pane["id"])
         self.assertEqual(len(split["windows"][0]["panes"]), 2)
         new, = run("newWindow")

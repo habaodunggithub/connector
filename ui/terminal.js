@@ -10,7 +10,7 @@ import {
   Keyboard,
   Plus,
 } from 'lucide'
-import { $, active, animate, btn, esc, icon, options, remember, tick } from './dom.js'
+import { $, active, animate, btn, esc, icon, options, remember, tick, toast } from './dom.js'
 import { t } from './i18n.js'
 import { historyReader } from './history.js'
 import { mobileKeyboard } from './keyboard.js'
@@ -35,7 +35,7 @@ const KEYS = [
 ]
 
 /** The full-screen terminal: xterm, its key row and the state of one attachment. */
-export function terminalScreen({ request, step }) {
+export function terminalScreen({ request, step, hold }) {
   const screen = $('#console'),
     box = $('#terminal'),
     newest = $('#latest')
@@ -162,7 +162,7 @@ export function terminalScreen({ request, step }) {
       term = new XTerm({
         cursorBlink: true,
         fontSize: options.font,
-        fontFamily: 'monospace',
+        fontFamily: "'Fira Code', monospace", // see main.css
         scrollback: 0, // The history lives in tmux.
         theme: {
           background: '#0a0b0c',
@@ -181,6 +181,20 @@ export function terminalScreen({ request, step }) {
         else if (attached) Connector.send(data)
       })
       keyboard = mobileKeyboard(term, send, paste)
+      // tmux passes on what is copied in it, also by programs such as Claude Code.
+      // A question for the phone's clipboard (?) stays unanswered.
+      term.parser.registerOscHandler(52, (data) => {
+        const packed = data.slice(data.indexOf(';') + 1)
+        if (packed && packed !== '?')
+          try {
+            const text = new TextDecoder().decode(Uint8Array.from(atob(packed), (c) => c.charCodeAt(0)))
+            Connector.copy?.(text)
+            toast(t('Copied to the phone'))
+          } catch {
+            // Not base64, so nothing was copied.
+          }
+        return true
+      })
       let pinched = 0
       reader = historyReader(term, {
         ask: (col, row) => request('history', { token, col, row }),
@@ -198,6 +212,10 @@ export function terminalScreen({ request, step }) {
         reader,
         send: (data) => {
           if (attached) Connector.send(data)
+        },
+        hold() {
+          tick()
+          hold()
         },
         canStep: () => tabs.split('data-act="window:').length > 2,
         step(direction) {

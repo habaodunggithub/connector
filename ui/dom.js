@@ -84,6 +84,20 @@ export function nameFor(path, sessions) {
   return name
 }
 
+let letter
+/** Makes the text of a pane that is `cols` wide fit its box, as far as it can still be read. */
+export function fitText(box, cols) {
+  if (!cols) return // an older connector.py
+  if (!letter) {
+    const pen = document.createElement('canvas').getContext('2d')
+    pen.font = '100px monospace'
+    letter = pen.measureText('W').width / 100
+  }
+  const { paddingLeft, paddingRight } = getComputedStyle(box)
+  const room = box.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) - 1
+  box.style.fontSize = Math.min(11.5, Math.max(7.5, room / cols / letter)) + 'px'
+}
+
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 export function animate(el, frames, ms) {
   if (!calm.matches) el.animate(frames, { duration: ms, easing: 'cubic-bezier(.2,.8,.2,1)' })
