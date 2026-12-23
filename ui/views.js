@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Ellipsis,
   ExternalLink,
+  Globe,
   Laptop,
   Monitor,
   Plug,
@@ -95,7 +96,8 @@ export function home({ state, error, sessions, net, system, now }) {
     ${
       state === 'ready'
         ? `${hero(net, system)}<section class="grid" aria-label="${t('tmux sessions')}">${sessions.map((s) => sessionBlob(s, now)).join('')}
-          <button class="blob add ${sessions.length ? '' : 'wide'}" data-act="create" aria-label="${t('New session')}">${icon(Plus)}${sessions.length ? '' : `<span>${t('Start your first session')}</span>`}</button></section>`
+          <button class="blob add ${sessions.length ? '' : 'wide'}" data-act="create" aria-label="${t('New session')}">${icon(Plus)}${sessions.length ? '' : `<span>${t('Start your first session')}</span>`}</button></section>
+          <section class="panel web">${row('ports', Globe, t('Web pages on the computer'))}</section>`
         : offline(state, error)
     }`
 }

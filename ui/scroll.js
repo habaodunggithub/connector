@@ -2,11 +2,31 @@
 // next tmux window and a pinch changes the text size. Holding still shows the text to copy.
 const WHEEL_UP = 64,
   WHEEL_DOWN = 65,
-  BEAT = 50, // ms between wheel events: Claude Code takes a faster stream for a spun wheel and leaps
+  BEAT = 50, // ms between wheel events: some programs take a faster stream for a spun wheel and leap
+  USUAL = 3, // rows most programs move for one turn of the wheel
+  PATIENCE = 600, // ms to wait for a program to show that it moved
   SLOP = 8,
   STEP = 64, // sideways travel that switches windows
   HOLD = 480, // ms
   GLIDE = 520 // ms for a fling to lose most of its speed
+
+// Rows for one turn, by pane and program, as seen on the screen since the app started.
+const learned = new Map()
+const name = (place) => place.id + ' ' + place.cmd
+
+/** How far the text moved up or down between two pictures of the same rows, or 0. */
+export function moved(before, after, direction) {
+  let best = 0,
+    most = 2 // Fewer rows than this may agree by chance.
+  for (let k = 1; k <= 12; k++) {
+    let same = 0
+    before.forEach((row, i) => {
+      if (row.trim().length > 3 && row !== after[i] && row === after[i + direction * k]) same++
+    })
+    if (same > most) [most, best] = [same, k]
+  }
+  return best
+}
 
 export function touchScroll(term, { reader, send, hold, canStep, step, pinch }) {
   const live = term.element
@@ -23,9 +43,11 @@ export function touchScroll(term, { reader, send, hold, canStep, step, pinch }) 
     stoppedGlide = false,
     holding = 0,
     held = false,
+    unsure = false, // how far this program goes; take the usual for this touch
     turns = 0, // of the wheel, not sent yet; positive is up
     sent = 0,
-    beat = 0
+    beat = 0,
+    trial = null // the first turn for a program, to see how far it goes
 
   function locate(x, y) {
     const r = live.querySelector('.xterm-screen').getBoundingClientRect()
@@ -84,7 +106,8 @@ export function touchScroll(term, { reader, send, hold, canStep, step, pinch }) 
         const t = e.touches[0]
         start = { x: t.clientX, y: t.clientY }
         last = t.clientY
-        rest = 0
+        if (!trial) rest = 0
+        unsure = false
         dragging = false
         samples = [{ y: t.clientY, t: e.timeStamp }]
         if (native) return // The browser selects the word itself.
@@ -200,6 +223,44 @@ export function touchScroll(term, { reader, send, hold, canStep, step, pinch }) 
     glide = requestAnimationFrame(frame)
   }
 
+  function picture({ left, top, width, height: rows }) {
+    const { active } = term.buffer
+    const list = []
+    for (let y = top; y < Math.min(term.rows, top + rows); y++)
+      list.push(active.getLine(active.viewportY + y)?.translateToString(false, left, Math.min(term.cols, left + width)) || '')
+    return list
+  }
+
+  /** Programs differ in how far one turn of the wheel takes them, so look at the first one. */
+  function tryOut(place) {
+    const direction = Math.sign(rest)
+    trial = { place, direction, before: picture(place) }
+    trial.end = setTimeout(judge, PATIENCE)
+    turns = direction
+    turn()
+  }
+  function judge() {
+    if (!trial) return
+    const { place, direction, before } = trial
+    const rows = term.element?.isConnected ? moved(before, picture(place), direction) : 0
+    endTrial()
+    if (rows) {
+      learned.set(name(place), rows)
+      rest -= direction * rows * height
+    } else unsure = true // Already at its end, perhaps. The next touch tries again.
+    self.wheel(0, place)
+  }
+  function endTrial() {
+    clearTimeout(trial?.end)
+    clearTimeout(trial?.quiet)
+    trial = null
+  }
+  term.onWriteParsed(() => {
+    if (!trial || !moved(trial.before, picture(trial.place), trial.direction)) return
+    clearTimeout(trial.quiet)
+    trial.quiet = setTimeout(judge, 40) // It may draw in more than one go.
+  })
+
   function turn() {
     beat = 0
     if (!turns) return
@@ -210,13 +271,21 @@ export function touchScroll(term, { reader, send, hold, canStep, step, pinch }) 
 
   attach(live, false)
 
-  return {
-    stop: stopGlide,
+  const self = {
+    stop() {
+      endTrial()
+      return stopGlide()
+    },
     attach: (view) => attach(view, true),
     /** For programs that scroll themselves: px of travel become mouse-wheel events. */
-    wheel(dy, rows = 3) {
+    wheel(dy, place) {
       rest += dy
-      const travel = height * rows
+      if (trial) return // What was dragged meanwhile follows when it is known.
+      if (!learned.has(name(place)) && !unsure) {
+        if (Math.abs(rest) >= height) tryOut(place)
+        return
+      }
+      const travel = height * (learned.get(name(place)) || USUAL)
       const n = Math.trunc(rest / travel)
       if (!n) return
       rest -= n * travel
@@ -224,4 +293,5 @@ export function touchScroll(term, { reader, send, hold, canStep, step, pinch }) 
       if (!beat) beat = setTimeout(turn, Math.max(0, sent + BEAT - performance.now()))
     },
   }
+  return self
 }

@@ -12,7 +12,7 @@ const session = (id, name, ago, windows, clients = 0) => ({
   name,
   clients,
   activity: now - ago,
-  created: now - 90000,
+  created: now - 90000 + id,
   windows,
 })
 let serial = 10
@@ -21,8 +21,8 @@ const sessions = [
     win(1, 'fish', [pane(1, 'fish', CODE + '/Connector')]),
     win(2, 'vim', [pane(2, 'vim'), pane(3, 'htop', HOME, false)], false, 1),
   ]),
-  session(1, 'model training', 260, [win(3, 'python', [pane(4, 'python')]), { ...win(6, 'claude', [{ ...pane(6, 'claude'), wheel: 1, width: 57 }], false, 1), waiting: true }], 1),
-  session(2, 'website', 11000, [win(4, 'node', [{ ...pane(5, 'node'), dead: true, code: 3 }])]),
+  session(1, 'model training', 260, [win(3, 'python', [pane(4, 'python')]), { ...win(6, 'claude', [{ ...pane(6, 'claude'), program: true, width: 57 }], false, 1), waiting: true }], 1),
+  session(2, 'website', 11000, [win(4, 'node', [{ ...pane(5, 'node'), dead: true, code: 3, program: false }])]),
 ]
 const net = {
   host: 'linux-test',
@@ -100,7 +100,7 @@ async function history(r) {
   const data = btoa(Array.from(new Uint8Array(packed), (b) => String.fromCharCode(b)).join(''))
   await sleep(window.lag ?? 120)
   const place = { left: 0, top: 0, width: 999, height: rows }
-  const answer = window.program ? { program: true, wheel: 1, ...place } : { program: false, mode: false, ...place, data }
+  const answer = window.program ? { program: true, cmd: 'claude', ...place } : { program: false, mode: false, ...place, data }
   event('result', JSON.stringify({ history: answer, token: r.token }), 0)
 }
 const api = {
@@ -165,6 +165,14 @@ const api = {
         }
         return reply({ sessions, text: screens[r.pane] ?? (v.waiting ? QUESTION : 'test@linux-test ~> ') })
       }
+      case 'ports':
+        return reply({ ports: [{ port: 3000, name: 'node', folder: 'website' }, { port: 8000, name: 'python', folder: 'api' }] })
+      case 'web':
+        return reply({ web: r.port })
+      case 'put':
+        return reply({ saved: '/x', text: '/home/test/Downloads/Connector/' + r.name })
+      case 'get':
+        return reply({ file: { id: document.querySelector('.logo')?.src || 'data:,', name: r.path, type: 'image/png', size: 5321 } })
       case 'launch': {
         if (s) {
           s.windows.push(win(++serial, 'fish', [pane(++serial, 'fish', r.path)], true, s.windows.length))
@@ -237,6 +245,18 @@ const api = {
   options: () => native?.options() ?? (sessionStorage.getItem('options') || '{}'),
   saveOptions: (value) =>
     native ? native.saveOptions(value) : sessionStorage.setItem('options', value),
+  pick() {
+    window.files = [{ id: 'file-1', name: 'Screenshot_1.png', size: 90000 }, { id: 'file-2', name: 'photo.jpg', size: 5000 }]
+    event('picked', '', 5)
+  },
+  arrived() {
+    const list = JSON.stringify(window.files || [])
+    window.files = null
+    return list
+  },
+  drop() {},
+  save: () => event('saved', '', 5),
+  web: (port) => (window.opened = port),
   hideKeyboard: () => native?.hideKeyboard(),
   leave: () => native?.leave(),
 }

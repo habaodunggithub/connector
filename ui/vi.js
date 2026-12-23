@@ -128,6 +128,28 @@ export default {
   'This pane is empty.': 'Khung này đang trống.',
   'The clipboard is empty.': 'Bộ nhớ tạm đang trống.',
 
+  // Files and web pages
+  'Send photos or files': 'Gửi ảnh hoặc tệp',
+  'Send to': 'Gửi đến',
+  'Only save on the computer': 'Chỉ lưu trên máy tính',
+  'Sending {name}…': 'Đang gửi {name}…',
+  Sent: 'Đã gửi',
+  'Other files are still on their way.': 'Các tệp trước vẫn đang được gửi.',
+  'Saved on the computer. The path is copied.': 'Đã lưu trên máy tính. Đã chép đường dẫn.',
+  'Pair a computer first.': 'Hãy ghép nối với máy tính trước.',
+  'Save on the phone': 'Lưu vào điện thoại',
+  'Saved on the phone': 'Đã lưu vào điện thoại',
+  'Fetching the file…': 'Đang tải tệp…',
+  'Newest first': 'Mới nhất trước',
+  'Sort by name': 'Xếp theo tên',
+  'Web pages on the computer': 'Trang web trên máy tính',
+  'Looking for web servers…': 'Đang tìm máy chủ web…',
+  'No web server runs there now. Start one in a session, then look again.':
+    'Hiện không có máy chủ web nào. Hãy chạy một máy chủ trong phiên rồi tìm lại.',
+  'Another port': 'Cổng khác',
+  'Type a number from 1 to 65535.': 'Nhập số từ 1 đến 65535.',
+  'Opening {name}…': 'Đang mở {name}…',
+
   // Folders
   Root: 'Gốc',
   'Open here': 'Mở ở đây',
@@ -220,7 +242,17 @@ export default {
   'The answer is too long.': 'Phản hồi quá lớn.',
   'The computer took too long to answer.': 'Máy tính trả lời quá lâu.',
 
+  'Files can be up to 200 MB.': 'Tệp chỉ được tối đa 200 MB.',
+  'The file could not be read on the phone.': 'Không đọc được tệp trên điện thoại.',
+  'The file could not be saved on the phone.': 'Không lưu được tệp vào điện thoại.',
+  'The file did not arrive in one piece. Try again.': 'Tệp nhận về không đủ. Hãy thử lại.',
+  'Saving files needs Android 10 or newer.': 'Cần Android 10 trở lên để lưu tệp.',
+  'This file is no longer here. Open it again.': 'Tệp không còn ở đây. Hãy mở lại.',
+
   // From the computer
+  'The file did not arrive in one piece. Send it again.': 'Tệp gửi đến không đủ. Hãy gửi lại.',
+  'The file could not be saved on the computer.': 'Không lưu được tệp trên máy tính.',
+  'Invalid port.': 'Cổng không hợp lệ.',
   'tmux is not installed on the computer.': 'Máy tính chưa cài tmux.',
   'A session with this name already exists.': 'Đã có phiên mang tên này.',
   'tmux could not do that.': 'tmux không thực hiện được thao tác.',

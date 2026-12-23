@@ -5,14 +5,21 @@ Messages are in English; the app translates the ones it knows (ui/vi.js)."""
 import base64
 import glob
 import json
+import mimetypes
 import os
 import re
+import shlex
 import shutil
 import socket
 import stat
 import subprocess
+import sys
+import tempfile
+import threading
 import time
+import unicodedata
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 
 # -u: sshd may start this without a UTF-8 locale, and tmux would then replace tabs and accents.
 TMUX = [shutil.which("tmux") or "/usr/bin/tmux", "-u"]
@@ -61,11 +68,6 @@ def waiting(activity, flag, mark):
     return flag == "1" or bool(mark) and int(activity) <= int(mark) + 2
 
 
-def wheel(cmd):
-    """How many rows a program that scrolls itself moves for one turn of the wheel."""
-    return 1 if cmd == "claude" else 3
-
-
 def sessions():
     p = run(*TMUX, "list-panes", "-a", "-F", FMT)
     if p.returncode:
@@ -93,7 +95,7 @@ def sessions():
             waiting=waiting(output, flag, mark), panes=[]))
         window["panes"].append(dict(id=pane, index=int(pi), active=pa == "1", cmd=unquote(cmd), cwd=unquote(cwd),
                                     dead=dead == "1", code=int(code) if code else None,
-                                    wheel=wheel(unquote(cmd)) if "1" in (alternate, mouse) else 0,
+                                    program="1" in (alternate, mouse),  # It scrolls itself.
                                     width=int(width)))
     for session in result.values():
         session["windows"] = list(session["windows"].values())
@@ -218,7 +220,7 @@ def history(sid, req):
     place = dict(left=chosen["pane_left"], top=chosen["pane_top"] + offset,
                  width=chosen["pane_width"], height=chosen["pane_height"])
     if chosen["alternate_on"] or chosen["mouse_any_flag"]:
-        return dict(program=True, wheel=wheel(chosen["pane_current_command"]), **place)
+        return dict(program=True, id=chosen["pane_id"], cmd=chosen["pane_current_command"], **place)
     p = run(*TMUX, "capture-pane", "-p", "-e", "-N", "-S", "-3000", "-t", chosen["pane_id"])
     if p.returncode:
         raise ValueError(p.stderr.strip()[:200] or "The pane could not be read.")
@@ -276,7 +278,8 @@ def browse(req):
     offset = req.get("offset", 0)
     if type(offset) is not int or offset < 0:
         raise ValueError("Invalid position.")
-    # Read a single level. Only stat the entries that fit on the requested page.
+    newest = req.get("sort") == "new"
+    # Read a single level. By name, only the entries on the requested page need a stat.
     items = []
     folders = 0
     with os.scandir(path) as listing:
@@ -288,10 +291,16 @@ def browse(req):
             except OSError:
                 is_dir = False
             folders += is_dir
-            items.append((not is_dir, entry.name.casefold(), entry.name, entry))
+            age = 0
+            if newest:
+                try:
+                    age = -entry.stat().st_mtime
+                except OSError:
+                    pass
+            items.append((not is_dir, age, entry.name.casefold(), entry.name, entry))
     items.sort()
     entries = []
-    for file_like, _, name, entry in items[offset:offset+100]:
+    for file_like, _, _, name, entry in items[offset:offset+100]:
         try:
             info = entry.stat(follow_symlinks=False)
             size, modified = info.st_size, int(info.st_mtime)
@@ -300,7 +309,7 @@ def browse(req):
         entries.append(dict(name=name, directory=not file_like, link=entry.is_symlink(),
                             size=size, modified=modified))
     return dict(path=path, entries=entries, folders=folders, files=len(items)-folders,
-                offset=offset, hidden=hidden, query=req.get("query", ""))
+                offset=offset, hidden=hidden, query=req.get("query", ""), sort="new" if newest else "name")
 
 
 def make_folder(req):
@@ -315,7 +324,178 @@ def make_folder(req):
         raise ValueError("This name is already taken in the folder.") from None
     except PermissionError:
         raise ValueError("You may not create folders here.") from None
-    return browse(dict(path=path, hidden=req.get("hidden")))
+    return browse(dict(path=path, hidden=req.get("hidden"), sort=req.get("sort")))
+
+
+# Files between the phone and the computer. Their bytes follow the request, or its answer.
+LARGEST = 200 << 20
+
+
+def inbox():
+    """The folder for what the phone sends."""
+    try:
+        base = run("xdg-user-dir", "DOWNLOAD").stdout.strip()
+    except ValueError:
+        base = ""
+    home = os.path.expanduser("~")
+    if not os.path.isabs(base) or os.path.realpath(base) == os.path.realpath(home):
+        base = os.path.join(home, "Downloads")
+    path = os.path.join(base, "Connector")
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def put(req, source):
+    """Saves a file from the phone under a new name. It never replaces another file."""
+    size, name = req.get("size"), req.get("name")
+    if type(size) is not int or not 0 <= size <= LARGEST:
+        raise ValueError("Files can be up to 200 MB.")
+    # In plain letters and without spaces the path can go into any command line as it is.
+    name = unicodedata.normalize("NFKD", str(name).rsplit("/", 1)[-1].replace("đ", "d").replace("Đ", "D"))
+    name = re.sub(r"[^\w.-]+", "-", name.encode("ascii", "ignore").decode()).strip(".-") or "file"
+    stem, ending = os.path.splitext(name)
+    stem, ending = stem[:60], ending[:12]
+    draft = None
+    try:
+        folder = inbox()
+        fd, draft = tempfile.mkstemp(prefix=".arriving-", dir=folder)
+        with os.fdopen(fd, "wb") as f:
+            left = size
+            while left:
+                data = source.read(min(left, 1 << 16))
+                if not data:
+                    raise ValueError("The file did not arrive in one piece. Send it again.")
+                f.write(data)
+                left -= len(data)
+        for i in range(1, 10000):
+            path = os.path.join(folder, stem + (f"-{i}" if i > 1 else "") + ending)
+            try:
+                os.close(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
+            except FileExistsError:
+                continue
+            os.replace(draft, path)
+            draft = None
+            return dict(saved=path, text=shlex.quote(path))
+        raise OSError
+    except OSError:
+        raise ValueError("The file could not be saved on the computer.") from None
+    finally:
+        if draft:
+            os.unlink(draft)
+
+
+def get(req, sink):
+    """One line about a file, then the file itself."""
+    try:
+        fd = os.open(absolute(req.get("path")), os.O_RDONLY | os.O_NONBLOCK)
+    except PermissionError:
+        raise ValueError("You may not read this file.") from None
+    except OSError:
+        raise ValueError("This file could not be opened.") from None
+    with os.fdopen(fd, "rb") as f:
+        info = os.fstat(f.fileno())
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("Only regular files can be shown.")
+        if info.st_size > LARGEST:
+            raise ValueError("Files can be up to 200 MB.")
+        name = os.path.basename(req["path"])
+        about = dict(name=name, size=info.st_size, type=mimetypes.guess_type(name)[0] or "application/octet-stream")
+        sink.write(json.dumps(dict(file=about)).encode() + b"\n")
+        left = info.st_size
+        while left:
+            data = f.read(min(left, 1 << 16))
+            if not data:
+                break  # It shrank meanwhile. The phone notices.
+            sink.write(data)
+            left -= len(data)
+        sink.flush()
+
+
+# Web pages that run on this computer, such as a development server.
+
+def listening():
+    """Ports open to this computer itself, of this user or of root (containers), as {port: inodes}."""
+    # 127.0.0.1, any address, and the same in IPv6, the way the kernel writes them.
+    near = ("0100007F", "00000000", "0" * 32, "0" * 24 + "01000000", "0000000000000000FFFF00000100007F")
+    found = {}
+    for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            with open(table) as f:
+                rows = [line.split() for line in f][1:]
+        except OSError:
+            continue
+        for row in rows:
+            address, port = row[1].split(":")
+            port = int(port, 16)
+            if row[3] == "0A" and address in near and int(row[7]) in (0, os.getuid()) and port >= 1024:
+                found.setdefault(port, set()).add(row[9])
+    return found
+
+
+def answers_web(port):
+    """True for a web server, False for something else, None when it did not say in time."""
+    try:
+        with socket.create_connection(("localhost", port), 0.5) as s:
+            s.settimeout(1)
+            s.sendall(b"HEAD / HTTP/1.1\r\nHost: localhost:%d\r\nConnection: close\r\n\r\n" % port)
+            return s.recv(5) == b"HTTP/"
+    except TimeoutError:
+        return None
+    except OSError:
+        return False
+
+
+def ports():
+    found = listening()
+    owner = {}
+    for link in glob.iglob("/proc/[0-9]*/fd/*"):
+        try:
+            inode = os.readlink(link)
+            if inode.startswith("socket:["):
+                owner[inode[8:-1]] = link.split("/fd/")[0]
+        except OSError:
+            continue
+    result = []
+    with ThreadPoolExecutor(16) as pool:
+        for (port, inodes), web in zip(sorted(found.items()), pool.map(answers_web, sorted(found))):
+            if web is False:
+                continue
+            item = dict(port=port, name="", folder="")
+            process = next((owner[i] for i in inodes if i in owner), None)
+            try:
+                with open(process + "/comm") as f:
+                    item["name"] = f.read().strip()
+                item["folder"] = os.path.basename(os.readlink(process + "/cwd"))
+            except (OSError, TypeError):
+                pass
+            # What people start themselves comes first; programs take high ports for their own use.
+            result.append(((web is None, port >= 32768, port), item))
+    return [item for _, item in sorted(result, key=lambda r: r[0])]
+
+
+def tunnel(req):
+    """Joins this SSH channel to a port of this computer. The app opens one for each connection."""
+    port = req.get("port")
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError("Invalid port.")
+    link = socket.create_connection(("localhost", port), 5)
+    link.settimeout(None)
+
+    def upload():
+        try:
+            while data := os.read(0, 1 << 16):
+                link.sendall(data)
+        except OSError:
+            pass
+        os._exit(0)  # The phone closed the connection.
+    threading.Thread(target=upload, daemon=True).start()
+    try:
+        while data := link.recv(1 << 16):
+            while data:
+                data = data[os.write(1, data):]
+    except OSError:
+        pass
+    os._exit(0)
 
 
 def launch(req, current):
@@ -352,6 +532,10 @@ def handle(req):
         return dict(directory=make_folder(req))
     if action == "read":
         return dict(file=read_file(req))
+    if action == "put":
+        return put(req, sys.stdin.buffer)
+    if action == "ports":
+        return dict(ports=ports())
     current = sessions()
     if action == "launch":
         return launch(req, current)
@@ -433,6 +617,10 @@ def main():
         if not re.fullmatch(r"connector [A-Za-z0-9_-]{1,65536}={0,2}", command):
             raise ValueError("Invalid SSH request.")
         req = json.loads(base64.urlsafe_b64decode(command.split()[1]))
+        if req.get("op") == "tunnel":
+            return tunnel(req)
+        if req.get("op") == "get":
+            return get(req, sys.stdout.buffer)
         result = handle(req)
     except (ValueError, AttributeError, OSError, TypeError, subprocess.TimeoutExpired) as err:
         result = {"error": str(err)[:240]}

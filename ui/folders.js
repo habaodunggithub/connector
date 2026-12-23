@@ -1,5 +1,7 @@
 import {
+  ArrowDownAZ,
   ArrowUp,
+  CalendarArrowDown,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -11,6 +13,8 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  HardDriveDownload,
+  Image,
   Link2,
   PencilLine,
   Plus,
@@ -40,6 +44,7 @@ import { ask, hide, isOpen, show } from './sheet.js'
 
 const parent = (path) => path.slice(0, path.lastIndexOf('/')) || '/'
 const join = (dir, name) => (dir === '/' ? '' : dir) + '/' + name
+const PICTURE = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i
 const TEXT = /\.(md|txt|log|json|py|js|ts|css|html|xml|java|c|h|cpp|rs|go|sh|fish|toml|ya?ml|conf|ini)$/i
 
 export function folderBrowser({ request, render, open }) {
@@ -50,13 +55,15 @@ export function folderBrowser({ request, render, open }) {
     task,
     problem = '',
     hidden = false,
+    newest = false, // sorted by time instead of by name
     finding = false,
     findTimer,
     callbacks = [], // of the page
     sheetCalls = [], // of the sheet above it, which outlives a re-render
     history = [],
     target, // folder waiting for the list of sessions
-    reading // file waiting for its text
+    reading, // file waiting for its text
+    keep // what to do with a file that was fetched
   const action = (fn) => 'dir:' + (callbacks.push(fn) - 1)
   const later = (fn) => 'dir:s' + (sheetCalls.push(fn) - 1)
   const button = (fn, i, txt, cls, label) => btn(action(fn), i, txt, cls, label)
@@ -65,7 +72,7 @@ export function folderBrowser({ request, render, open }) {
     if (task) return false
     task = { path, kind, y: scrollY }
     problem = ''
-    request(kind === 'mkdir' ? 'mkdir' : 'browse', { path, hidden, ...extra })
+    request(kind === 'mkdir' ? 'mkdir' : 'browse', { path, hidden, sort: newest ? 'new' : 'name', ...extra })
     $('#list')?.setAttribute('aria-busy', 'true')
     return true
   }
@@ -199,6 +206,14 @@ export function folderBrowser({ request, render, open }) {
           hidden ? EyeOff : Eye,
           hidden ? t('Hide hidden items') : t('Show hidden items'),
         ) +
+        row(
+          later(() => {
+            newest = !newest
+            load(root.path, 'filter', { query: root.query })
+          }),
+          newest ? ArrowDownAZ : CalendarArrowDown,
+          newest ? t('Sort by name') : t('Newest first'),
+        ) +
         row(later(() => copy(root.path)), Copy, t('Copy the path')),
     )
   }
@@ -210,18 +225,38 @@ export function folderBrowser({ request, render, open }) {
   function openFile(path, item) {
     reading = path
     sheetCalls = []
+    const picture = PICTURE.test(item.name) && item.size <= 20 << 20
+    let got = null, // its copy on the phone
+      wanted = false // to be saved, which closes the sheet
+    keep = (file) => {
+      got = file
+      if (wanted) Connector.save(file.id)
+      else if (isOpen() && $('#picture')) $('#picture').src = file.id
+      else Connector.drop(file.id)
+    }
+    const save = () => {
+      if (got) return Connector.save(got.id)
+      wanted = true
+      toast(t('Fetching the file…'))
+      if (!picture) request('get', { path })
+    }
     show(
       item.name,
       `<p>${item.size == null ? '—' : bytes(item.size)} · ${t('Changed {time}', { time: item.modified == null ? '—' : esc(when(item.modified)) })}</p>
-      <pre id="fileText" class="text" aria-busy="true"></pre>
+      ${picture ? `<img id="picture" class="picture" alt="${esc(item.name)}">` : '<pre id="fileText" class="text" aria-busy="true"></pre>'}
       <div class="between">${btn(
         later(() => copy(path)),
         Copy,
         t('Path'),
         'outline grow',
-      )}<button class="solid grow" id="copyFile" hidden>${t('Copy text')}</button></div>`,
+      )}<button class="solid grow" id="copyFile" hidden>${t('Copy text')}</button></div>` + row(later(save), HardDriveDownload, t('Save on the phone')),
     )
-    request('read', { path })
+    request(picture ? 'get' : 'read', { path })
+  }
+  function fileGot(result, path) {
+    if (result.error) toast(result.error)
+    else if (path === reading) keep(result.file)
+    else Connector.drop(result.file.id)
   }
   function fileRead(result, path) {
     const box = $('#fileText')
@@ -268,7 +303,7 @@ export function folderBrowser({ request, render, open }) {
         const child = branches.get(path)
         if (!item.directory)
           return `<button class="entry file" data-act="${action(() => openFile(path, item))}">
-            ${icon(item.link ? Link2 : TEXT.test(item.name) ? FileText : File)}
+            ${icon(item.link ? Link2 : TEXT.test(item.name) ? FileText : PICTURE.test(item.name) ? Image : File)}
             <span class="grow">${esc(item.name)}</span><small>${item.size == null ? '—' : bytes(item.size)}</small></button>`
         const toggle = () => {
           if (child) {
@@ -399,6 +434,7 @@ export function folderBrowser({ request, render, open }) {
     launch,
     pick,
     fileRead,
+    fileGot,
     pins,
     refresh: () => load(root?.path || home, 'refresh', { query: root?.query || '' }),
     run: (i) => (i[0] === 's' ? sheetCalls[i.slice(1)] : callbacks[i])?.(),

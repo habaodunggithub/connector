@@ -17,9 +17,13 @@ import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -29,6 +33,11 @@ public final class MainActivity extends Activity {
     private SharedPreferences store;
     private volatile JSONObject host; // the paired computer, or null
     private AppLock lock;
+    private Files files;
+    private WebPanel web;
+    private JSONArray arrived; // picked or shared files the page has not taken yet
+    private final ExecutorService disk = Executors.newSingleThreadExecutor();
+    private static final int PICK = 8;
     private final List<String> held = new ArrayList<>(); // requests made while locked
     private PermissionRequest camera;
     private boolean destroyed;
@@ -45,7 +54,14 @@ public final class MainActivity extends Activity {
         startScreen();
         view = new WebView(this);
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.addView(view);
+        android.widget.FrameLayout pages = new android.widget.FrameLayout(this);
+        pages.addView(view);
+        root.addView(pages);
+        files = new Files(this);
+        web = new WebPanel(this, pages, this::say, () -> {
+            connection.closeWeb();
+            emit("webClosed", "");
+        });
         view.setBackgroundColor(getColor(R.color.background));
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
@@ -57,11 +73,12 @@ public final class MainActivity extends Activity {
                 v.setPadding(area.left, 0, area.right, keyboard);
                 bars = "[" + area.top + "," + (keyboard > 0 ? 0 : area.bottom) + "]";
                 emit("bars", bars);
+                web.bars(area.top, keyboard > 0 ? 0 : area.bottom);
                 return WindowInsets.CONSUMED;
             });
         }
         setContentView(root);
-        connection = new SshConnection(host, this::remember, this::emit);
+        connection = new SshConnection(host, this::remember, this::emit, files);
         WebSettings settings = view.getSettings();
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
@@ -76,6 +93,11 @@ public final class MainActivity extends Activity {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest req) {
                 Uri uri = req.getUrl();
                 String file = uri.getLastPathSegment();
+                JSONObject about = file == null ? null : files.about(file);
+                if (about != null && uri.toString().equals(ORIGIN + file))
+                    try {
+                        return new WebResourceResponse(about.optString("type"), null, new FileInputStream(files.file(file)));
+                    } catch (IOException ignored) {}
                 if (uri.toString().equals(ORIGIN + file) && file != null &&
                         file.matches("[a-zA-Z0-9_-]+\\.(html|js|css|woff2)")) {
                     String mime = file.endsWith(".html") ? "text/html" : file.endsWith(".js")
@@ -100,10 +122,45 @@ public final class MainActivity extends Activity {
             }
         });
         view.addJavascriptInterface(new Bridge(), "Connector");
-        lock = new AppLock(this, root, view, (english, vietnamese) ->
-                "vi".equals(options().optString("lang")) ? vietnamese : english, this::unlocked);
+        lock = new AppLock(this, root, pages, this::say, this::unlocked);
+        if (state == null) shared(getIntent());
         if (lockWanted()) cover();
         else view.loadUrl(ORIGIN + "index.html");
+    }
+
+    private String say(String english, String vietnamese) {
+        return "vi".equals(options().optString("lang")) ? vietnamese : english;
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        shared(intent);
+    }
+
+    /** Files another app shares. The page asks where they should go; nothing is sent before that. */
+    @SuppressWarnings("deprecation")
+    private void shared(Intent intent) {
+        List<Uri> uris = new ArrayList<>();
+        if (Intent.ACTION_SEND.equals(intent.getAction())) uris.add(intent.getParcelableExtra(Intent.EXTRA_STREAM));
+        else if (Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction())) {
+            List<Uri> many = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (many != null) uris.addAll(many);
+        } else return;
+        bring(uris, true);
+    }
+
+    private void bring(List<Uri> uris, boolean shared) {
+        disk.execute(() -> {
+            try {
+                JSONArray taken = files.take(uris);
+                synchronized (files) { arrived = taken; }
+                emit(shared ? "shared" : "picked", "");
+            } catch (IOException | JSONException ex) {
+                emit("picked", "");
+                emit("notice", "Files can be up to 200 MB.".equals(ex.getMessage()) ? ex.getMessage()
+                        : "The file could not be read on the phone.");
+            }
+        });
     }
 
     private void useCamera(boolean allowed) {
@@ -119,6 +176,12 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         if (request == AppLock.REQUEST) lock.answered(result);
+        if (request != PICK) return;
+        List<Uri> uris = new ArrayList<>();
+        ClipData many = data == null ? null : data.getClipData();
+        for (int i = 0; many != null && i < many.getItemCount(); i++) uris.add(many.getItemAt(i).getUri());
+        if (many == null && data != null) uris.add(data.getData());
+        bring(uris, false);
     }
 
     private JSONObject options() {
@@ -215,9 +278,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void cancelPairing() { connection.cancelPairing(); }
         @JavascriptInterface public void send(String data) { if (!lock.isLocked()) connection.send(data); }
         @JavascriptInterface public void resize(int cols, int rows) { connection.resize(cols, rows); }
-        @JavascriptInterface public void hideKeyboard() { runOnUiThread(() ->
-            getSystemService(android.view.inputmethod.InputMethodManager.class)
-                .hideSoftInputFromWindow(view.getWindowToken(), 0)); }
+        @JavascriptInterface public void hideKeyboard() { runOnUiThread(this::hide); }
         @JavascriptInterface public void openApp(String target) {
             runOnUiThread(() -> {
                 Intent intent = target.equals("guide") ? new Intent(Intent.ACTION_VIEW, Uri.parse(GUIDE))
@@ -230,6 +291,46 @@ public final class MainActivity extends Activity {
                     emit("notice", "This app is not on the phone.");
                 }
             });
+        }
+        /** Lets the person choose files. The event `picked` follows, also when they chose none. */
+        @JavascriptInterface public void pick() {
+            runOnUiThread(() -> {
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("*/*")
+                            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), PICK);
+                } catch (android.content.ActivityNotFoundException ex) {
+                    emit("picked", "");
+                    emit("notice", "This app is not on the phone.");
+                }
+            });
+        }
+        /** The files that were picked or shared, once. */
+        @JavascriptInterface public String arrived() {
+            synchronized (files) {
+                String list = arrived == null ? "[]" : arrived.toString();
+                arrived = null;
+                return list;
+            }
+        }
+        @JavascriptInterface public void drop(String id) { files.forget(id); }
+        @JavascriptInterface public void save(String id) {
+            disk.execute(() -> {
+                try {
+                    files.save(id);
+                    emit("saved", "");
+                } catch (IOException ex) { emit("notice", ex.getMessage()); }
+            });
+        }
+        @JavascriptInterface public void web(int port) {
+            runOnUiThread(() -> {
+                hide();
+                web.open(port);
+                barIcons(true, 0xFF0A0B0C);
+            });
+        }
+        private void hide() {
+            getSystemService(android.view.inputmethod.InputMethodManager.class)
+                    .hideSoftInputFromWindow(view.getWindowToken(), 0);
         }
         @JavascriptInterface public void leave() { runOnUiThread(MainActivity.this::finish); }
     }
@@ -264,7 +365,7 @@ public final class MainActivity extends Activity {
         });
     }
 
-    @Override public void onBackPressed() { emit("back", ""); }
+    @Override public void onBackPressed() { if (!web.back()) emit("back", ""); }
     @Override protected void onStart() {
         super.onStart();
         if (lockWanted() && lock.isDue()) cover();
@@ -277,6 +378,8 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         destroyed = true;
+        web.close();
+        disk.shutdownNow();
         connection.close();
         view.destroy();
         super.onDestroy();

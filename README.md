@@ -51,6 +51,8 @@ Install the APK, run one command on the computer, scan the code it shows. The in
 | 📜 **Smooth history**      | Swipe to read up to 3,000 earlier lines. The phone scrolls its own copy, so a slow network does not matter. |
 | 🪟 **Windows and panes**   | Swipe sideways between windows. Split, choose and zoom panes.                                             |
 | 📁 **Folders**             | Browse the computer, pin folders, look inside text files, and open a terminal right where you are.        |
+| 🖼️ **Files both ways**     | Send photos and files to a session, also from Android's Share menu. Look at pictures and save files on the phone. |
+| 🌐 **Web pages in progress** | Open the site you are developing, at its usual `localhost` address, without publishing it.               |
 | 📊 **Computer at a glance** | CPU load, memory, disk and battery on the first screen.                                                   |
 | 📷 **Pair by scanning**     | One code, valid once and for five minutes. No password, no cable, no address to type.                     |
 | 🔒 **App lock**            | Asks for your fingerprint or screen lock before it shows a terminal.                                      |
@@ -189,7 +191,11 @@ The bar at the bottom holds two places, **Sessions** and **Folders**. The large 
 | Type                           | Tap the terminal. Hold an arrow key to repeat it                                 |
 | Read earlier output            | Swipe down. Tap **Latest** or start typing to return                  |
 | Copy                           | Hold the terminal, or **… → Copy**, for its text. In the history, hold a word    |
-| Copy an answer of Claude Code  | Type `/copy` in it while the terminal is open on the phone. What you copy in tmux arrives too |
+| Copy from a program            | Copy in tmux, or with the program's own command (`/copy` in Claude Code, for example), while the terminal is open on the phone |
+| Send photos or files           | In a terminal, **… → Send photos or files**; or **Share → Connector** in another app. The path is typed for you |
+| Save a file on the phone       | In Folders, tap it, then **Save on the phone**                                   |
+| Find what was made last        | In Folders, **… → Newest first**                                                 |
+| Open a web page in development | **Web pages on the computer**, below the cards or in a terminal's **…**          |
 | Change window                  | Swipe sideways, or tap its name at the top                                       |
 | Change the text size           | Pinch                                                                            |
 | Open a terminal in a folder    | Hold the folder                                                                  |
@@ -204,11 +210,17 @@ Ending a session stops every program in it. Leaving or disconnecting never does.
 
 **Waiting for you** appears when a program rings the terminal bell, and goes away once you answer, open the session, or the program carries on. The labels are up to date while the app is open; it sends no notifications.
 
-- **Claude Code** rings when it needs you if `~/.claude/settings.json` has `"preferredNotifChannel": "terminal_bell"`.
+- **A program that asks for permission** can ring if it has a setting for it. Claude Code, for example, rings if `~/.claude/settings.json` has `"preferredNotifChannel": "terminal_bell"`.
 - **Any other command** can ring when it is done: `make; printf '\a'`.
 - **Failed** and **Finished** need tmux to keep a pane after its program ends: `set -g remain-on-exit on` in `~/.tmux.conf`. They are about the program a pane was started with, not about each command you type in a shell.
 
 To notice a bell while the session is also open on the computer, Connector adds one hook to the running tmux server, `alert-bell[77]`. It is gone when tmux stops, and your `~/.tmux.conf` stays as it is.
+
+### Files and web pages
+
+Files from the phone go to `Connector` in your Downloads folder, up to 200 MB each. Files saved on the phone go to `Pictures/Connector` or `Download/Connector`; this needs Android 10 or newer.
+
+A web page travels through the same SSH connection, so the server can stay on `localhost`. The other web servers found on the computer are reachable at their own ports too, so a page can call its API.
 
 ### More history
 
@@ -224,11 +236,12 @@ set -g history-limit 3000
 
 - **Only through Tailscale.** The app connects to Tailscale addresses and nothing else, over SSH. The helper is no service and opens no port: SSH starts it for each request.
 - **The key stays in the phone.** It is made inside the Android Keystore and cannot be copied out. Only its public half leaves the phone, when you pair.
-- **The key is limited.** It works only from the phone's Tailscale address and can only start the Connector helper, without port forwarding. The helper does open terminals, so treat the key as full access to your account.
+- **The key is limited.** It works only from the phone's Tailscale address and can only start the Connector helper. The helper opens terminals and reaches web servers on the computer, so treat the key as full access to your account.
 - **Pairing is checked on both sides.** The code holds a secret that proves the phone to the computer and the computer to the phone. It works once, for five minutes, only inside your Tailscale network, and you still confirm the phone by name. Do not show the code to others while it is valid.
 - **The computer is remembered.** The app refuses to connect if its host key changes later.
+- **Web pages stay between the two devices.** While you have one open, other apps on the phone can reach the same `localhost` ports. Closing the page closes them.
 - **The app lock** asks again after a minute in other apps. It covers the screen; it does not encrypt anything beyond what Android already does.
-- **Your files are safe from the browser.** The Folders page can list, read and create folders. It cannot change, move or delete anything; commands you type in a terminal can.
+- **Your files are safe from the browser.** The app can list and read what your user can, create folders, and add files to `Downloads/Connector`, where a new file never replaces another. It cannot change, move or delete anything; commands you type in a terminal can.
 
 The app has no accounts, ads or analytics. It uses the camera only while you scan a code.
 

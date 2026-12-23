@@ -105,10 +105,9 @@ class TmuxTest(unittest.TestCase):
         play("printf '\\033[?1049h'")
         answer = wait(lambda r: r["program"])
         self.assertNotIn("data", answer)
-        self.assertEqual(answer["wheel"], 3)
-        self.assertEqual([p["wheel"] for p in c.sessions()[0]["windows"][0]["panes"]].count(3), 1)
-        c.tmux("respawn-pane", "-k", "-t", pane, "bash", "-c", "printf '\\033[?1049h'; exec -a claude sleep 30")
-        self.assertEqual(wait(lambda r: r["program"] and r["wheel"] != 3)["wheel"], 1)
+        self.assertTrue(answer["cmd"])
+        self.assertEqual(answer["id"], pane)
+        self.assertEqual([p["program"] for p in c.sessions()[0]["windows"][0]["panes"]], [True, False])
         with self.assertRaises(ValueError):
             c.handle(dict(op="history", token=s["token"], col="0", row=0))
 

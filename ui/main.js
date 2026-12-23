@@ -7,6 +7,9 @@ import {
   Columns2,
   Copy,
   Folder,
+  Globe,
+  HardDriveDownload,
+  ImageUp,
   LayoutGrid,
   Maximize,
   Pencil,
@@ -60,6 +63,11 @@ let page = 'home',
   night = Connector.night?.() ?? true,
   drawn = '',
   docked = ''
+
+/** The cards stay where they were made. The newest activity only decides what the dock continues. */
+const inOrder = (list) =>
+  [...list].sort((a, b) => a.created - b.created || a.id.slice(1) - b.id.slice(1))
+const latest = () => sessions.reduce((a, b) => (b.activity > a.activity ? b : a), sessions[0])
 
 const find = (token) => sessions.find((s) => s.token === token)
 const now = () => Date.now() / 1000 + skew
@@ -130,7 +138,7 @@ function drawDock() {
   const ready = state === 'ready' && !!host.ip
   dock.hidden = page === 'link' || !ready
   if (!ready) return
-  const last = sessions[0]
+  const last = latest()
   const [act, i, label] =
     page === 'folders'
       ? ['here', Terminal, t('Open here')]
@@ -208,7 +216,7 @@ function answerForm() {
   ).join('')}</div>
     <form id="reply"><input aria-label="${t('Reply')}" placeholder="${t('Type a reply or a command')}" maxlength="2000" enterkeyhint="send" autocapitalize="off" autocomplete="off" spellcheck="false">
     ${btn('save', BookmarkPlus, '', 'circle', t('Keep this reply'))}<button class="circle send" type="submit" aria-label="${t('Send')}">${icon(SendHorizontal)}</button></form>
-    <div class="answers" id="saved">${chips()}</div>`
+    <div class="answers" id="saved">${chips()}</div>${row('attach', ImageUp, t('Send photos or files'))}`
 }
 function answer(what) {
   if (busy('reply') || !find(chosen)) return
@@ -244,9 +252,9 @@ function manage(s) {
   if (form)
     form.onsubmit = (e) => {
       e.preventDefault()
-      const field = form.querySelector('input')
-      if (!field.value || busy('reply')) return
-      answer({ text: field.value })
+      const text = field().value.trimEnd()
+      if (!text || busy('reply')) return
+      answer({ text })
     }
   request('peek', { token: s.token, pane: target })
 }
@@ -282,9 +290,92 @@ function tools(s) {
             .join('')
         : ''
     }
+    ${row('attach', ImageUp, t('Send photos or files'))}${row('ports', Globe, t('Web pages on the computer'))}
     <div class="item size">${icon(ALargeSmall)}<span class="grow">${t('Text size')}</span>
       <button class="circle" data-act="font:-1" aria-label="${t('Smaller text')}">−</button><output id="size">${options.font}</output><button class="circle" data-act="font:1" aria-label="${t('Larger text')}">+</button></div>`,
   )
+}
+
+/* Files from the phone. They are saved on the computer, and their paths go where they are needed. */
+
+let goal = null, // where the paths of the files being picked go
+  mail = null, // files on their way
+  parcel = null // shared files that wait for a connection
+const field = () => $('#reply input')
+
+function attach() {
+  const { token } = terminal
+  goal = token
+    ? (text) => (terminal.isOpen && terminal.token === token ? terminal.paste(text) : land(text))
+    : (text) => {
+        if (!field()) return land(text)
+        field().value += (field().value && !field().value.endsWith(' ') ? ' ' : '') + text
+      }
+  Connector.pick()
+}
+/** Nothing asks for the path any more, so leave it on the clipboard. */
+function land(text) {
+  Connector.copy?.(text.trim())
+  toast(t('Saved on the computer. The path is copied.'))
+}
+function mailOut(files, done) {
+  if (mail) return toast(t('Other files are still on their way.'))
+  mail = { left: [...files], texts: [], done }
+  nextFile()
+}
+function nextFile() {
+  const file = mail.left.shift()
+  if (!file) {
+    const { texts, done } = mail
+    mail = null
+    toast(t('Sent'))
+    done(texts.join(' ') + ' ')
+    return
+  }
+  mail.name = file.name
+  toast(t('Sending {name}…', { name: file.name }))
+  request('put', { id: file.id, name: file.name })
+}
+function stopMail() {
+  for (const file of mail?.left || []) Connector.drop(file.id)
+  mail = null
+}
+function arrived(shared) {
+  const files = JSON.parse(Connector.arrived?.() || '[]')
+  if (!files.length) return
+  if (!shared && goal) return mailOut(files, goal)
+  parcel = files
+  if (!host.ip) toast(t('Pair a computer first.'))
+  else if (state === 'ready') deliver()
+}
+/** Another app shared files: ask which session wants them. */
+function deliver() {
+  const n = parcel.length
+  show(
+    n === 1 ? parcel[0].name : t('{n} files', { n }),
+    `<h3>${t('Send to')}</h3>` +
+      sessions.map((s) => row('deliver:' + s.token, SquareTerminal, s.name, active(active(s.windows).panes).cmd)).join('') +
+      row('deliver:', HardDriveDownload, t('Only save on the computer')),
+  )
+}
+
+/* Web pages that run on the computer */
+
+let doors = [] // ports found last
+function pages(found) {
+  const box = $('#ports')
+  if (!box) return
+  box.innerHTML =
+    (found.length ? '' : `<p>${t('No web server runs there now. Start one in a session, then look again.')}</p>`) +
+    found
+      .map((p) => row('web:' + p.port, Globe, 'localhost:' + p.port, [p.name, p.folder].filter(Boolean).join(' · ')))
+      .join('') +
+    row('otherPort', Plus, t('Another port'))
+}
+function openWeb(port) {
+  hide()
+  toast(t('Opening {name}…', { name: 'localhost:' + port }))
+  if (!busy('web')) request('web', { port, others: doors })
 }
 
 /* Actions */
@@ -300,7 +391,7 @@ function refresh() {
   request('status')
 }
 
-function openTerminal(token) {
+function openTerminal(token, text) {
   const s = find(token)
   if (!s) {
     toast(t('The session has ended.'))
@@ -309,7 +400,7 @@ function openTerminal(token) {
   }
   hide()
   if (terminal.isOpen) return
-  terminal.open(s)
+  terminal.open(s, text)
   dash.hidden = dock.hidden = true
   look()
 }
@@ -424,17 +515,53 @@ function action(act) {
       chosen = arg
       if (find(arg)) manage(find(arg))
       break
+    case 'attach':
+      if (terminal.isOpen) hide()
+      attach()
+      break
+    case 'deliver': {
+      const files = parcel || [],
+        s = find(arg)
+      parcel = null
+      hide()
+      mailOut(files, (text) => {
+        if (!s || !find(arg)) land(text)
+        else if (terminal.token === arg) terminal.paste(text)
+        else {
+          if (terminal.isOpen) closeTerminal()
+          openTerminal(arg, text)
+        }
+      })
+      break
+    }
+    case 'ports':
+      show(t('Web pages on the computer'), `<div id="ports"><p>${t('Looking for web servers…')}</p></div>`)
+      if (!busy('ports')) request('ports')
+      break
+    case 'web':
+      openWeb(Number(arg))
+      break
+    case 'otherPort':
+      ask(t('Another port'), {
+        placeholder: '3000',
+        keyboard: 'numeric',
+        submit: t('Open'),
+        accept(value) {
+          if (!/^\d{1,5}$/.test(value.trim()) || value < 1 || value > 65535) return t('Type a number from 1 to 65535.')
+          setTimeout(() => openWeb(Number(value)))
+        },
+      })
+      break
     case 'press':
       answer({ key: arg })
       break
     case 'fill': {
-      const field = $('#reply input')
-      field.value = saved()[arg]
-      field.focus()
+      field().value = saved()[arg]
+      field().focus()
       break
     }
     case 'save': {
-      const text = $('#reply input').value.trim()
+      const text = field().value.trim()
       if (!text) toast(t('Type the reply to keep first.'))
       else {
         remember({ replies: [text, ...saved().filter((r) => r !== text)].slice(0, 12) })
@@ -543,6 +670,26 @@ function answered({ op, token, path, pane }, result) {
   }
   if (op === 'browse' || op === 'mkdir') return folders.complete(result)
   if (op === 'read') return folders.fileRead(result, path)
+  if (op === 'get') return folders.fileGot(result, path)
+  if (op === 'put') {
+    if (!mail) return
+    if (result.error) {
+      stopMail()
+      return toast(result.error)
+    }
+    mail.texts.push(result.text)
+    return nextFile()
+  }
+  if (op === 'ports') {
+    if (result.error) return toast(result.error)
+    doors = result.ports.map((p) => p.port)
+    return pages(result.ports)
+  }
+  if (op === 'web') {
+    if (result.error) toast(result.error)
+    else Connector.web(result.web)
+    return
+  }
   if (op === 'history') {
     if (result.error) toast(result.error)
     return terminal.history(result.history, token)
@@ -561,7 +708,7 @@ function answered({ op, token, path, pane }, result) {
     return
   }
   state = 'ready'
-  sessions = result.sessions
+  sessions = inOrder(result.sessions)
   lastUpdate = Date.now()
   if (result.net) {
     net = result.net
@@ -580,6 +727,7 @@ function answered({ op, token, path, pane }, result) {
     peeked(result.text)
     if (op === 'reply' && $('#reply')) $('#reply').reset()
   }
+  if (parcel && op === 'status' && !isOpen()) deliver()
   if (op === 'rename') toast(t('Renamed'))
   if (op === 'kill') toast(t('Session ended'))
   if (terminal.isOpen) terminal.paint(find(terminal.token))
@@ -615,6 +763,19 @@ window.receive = (event, value) => {
     case 'bars':
       bars(value)
       return
+    case 'picked':
+    case 'shared':
+      arrived(event === 'shared')
+      return
+    case 'progress':
+      if (mail) toast(t('Sending {name}…', { name: mail.name }) + ` ${value}%`)
+      return
+    case 'saved':
+      toast(t('Saved on the phone'))
+      return
+    case 'webClosed':
+      look()
+      return
     case 'night':
       night = value === 'true'
       look()
@@ -637,6 +798,7 @@ window.receive = (event, value) => {
     sessions = []
     net = system = null
     folders.reset()
+    stopMail()
     hide()
     if (page === 'folders') page = 'home'
     closeTerminal()
@@ -649,6 +811,7 @@ document.fonts.load("12px 'Fira Code'", '─') // The terminal measures it only 
 look()
 bars(Connector.bars?.() || '[0,0]')
 render()
+arrived(true)
 refresh()
 setInterval(() => {
   // What an open sheet shows of a session is what an answer goes to, so it stays current.

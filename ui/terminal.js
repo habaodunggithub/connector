@@ -51,6 +51,7 @@ export function terminalScreen({ request, step, hold }) {
     leaving = false, // waiting for tmux to leave copy mode
     pasting = false,
     queued = '',
+    first = '', // to paste as soon as the terminal shows something
     tabs = ''
 
   newest.onpointerdown = (e) => e.preventDefault()
@@ -153,8 +154,9 @@ export function terminalScreen({ request, step, hold }) {
       return attached
     },
 
-    open(session) {
+    open(session, text = '') {
       token = session.token
+      first = text
       newest.innerHTML = icon(ArrowDown) + t('Latest')
       for (const b of document.querySelectorAll('#keys [data-label]')) b.setAttribute('aria-label', t(b.dataset.label))
       screen.hidden = false
@@ -198,7 +200,7 @@ export function terminalScreen({ request, step, hold }) {
       let pinched = 0
       reader = historyReader(term, {
         ask: (col, row) => request('history', { token, col, row }),
-        wheel: (dy, rows) => swipe.wheel(dy, rows),
+        wheel: (dy, place) => swipe.wheel(dy, place),
         focus: () => keyboard.focus(),
         changed(open, copyMode) {
           if (open) {
@@ -242,7 +244,7 @@ export function terminalScreen({ request, step, hold }) {
     paint(session) {
       if (!term || !session) return
       const { panes } = active(session.windows)
-      if (panes.length === 1) reader.expect(panes[0].wheel)
+      if (panes.length === 1) reader.expect(panes[0])
       const html =
         btn('detach', ArrowLeft, '', 'circle', t('Leave the terminal, keep the session')) +
         `<b class="clip">${esc(session.name)}</b><div class="tabs">${
@@ -272,6 +274,11 @@ export function terminalScreen({ request, step, hold }) {
       if (!attached) return
       reader.printed()
       term.write(Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0)))
+      if (first) {
+        const text = first
+        first = ''
+        setTimeout(() => paste(text), 250) // tmux tells by then how it wants to be pasted into.
+      }
     },
     paste,
     /** tmux is back at the live end of the pane: deliver what was typed meanwhile. */
@@ -288,7 +295,7 @@ export function terminalScreen({ request, step, hold }) {
     settle() {
       latest()
       reader?.printed()
-      reader?.expect(0)
+      reader?.expect({ program: false })
     },
     latest,
     setFont,
@@ -300,7 +307,7 @@ export function terminalScreen({ request, step, hold }) {
       reader.close()
       setCtrl(false)
       attached = scrolled = leaving = false
-      queued = tabs = ''
+      queued = tabs = first = ''
       newest.hidden = true
       term.dispose()
       term = fit = swipe = reader = keyboard = token = null

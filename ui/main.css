@@ -619,6 +619,10 @@ dd small {
   color: var(--ink);
 }
 
+.web {
+  margin-top: 14px;
+}
+
 /* Dock */
 #dock {
   position: fixed;
@@ -1160,6 +1164,14 @@ dialog:not([open])::backdrop {
   overflow-wrap: anywhere;
   user-select: text;
 }
+.picture {
+  display: block;
+  max-width: 100%;
+  max-height: 52dvh;
+  min-height: 60px;
+  margin: 0 auto 14px;
+  border-radius: 18px;
+}
 .text.tall {
   max-height: 58dvh;
 }
@@ -1330,6 +1342,11 @@ dialog:not([open])::backdrop {
 .history div {
   content-visibility: auto;
   contain: strict;
+}
+/* Text is replaced whenever a program draws. A touch that began on it would be lost with it,
+   so touches belong to the screen behind. */
+.xterm-rows {
+  pointer-events: none;
 }
 /* xterm subtracts its own padding when it works out how many cells fit. */
 .xterm {
