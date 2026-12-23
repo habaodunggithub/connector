@@ -1,11 +1,9 @@
 import './main.css'
 import {
   ALargeSmall,
-  ArrowDown,
-  ArrowUp,
-  BookmarkPlus,
   Columns2,
   Copy,
+  ExternalLink,
   Folder,
   Globe,
   HardDriveDownload,
@@ -14,8 +12,8 @@ import {
   Maximize,
   Pencil,
   Plus,
+  Power,
   Rows2,
-  SendHorizontal,
   SquareTerminal,
   Terminal,
   Trash2,
@@ -36,7 +34,6 @@ import {
   remember,
   row,
   shortPath,
-  spot,
   toast,
   when,
 } from './dom.js'
@@ -46,7 +43,7 @@ import { speak, t } from './i18n.js'
 import { pairing, welcome } from './pair.js'
 import { ask, hide, isOpen, show } from './sheet.js'
 import { terminalScreen } from './terminal.js'
-import { home, languages, link } from './views.js'
+import { home, hue, languages, link } from './views.js'
 
 const dash = $('#dashboard'),
   dock = $('#dock')
@@ -58,7 +55,6 @@ let page = 'home',
   system = null,
   skew = 0, // host clock minus phone clock, in seconds
   chosen = null, // session the open sheet is about
-  target = null, // and the pane it shows and answers
   lastUpdate = 0,
   night = Connector.night?.() ?? true,
   drawn = '',
@@ -77,7 +73,7 @@ const now = () => Date.now() / 1000 + skew
 const flight = []
 const busy = (...ops) => flight.some((f) => ops.includes(f.op))
 function request(op, data = {}) {
-  flight.push({ op, token: data.token, path: data.path, pane: data.pane })
+  flight.push({ op, token: data.token, path: data.path, port: data.port })
   Connector.request(JSON.stringify({ op, ...data }))
 }
 
@@ -86,7 +82,7 @@ const terminal = terminalScreen({
   step: (direction) => change(direction),
   hold: () => action('text'),
 })
-const folders = folderBrowser({ request, render, open: openTerminal })
+const folders = folderBrowser({ request, render, open: openTerminal, serve: newPort })
 const pair = pairing((code) => {
   pair.waiting()
   request('pair', { code })
@@ -139,6 +135,8 @@ function drawDock() {
   dock.hidden = page === 'link' || !ready
   if (!ready) return
   const last = latest()
+  // It wears the colour of the session it opens.
+  const colour = page === 'folders' || !last ? 'sea' : hue(last)
   const [act, i, label] =
     page === 'folders'
       ? ['here', Terminal, t('Open here')]
@@ -147,7 +145,7 @@ function drawDock() {
         : ['create', Plus, t('New session')]
   const html =
     btn('home', LayoutGrid, '', 'circle ' + (page === 'home' ? 'on' : ''), t('Sessions')) +
-    btn(act, i, label, 'capsule', act.startsWith('open') ? t('Continue {name}', { name: label }) : label) +
+    btn(act, i, label, 'capsule aura ' + colour, act.startsWith('open') ? t('Continue {name}', { name: label }) : label) +
     btn('folders', Folder, '', 'circle ' + (page === 'folders' ? 'on' : ''), t('Folders'))
   if (html !== docked) dock.innerHTML = docked = html
 }
@@ -189,74 +187,16 @@ function launch(path) {
   if (!busy('launch')) request('launch', { path, name })
 }
 
-// Keys that answer a program without opening the terminal, by the names tmux has for them.
-const ANSWERS = [
-  ['Enter', '⏎', 'Enter'],
-  ['Tab', 'Tab'],
-  ['y', 'y'],
-  ['n', 'n'],
-  ['1', '1'],
-  ['2', '2'],
-  ['3', '3'],
-  ['Up', ArrowUp, 'Up'],
-  ['Down', ArrowDown, 'Down'],
-  ['Escape', 'Esc'],
-  ['C-c', '^C'],
-]
-const saved = () => options.replies || []
-const chips = () =>
-  saved()
-    .map((text, i) => `<button class="chip" data-act="fill:${i}" data-hold="unsave:${i}"><span class="clip">${esc(text)}</span></button>`)
-    .join('')
-
-function answerForm() {
-  return `<div class="answers">${ANSWERS.map(
-    ([key, face, label]) =>
-      `<button class="chip" data-act="press:${key}" aria-label="${label ? t(label) : face}">${typeof face === 'string' ? face : icon(face)}</button>`,
-  ).join('')}</div>
-    <form id="reply"><input aria-label="${t('Reply')}" placeholder="${t('Type a reply or a command')}" maxlength="2000" enterkeyhint="send" autocapitalize="off" autocomplete="off" spellcheck="false">
-    ${btn('save', BookmarkPlus, '', 'circle', t('Keep this reply'))}<button class="circle send" type="submit" aria-label="${t('Send')}">${icon(SendHorizontal)}</button></form>
-    <div class="answers" id="saved">${chips()}</div>${row('attach', ImageUp, t('Send photos or files'))}`
-}
-function answer(what) {
-  if (busy('reply') || !find(chosen)) return
-  request('reply', { token: chosen, pane: target, ...what })
-}
-/** The screen of the pane in the open sheet. It follows new output unless it was scrolled up. */
-function peeked(text) {
-  const box = $('#peek')
-  if (!box || (box.textContent === text && !box.hidden)) return
-  const follow = box.hidden || box.scrollTop + box.clientHeight > box.scrollHeight - 24
-  box.textContent = text
-  box.hidden = !text
-  const panes = find(chosen)?.windows.flatMap((w) => w.panes) || []
-  fitText(box, panes.find((p) => p.id === target)?.width)
-  if (follow) box.scrollTop = box.scrollHeight
-}
-
 function manage(s) {
-  const { window: w, pane } = spot(s)
-  const { cwd } = pane
-  target = pane.id
+  const { cwd } = active(active(s.windows).panes)
   show(
     s.name,
-    `<p>${esc(t('Created {time}', { time: when(s.created) }))}${s.clients ? ' · ' + t(s.clients === 1 ? 'open on {n} device' : 'open on {n} devices', { n: s.clients }) : ''}</p>
-    ${s.windows.length > 1 || w.panes.length > 1 ? `<h3>${esc(w.index + ' ' + w.name + ' · ' + pane.cmd)}</h3>` : ''}
-    <pre id="peek" class="text" hidden></pre>${pane.dead ? '' : answerForm()}` +
+    `<p>${esc(t('Created {time}', { time: when(s.created) }))}${s.clients ? ' · ' + t(s.clients === 1 ? 'open on {n} device' : 'open on {n} devices', { n: s.clients }) : ''}</p>` +
       row('open:' + s.token, SquareTerminal, t('Open terminal'), '', 'strong') +
       (cwd ? row('cwd:' + cwd, Folder, t('Show folder'), shortPath(cwd)) : '') +
       row('rename', Pencil, t('Rename')) +
       row('kill', Trash2, t('End session'), '', 'red'),
   )
-  const form = $('#reply')
-  if (form)
-    form.onsubmit = (e) => {
-      e.preventDefault()
-      const text = field().value.trimEnd()
-      if (!text || busy('reply')) return
-      answer({ text })
-    }
-  request('peek', { token: s.token, pane: target })
 }
 
 function rename(s) {
@@ -290,7 +230,7 @@ function tools(s) {
             .join('')
         : ''
     }
-    ${row('attach', ImageUp, t('Send photos or files'))}${row('ports', Globe, t('Web pages on the computer'))}
+    ${row('attach', ImageUp, t('Send photos or files'))}${row('ports', Globe, t('Localhost ports'))}
     <div class="item size">${icon(ALargeSmall)}<span class="grow">${t('Text size')}</span>
       <button class="circle" data-act="font:-1" aria-label="${t('Smaller text')}">−</button><output id="size">${options.font}</output><button class="circle" data-act="font:1" aria-label="${t('Larger text')}">+</button></div>`,
   )
@@ -301,16 +241,10 @@ function tools(s) {
 let goal = null, // where the paths of the files being picked go
   mail = null, // files on their way
   parcel = null // shared files that wait for a connection
-const field = () => $('#reply input')
 
 function attach() {
   const { token } = terminal
-  goal = token
-    ? (text) => (terminal.isOpen && terminal.token === token ? terminal.paste(text) : land(text))
-    : (text) => {
-        if (!field()) return land(text)
-        field().value += (field().value && !field().value.endsWith(' ') ? ' ' : '') + text
-      }
+  goal = (text) => (terminal.isOpen && terminal.token === token ? terminal.paste(text) : land(text))
   Connector.pick()
 }
 /** Nothing asks for the path any more, so leave it on the clipboard. */
@@ -359,23 +293,76 @@ function deliver() {
   )
 }
 
-/* Web pages that run on the computer */
+/* Web servers on the computer's localhost */
 
-let doors = [] // ports found last
-function pages(found) {
+const PATIENCE = 40000 // ms for a new server to come up, before the sheet points to its output
+let doors = [], // what was listed last
+  coming = null // a server that was just started: { port, token, until }
+
+const doorName = (port) => 'localhost:' + port
+const about = (p) => [p.name, p.folder].filter(Boolean).join(' · ')
+
+function showPorts() {
+  show(t('Localhost ports'), `<div id="ports"><p>${t('Looking for web servers…')}</p></div>`)
+  if (!busy('ports')) request('ports')
+}
+function listed(found) {
+  doors = found
+  if (coming && found.some((p) => p.port === coming.port)) {
+    toast(t('{name} is running', { name: doorName(coming.port) }))
+    coming = null
+  }
   const box = $('#ports')
-  if (!box) return
+  if (!box || !isOpen()) return
+  const wait = coming
   box.innerHTML =
-    (found.length ? '' : `<p>${t('No web server runs there now. Start one in a session, then look again.')}</p>`) +
+    (found.length || wait ? '' : `<p>${t('No web server runs there now.')}</p>`) +
+    (wait
+      ? row('open:' + wait.token, SquareTerminal, doorName(wait.port), Date.now() < wait.until ? t('Starting…') : t('No answer yet. See its output'))
+      : '') +
     found
-      .map((p) => row('web:' + p.port, Globe, 'localhost:' + p.port, [p.name, p.folder].filter(Boolean).join(' · ')))
+      .map(
+        (p) =>
+          `<div class="line">${row('web:' + p.port, Globe, doorName(p.port), about(p))}${p.pid ? btn('stopPort:' + p.port, Power, '', 'circle', t('Stop {name}', { name: doorName(p.port) })) : ''}</div>`,
+      )
       .join('') +
-    row('otherPort', Plus, t('Another port'))
+    row('newPort', Plus, t('Create a port'), '', 'strong') +
+    row('otherPort', ExternalLink, t('Open another port'))
+  if (wait)
+    setTimeout(() => {
+      if (coming === wait && isOpen() && $('#ports') && !busy('ports')) request('ports')
+    }, 1500)
 }
 function openWeb(port) {
   hide()
-  toast(t('Opening {name}…', { name: 'localhost:' + port }))
-  if (!busy('web')) request('web', { port, others: doors })
+  toast(t('Opening {name}…', { name: doorName(port) }))
+  if (!busy('web')) request('web', { port, others: doors.map((p) => p.port) })
+}
+/** Without a path it offers the folders in use. */
+function newPort(path) {
+  let port = 3000
+  while (doors.some((p) => p.port === port)) port++
+  const used = sessions.map((s) => active(active(s.windows).panes).cwd).filter(Boolean)
+  const places = path ? [path] : [...new Set([...used, ...folders.pins, host.home || '~'])]
+  show(
+    t('Create a port'),
+    `<label for="port">${t('Port')}</label><input id="port" inputmode="numeric" maxlength="5" autocomplete="off" value="${port}">
+    <label for="command">${t('Command')}</label><input id="command" placeholder="npm run dev -- --port $PORT" maxlength="1000" autocapitalize="off" autocomplete="off" spellcheck="false">
+    <p>${t('Leave it empty to show the files of the folder. $PORT holds the number above.')}</p><p class="problem"></p>
+    <h3>${t('Start in')}</h3>
+    ${places.map((p) => row('serve:' + p, Folder, p === host.home ? t('Home') : basename(p), shortPath(p))).join('')}
+    ${path ? '' : row('otherFolder', Plus, t('Another folder'))}`,
+  )
+}
+function serve(path) {
+  const port = Number($('#port').value.trim())
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    $('.problem').textContent = t('Type a number from 1024 to 65535.')
+    return
+  }
+  if (busy('serve')) return
+  Connector.hideKeyboard()
+  request('serve', { port, path, command: $('#command').value.trim() })
 }
 
 /* Actions */
@@ -399,7 +386,10 @@ function openTerminal(token, text) {
     return
   }
   hide()
-  if (terminal.isOpen) return
+  if (terminal.isOpen) {
+    if (terminal.token === token) return
+    closeTerminal()
+  }
   terminal.open(s, text)
   dash.hidden = dock.hidden = true
   look()
@@ -516,7 +506,7 @@ function action(act) {
       if (find(arg)) manage(find(arg))
       break
     case 'attach':
-      if (terminal.isOpen) hide()
+      hide()
       attach()
       break
     case 'deliver': {
@@ -527,22 +517,46 @@ function action(act) {
       mailOut(files, (text) => {
         if (!s || !find(arg)) land(text)
         else if (terminal.token === arg) terminal.paste(text)
-        else {
-          if (terminal.isOpen) closeTerminal()
-          openTerminal(arg, text)
-        }
+        else openTerminal(arg, text)
       })
       break
     }
     case 'ports':
-      show(t('Web pages on the computer'), `<div id="ports"><p>${t('Looking for web servers…')}</p></div>`)
-      if (!busy('ports')) request('ports')
+      showPorts()
       break
+    case 'newPort':
+      newPort()
+      break
+    case 'serve':
+      serve(arg)
+      break
+    case 'otherFolder':
+      hide()
+      if (terminal.isOpen) action('detach')
+      go('folders')
+      toast(t('Open the folder, then … and Create a port here.'))
+      break
+    case 'stopPort': {
+      const p = doors.find((p) => p.port === Number(arg))
+      if (p)
+        show(
+          t('Stop {name}?', { name: doorName(p.port) }),
+          `<p>${esc(about(p))}</p><p>${t('This program ends, with everything it was doing.')}</p>
+          <div class="between">${btn('ports', null, t('Cancel'), 'outline grow')}${btn(`stopNow:${p.port}:${p.pid}`, null, t('Stop'), 'danger grow')}</div>`,
+        )
+      break
+    }
+    case 'stopNow': {
+      const [port, pid] = arg.split(':').map(Number)
+      showPorts()
+      request('stopPort', { port, pid })
+      break
+    }
     case 'web':
       openWeb(Number(arg))
       break
     case 'otherPort':
-      ask(t('Another port'), {
+      ask(t('Open another port'), {
         placeholder: '3000',
         keyboard: 'numeric',
         submit: t('Open'),
@@ -551,29 +565,6 @@ function action(act) {
           setTimeout(() => openWeb(Number(value)))
         },
       })
-      break
-    case 'press':
-      answer({ key: arg })
-      break
-    case 'fill': {
-      field().value = saved()[arg]
-      field().focus()
-      break
-    }
-    case 'save': {
-      const text = field().value.trim()
-      if (!text) toast(t('Type the reply to keep first.'))
-      else {
-        remember({ replies: [text, ...saved().filter((r) => r !== text)].slice(0, 12) })
-        $('#saved').innerHTML = chips()
-        toast(t('Kept. Hold it to remove it.'))
-      }
-      break
-    }
-    case 'unsave':
-      remember({ replies: saved().filter((_, i) => i !== Number(arg)) })
-      $('#saved').innerHTML = chips()
-      toast(t('Removed'))
       break
     case 'rename':
       if (find(chosen)) rename(find(chosen))
@@ -612,6 +603,21 @@ function action(act) {
       break
     case 'window':
       change(op, { window: arg })
+      break
+    case 'closeWindow': {
+      const w = find(terminal.token)?.windows.find((w) => w.id === arg)
+      if (w)
+        show(
+          t('Close window “{name}”?', { name: w.index + ' ' + w.name }),
+          `<p>${t('Every program in this window stops. This cannot be undone.')}</p>
+          <div class="between">${btn('cancel', null, t('Cancel'), 'outline grow')}${btn('closeNow:' + esc(arg), null, t('Close'), 'danger grow')}</div>`,
+        )
+      break
+    }
+    case 'closeNow':
+      hide()
+      // Only the window that was asked about: it may be gone by now, and another one in front.
+      if (find(terminal.token)?.windows.some((w) => w.id === arg)) change('closeWindow', { window: arg })
       break
     case 'pane':
       hide()
@@ -658,7 +664,7 @@ function captured({ error, text }) {
   }
 }
 
-function answered({ op, token, path, pane }, result) {
+function answered({ op, token, path, port }, result) {
   if (result.error) result.error = t(result.error)
   if (op === 'pair' && result.error) return pair.failed(result.error)
   // Everything here belongs to one computer, so start over with the new one, or with none.
@@ -682,8 +688,19 @@ function answered({ op, token, path, pane }, result) {
   }
   if (op === 'ports') {
     if (result.error) return toast(result.error)
-    doors = result.ports.map((p) => p.port)
-    return pages(result.ports)
+    return listed(result.ports)
+  }
+  if (op === 'stopPort') {
+    if (result.error) {
+      toast(result.error)
+      return request('ports')
+    }
+    toast(t('Stopped'))
+    listed(result.ports)
+  }
+  if (op === 'serve' && result.error && $('#port') && isOpen()) {
+    $('.problem').textContent = result.error
+    return
   }
   if (op === 'web') {
     if (result.error) toast(result.error)
@@ -695,7 +712,6 @@ function answered({ op, token, path, pane }, result) {
     return terminal.history(result.history, token)
   }
   if (op === 'capture') return captured(result)
-  if (op === 'peek' && result.error) return // The next look, or the answer, tells.
   if (result.error) {
     if (op === 'status') {
       state = 'error'
@@ -723,11 +739,11 @@ function answered({ op, token, path, pane }, result) {
     openTerminal(result.opened)
     return
   }
-  if ((op === 'peek' || op === 'reply') && isOpen() && token === chosen && pane === target) {
-    peeked(result.text)
-    if (op === 'reply' && $('#reply')) $('#reply').reset()
-  }
   if (parcel && op === 'status' && !isOpen()) deliver()
+  if (op === 'serve') {
+    coming = { port, token: result.opened, until: Date.now() + PATIENCE }
+    showPorts()
+  }
   if (op === 'rename') toast(t('Renamed'))
   if (op === 'kill') toast(t('Session ended'))
   if (terminal.isOpen) terminal.paint(find(terminal.token))
@@ -814,9 +830,6 @@ render()
 arrived(true)
 refresh()
 setInterval(() => {
-  // What an open sheet shows of a session is what an answer goes to, so it stays current.
-  if (!document.hidden && !flight.length && state === 'ready' && isOpen() && !terminal.isOpen && $('#peek') && find(chosen))
-    return request('peek', { token: chosen, pane: target })
   if (document.hidden || flight.length || state !== 'ready' || Date.now() - lastUpdate < 12000) return
   if (terminal.isAttached) request('windows')
   else if (page !== 'folders') refresh()

@@ -1,6 +1,7 @@
 // Pure HTML for the two dashboard pages. All state comes in as arguments.
 import {
   ArrowLeft,
+  ChevronRight,
   Ellipsis,
   ExternalLink,
   Globe,
@@ -72,7 +73,7 @@ function offline(state, error) {
 }
 
 /** Sessions keep the colour of their tmux id, so each one stays recognisable. */
-const hue = (s) => 'h' + (Number(s.id?.slice(1)) % 5 || 0)
+export const hue = (s) => 'h' + (Number(s.id?.slice(1)) % 5 || 0)
 
 function sessionBlob(s, now) {
   const w = active(s.windows)
@@ -85,7 +86,7 @@ function sessionBlob(s, now) {
       <span class="quiet clip">${esc(cmd)}${s.windows.length > 1 ? ` · ${windows(s.windows.length)}` : ''}</span>
       <span class="idle">${n === null ? `<span>${unit}</span>` : `<b class="dot">${n}</b><small>${unit}</small>`}</span>
     </button>
-    ${kind ? `<button class="news ${kind}" data-act="more:${esc(s.token)}"><span>${words}</span></button>` : ''}
+    ${kind ? `<button class="news ${kind}" data-act="open:${esc(s.token)}"><span>${words}</span></button>` : ''}
     ${btn('more:' + s.token, Ellipsis, '', 'circle', t('Manage {name}', { name: s.name }))}
   </article>`
 }
@@ -97,7 +98,7 @@ export function home({ state, error, sessions, net, system, now }) {
       state === 'ready'
         ? `${hero(net, system)}<section class="grid" aria-label="${t('tmux sessions')}">${sessions.map((s) => sessionBlob(s, now)).join('')}
           <button class="blob add ${sessions.length ? '' : 'wide'}" data-act="create" aria-label="${t('New session')}">${icon(Plus)}${sessions.length ? '' : `<span>${t('Start your first session')}</span>`}</button></section>
-          <section class="panel web">${row('ports', Globe, t('Web pages on the computer'))}</section>`
+          <button class="web aura dusk" data-act="ports">${icon(Globe)}<span class="grow">${t('Localhost ports')}</span>${icon(ChevronRight)}</button>`
         : offline(state, error)
     }`
 }

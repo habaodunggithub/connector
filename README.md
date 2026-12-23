@@ -44,15 +44,14 @@ Install the APK, run one command on the computer, scan the code it shows. The in
 
 | Feature                    | What it does                                                                                              |
 | -------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 🗂️ **Sessions**            | Every tmux session is a card. Open, preview, rename or end it, or start a new one in any folder.          |
+| 🗂️ **Sessions**            | Every tmux session is a card. Open, rename or end it, or start a new one in any folder.          |
 | 🔔 **Who needs you**       | A card says when a program rang the bell and waits for you, or when it failed.                            |
-| 💬 **Quick replies**       | Read the screen of a session and answer it from its card. Keep the replies you use often.                 |
 | ⌨️ **A real terminal**     | Full colour, a row of keys the phone lacks (Esc, Tab, Ctrl, arrows, …), paste, and pinch to resize text.  |
 | 📜 **Smooth history**      | Swipe to read up to 3,000 earlier lines. The phone scrolls its own copy, so a slow network does not matter. |
-| 🪟 **Windows and panes**   | Swipe sideways between windows. Split, choose and zoom panes.                                             |
+| 🪟 **Windows and panes**   | Swipe sideways between windows, open and close them. Split, choose and zoom panes.                        |
 | 📁 **Folders**             | Browse the computer, pin folders, look inside text files, and open a terminal right where you are.        |
 | 🖼️ **Files both ways**     | Send photos and files to a session, also from Android's Share menu. Look at pictures and save files on the phone. |
-| 🌐 **Web pages in progress** | Open the site you are developing, at its usual `localhost` address, without publishing it.               |
+| 🌐 **Localhost ports**     | Open the site you are developing at its usual `localhost` address. Start a web server in a folder, or stop one. |
 | 📊 **Computer at a glance** | CPU load, memory, disk and battery on the first screen.                                                   |
 | 📷 **Pair by scanning**     | One code, valid once and for five minutes. No password, no cable, no address to type.                     |
 | 🔒 **App lock**            | Asks for your fingerprint or screen lock before it shows a terminal.                                      |
@@ -185,9 +184,7 @@ The bar at the bottom holds two places, **Sessions** and **Folders**. The large 
 | ------------------------------ | -------------------------------------------------------------------------------- |
 | Go back to what you were doing | Tap the middle button, or a session card                                         |
 | Start something new            | Tap **+** and choose where to start                                              |
-| Preview, rename or end a session | Hold its card, or tap **…**                                                    |
-| Answer without opening it      | Tap the label on the card, or **…**, then tap a key or send a line                |
-| Keep a reply for later         | Type it and tap the bookmark. Tap it to use it, hold it to remove it             |
+| Rename or end a session        | Hold its card, or tap **…**                                                      |
 | Type                           | Tap the terminal. Hold an arrow key to repeat it                                 |
 | Read earlier output            | Swipe down. Tap **Latest** or start typing to return                  |
 | Copy                           | Hold the terminal, or **… → Copy**, for its text. In the history, hold a word    |
@@ -195,8 +192,11 @@ The bar at the bottom holds two places, **Sessions** and **Folders**. The large 
 | Send photos or files           | In a terminal, **… → Send photos or files**; or **Share → Connector** in another app. The path is typed for you |
 | Save a file on the phone       | In Folders, tap it, then **Save on the phone**                                   |
 | Find what was made last        | In Folders, **… → Newest first**                                                 |
-| Open a web page in development | **Web pages on the computer**, below the cards or in a terminal's **…**          |
+| Open a web page in development | **Localhost ports**, below the cards or in a terminal's **…**                    |
+| Start a web server             | **Localhost ports → Create a port**, or **… → Create a port here** in Folders    |
+| Stop a web server              | **Localhost ports**, then the button beside it                                   |
 | Change window                  | Swipe sideways, or tap its name at the top                                       |
+| Close a window                 | Tap **×** on its tab. It is there while the session has more than one window     |
 | Change the text size           | Pinch                                                                            |
 | Open a terminal in a folder    | Hold the folder                                                                  |
 | Keep a folder at hand          | Open it, tap **…**, then **Pin folder**                                          |
@@ -208,7 +208,7 @@ Ending a session stops every program in it. Leaving or disconnecting never does.
 
 ### Labels on the cards
 
-**Waiting for you** appears when a program rings the terminal bell, and goes away once you answer, open the session, or the program carries on. The labels are up to date while the app is open; it sends no notifications.
+**Waiting for you** appears when a program rings the terminal bell, and goes away once you open the session or the program carries on. Tap it to open the session. The labels are up to date while the app is open; it sends no notifications.
 
 - **A program that asks for permission** can ring if it has a setting for it. Claude Code, for example, rings if `~/.claude/settings.json` has `"preferredNotifChannel": "terminal_bell"`.
 - **Any other command** can ring when it is done: `make; printf '\a'`.
@@ -221,6 +221,10 @@ To notice a bell while the session is also open on the computer, Connector adds 
 Files from the phone go to `Connector` in your Downloads folder, up to 200 MB each. Files saved on the phone go to `Pictures/Connector` or `Download/Connector`; this needs Android 10 or newer.
 
 A web page travels through the same SSH connection, so the server can stay on `localhost`. The other web servers found on the computer are reachable at their own ports too, so a page can call its API.
+
+**Create a port** runs a command in a new tmux session named after the port, so its output is one tap away. The command finds the number in `$PORT`; some tools need it as an option, such as `npm run dev -- --port $PORT` with Vite. Without a command, `python3 -m http.server` shows the files of the folder, on `localhost` only.
+
+**Stopping** a port ends the program that listens on it, whoever started it, and closes the session that was made for it. Ports of root and of containers can be opened but not stopped here.
 
 ### More history
 
@@ -241,7 +245,7 @@ set -g history-limit 3000
 - **The computer is remembered.** The app refuses to connect if its host key changes later.
 - **Web pages stay between the two devices.** While you have one open, other apps on the phone can reach the same `localhost` ports. Closing the page closes them.
 - **The app lock** asks again after a minute in other apps. It covers the screen; it does not encrypt anything beyond what Android already does.
-- **Your files are safe from the browser.** The app can list and read what your user can, create folders, and add files to `Downloads/Connector`, where a new file never replaces another. It cannot change, move or delete anything; commands you type in a terminal can.
+- **Your files are safe from the browser.** The app can list and read what your user can, create folders, and add files to `Downloads/Connector`, where a new file never replaces another. It cannot change, move or delete files; commands you type in a terminal can.
 
 The app has no accounts, ads or analytics. It uses the camera only while you scan a code.
 

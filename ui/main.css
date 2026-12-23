@@ -620,7 +620,14 @@ dd small {
 }
 
 .web {
+  width: 100%;
+  min-height: 72px;
   margin-top: 14px;
+  padding: 0 24px;
+  gap: 16px;
+  text-align: left;
+  font-size: 16px;
+  font-weight: 400;
 }
 
 /* Dock */
@@ -662,10 +669,14 @@ dd small {
   min-width: 142px;
   max-width: min(46vw, 230px);
   padding: 0 24px;
-  border-radius: 29px;
-  background: var(--capsule);
-  color: #fff;
   font-weight: 400;
+}
+/* The wide feather of the cards would leave no colour on something this low. */
+.capsule.aura,
+.web.aura {
+  corner-shape: round;
+  border-radius: 36px;
+  --feather: inset 0 0 0 1px #e9eeee99, inset 0 0 9px 1px #e9eeee8c, 0 0 8px #ffffff80;
 }
 
 /* Before a computer is paired */
@@ -826,6 +837,21 @@ button.item:active,
 .here,
 .here > svg {
   color: var(--accent);
+}
+#sheet label {
+  display: block;
+  padding: 0 10px 6px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.line .item {
+  flex: 1;
+  min-width: 0;
 }
 .pinned > svg {
   fill: currentColor;
@@ -1175,44 +1201,6 @@ dialog:not([open])::backdrop {
 .text.tall {
   max-height: 58dvh;
 }
-#peek {
-  white-space: pre;
-  max-height: 30dvh;
-  color: #c4ccd0;
-}
-.answers {
-  display: flex;
-  gap: 6px;
-  margin: 0 -16px 10px;
-  padding: 0 16px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.answers:empty {
-  display: none;
-}
-.answers .chip {
-  min-width: 46px;
-  max-width: 70%;
-  padding: 0 14px;
-  color: var(--ink);
-  background: var(--glass);
-}
-#reply {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-#reply input {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-}
-.circle.send {
-  background: var(--capsule);
-  color: #fff;
-}
 .tiles {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -1299,6 +1287,10 @@ dialog:not([open])::backdrop {
   max-width: 45%;
   flex: 0 1 auto;
 }
+/* The windows need the room more than the name does. */
+#terminalBar:has([data-act^='window:']) > b {
+  max-width: 19%;
+}
 .tabs {
   flex: 1;
   gap: 5px;
@@ -1312,9 +1304,26 @@ dialog:not([open])::backdrop {
   background: #ffe96b;
 }
 .tabs .chip {
+  display: flex;
+  align-items: center;
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0;
   font-size: 13px;
+}
+.tabs .chip button {
+  min-height: 44px;
+  padding: 0 13px;
+}
+.tabs .chip button + button {
+  padding: 0 12px 0 8px;
+  margin-left: -8px;
+}
+.tabs .chip button + button svg {
+  width: 16px;
+  height: 16px;
+}
+.tabs .rang::after {
+  margin: 0 13px 0 -6px;
 }
 #terminal {
   flex: 1;

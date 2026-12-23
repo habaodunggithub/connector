@@ -24,16 +24,6 @@ export function news(s) {
   if (failed) return ['failed', failed.code ? t('Failed ({n})', { n: failed.code }) : t('Stopped')]
   if (ended.length) return ['done', t('Finished')]
 }
-/** The window and pane that news is about, or the ones in front. */
-export function spot(s) {
-  const dead = (w) => w.panes.find((p) => p.dead && p.code !== 0) || w.panes.find((p) => p.dead)
-  const window =
-    s.windows.find((w) => w.waiting) ||
-    s.windows.find((w) => w.panes.some((p) => p.dead && p.code !== 0)) ||
-    s.windows.find(dead) ||
-    active(s.windows)
-  return { window, pane: (!window.waiting && dead(window)) || active(window.panes) }
-}
 export const basename = (path) => path.split('/').pop() || '/'
 /** Lets a long path wrap after a slash instead of in the middle of a name. */
 export const wrapPath = (path) => esc(path).replaceAll('/', '/<wbr>')

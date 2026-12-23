@@ -13,6 +13,7 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  Globe,
   HardDriveDownload,
   Image,
   Link2,
@@ -47,7 +48,7 @@ const join = (dir, name) => (dir === '/' ? '' : dir) + '/' + name
 const PICTURE = /\.(png|jpe?g|webp|gif|bmp|svg|avif)$/i
 const TEXT = /\.(md|txt|log|json|py|js|ts|css|html|xml|java|c|h|cpp|rs|go|sh|fish|toml|ya?ml|conf|ini)$/i
 
-export function folderBrowser({ request, render, open }) {
+export function folderBrowser({ request, render, open, serve }) {
   const pins = JSON.parse(Connector.folders?.() || '[]')
   const home = host.home || '~'
   const branches = new Map()
@@ -214,6 +215,7 @@ export function folderBrowser({ request, render, open }) {
           newest ? ArrowDownAZ : CalendarArrowDown,
           newest ? t('Sort by name') : t('Newest first'),
         ) +
+        row(later(() => setTimeout(() => serve(root.path))), Globe, t('Create a port here')) +
         row(later(() => copy(root.path)), Copy, t('Copy the path')),
     )
   }

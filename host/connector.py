@@ -10,6 +10,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import socket
 import stat
 import subprocess
@@ -35,8 +36,6 @@ LAST = FMT.count("\t")
 # tmux drops a bell when its window is open on some screen, even if nobody sits there. This hook
 # notes the time of every bell in an option of the window. It lasts as long as the tmux server.
 BELL = ("set-hook", "-g", "alert-bell[77]", "set-option -wF @connector-bell '#{window_activity}'")
-# Single keys the phone may press without opening the terminal.
-KEYS = ("Enter", "Tab", "Escape", "C-c", "Up", "Down", "y", "n", "1", "2", "3")
 
 
 def run(*args):
@@ -166,31 +165,6 @@ def leave_copy_mode(pane, mode):
 
 def seen(target):
     tmux("set-option", "-w", "-t", target, "@connector-bell", "0")
-
-
-def reply(pane, req):
-    """Types a line, or presses one key, in a pane that is not open on the phone."""
-    text, key = req.get("text"), req.get("key")
-    if key is None:
-        if not isinstance(text, str) or not text or len(text) > 2000 or re.search(r"[\x00-\x1f\x7f-\x9f]", text):
-            raise ValueError("Type one line of text.")
-    elif key not in KEYS:
-        raise ValueError("Unknown request.")
-    if pane["dead"]:
-        raise ValueError("This program has ended.")
-    target = pane["id"]
-    # In a mode tmux takes keys as its own commands, and may wait for an answer to one.
-    leave_copy_mode(target, tmux("display-message", "-p", "-t", target, "#{pane_mode}"))
-    if tmux("display-message", "-p", "-t", target, "#{pane_in_mode}") != "0":
-        raise ValueError("This pane shows a menu of tmux. Open the terminal to close it.")
-    seen(target)
-    if key is None:
-        # A last ; would end the tmux command.
-        tmux("send-keys", "-t", target, "-l", "--", text[:-1] + "\\;" if text.endswith(";") else text)
-        # Some programs take text and Enter that arrive together as pasted, and do not send it.
-        time.sleep(0.15)
-    tmux("send-keys", "-t", target, key or "Enter")
-    time.sleep(0.25)  # Let the program answer, to show it at once.
 
 
 PANE = ("pane_id", "pane_left", "pane_top", "pane_width", "pane_height", "pane_active",
@@ -445,39 +419,126 @@ def answers_web(port):
         return False
 
 
-def ports():
-    found = listening()
-    owner = {}
+def holders():
+    """Processes of this user that hold a socket open, as {inode: pids}."""
+    found = {}
     for link in glob.iglob("/proc/[0-9]*/fd/*"):
         try:
             inode = os.readlink(link)
             if inode.startswith("socket:["):
-                owner[inode[8:-1]] = link.split("/fd/")[0]
+                found.setdefault(inode[8:-1], set()).add(int(link.split("/")[2]))
         except OSError:
             continue
+    return found
+
+
+def program(pid):
+    try:
+        with open(f"/proc/{pid}/comm") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def ports():
+    found = listening()
+    held = holders()
     result = []
     with ThreadPoolExecutor(16) as pool:
         for (port, inodes), web in zip(sorted(found.items()), pool.map(answers_web, sorted(found))):
             if web is False:
                 continue
-            item = dict(port=port, name="", folder="")
-            process = next((owner[i] for i in inodes if i in owner), None)
-            try:
-                with open(process + "/comm") as f:
-                    item["name"] = f.read().strip()
-                item["folder"] = os.path.basename(os.readlink(process + "/cwd"))
-            except (OSError, TypeError):
-                pass
+            pids = sorted(set().union(*(held.get(i, ()) for i in inodes)))
+            names = [program(pid) for pid in pids]
+            item = dict(port=port, name=names[0] if names else "", folder="", pid=0)
+            if pids:
+                try:
+                    item["folder"] = os.path.basename(os.readlink(f"/proc/{pids[0]}/cwd"))
+                except OSError:
+                    pass
+                # systemd listens for services it has yet to start. Ending it would end the login.
+                if "systemd" not in names:
+                    item["pid"] = pids[0]
             # What people start themselves comes first; programs take high ports for their own use.
             result.append(((web is None, port >= 32768, port), item))
     return [item for _, item in sorted(result, key=lambda r: r[0])]
 
 
+def port_number(req, lowest=1):
+    port = req.get("port")
+    if type(port) is not int or not lowest <= port <= 65535:
+        raise ValueError("Invalid port.")
+    return port
+
+
+def serve(req, current):
+    """Starts a web server in a tmux session of its own, where its output can be read."""
+    port = port_number(req, 1024)
+    path = directory_path(req.get("path"))
+    command = req.get("command") or f"python3 -m http.server {port} --bind 127.0.0.1"
+    if not isinstance(command, str) or len(command) > 1000 or re.search(r"[\x00-\x1f\x7f-\x9f]", command):
+        raise ValueError("Type the command on one line.")
+    if port in listening():
+        raise ValueError("This port is already in use.")
+    name = base = f"localhost {port}"
+    count = 1
+    while any(s["name"] == name for s in current):
+        count += 1
+        name = f"{base} {count}"
+    # The person's own shell runs it, with the PATH they set up, and a prompt follows when it ends.
+    # tmux sets SHELL. A last ; would end the tmux command.
+    script = 'printf "%s\\n" "$1"; "$SHELL" -ic "$1"; exec "$SHELL"'
+    sid = tmux("new-session", "-d", "-P", "-F", "#{session_id}", "-s", name, "-c", path.replace("#", "##"),
+               "-e", f"PORT={port}", "sh", "-c", script, "sh",
+               command[:-1] + "\\;" if command.endswith(";") else command)
+    tmux("set-option", "-t", sid, "@connector-port", str(port))
+    updated = sessions()
+    return dict(sessions=updated, opened=next((s["token"] for s in updated if s["id"] == sid), ""))
+
+
+def ancestors(pid):
+    while pid > 1:
+        yield pid
+        try:
+            with open(f"/proc/{pid}/stat") as f:
+                pid = int(f.read().rpartition(")")[2].split()[1])
+        except (OSError, ValueError):
+            return
+
+
+def stop_port(req):
+    """Ends the program that listens on a port, and the session that serve() made for it."""
+    port, pid = port_number(req), req.get("pid")
+    def owners():
+        held = holders()
+        return set().union(*(held.get(i, ()) for i in listening().get(port, ())))
+    pids = owners()
+    # Only the program that was shown and confirmed.
+    if type(pid) is not int or pid not in pids or any(program(p) == "systemd" for p in pids):
+        raise ValueError("Another program uses this port now. Check it again.")
+    family = set(ancestors(pid))
+    panes = {}
+    for line in run(*TMUX, "list-panes", "-a", "-F", "#{session_id} #{pane_pid} #{@connector-port}").stdout.splitlines():
+        sid, shell, mark = (line.split(" ") + [""])[:3]
+        panes.setdefault(sid, []).append((int(shell), mark))
+    for sid, inside in panes.items():
+        if len(inside) == 1 and inside[0][1] == str(port) and inside[0][0] in family:
+            tmux("kill-session", "-t", sid)
+    for p in pids:
+        try:
+            os.kill(p, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    for _ in range(30):
+        if port not in listening():
+            return dict(ports=ports(), sessions=sessions())
+        time.sleep(0.1)
+    raise ValueError("The port is still open. Stop its program in its terminal.")
+
+
 def tunnel(req):
     """Joins this SSH channel to a port of this computer. The app opens one for each connection."""
-    port = req.get("port")
-    if type(port) is not int or not 1 <= port <= 65535:
-        raise ValueError("Invalid port.")
+    port = port_number(req)
     link = socket.create_connection(("localhost", port), 5)
     link.settimeout(None)
 
@@ -536,7 +597,11 @@ def handle(req):
         return put(req, sys.stdin.buffer)
     if action == "ports":
         return dict(ports=ports())
+    if action == "stopPort":
+        return stop_port(req)
     current = sessions()
+    if action == "serve":
+        return serve(req, current)
     if action == "launch":
         return launch(req, current)
     if action in ("windows", "targets"):
@@ -568,12 +633,6 @@ def handle(req):
         elif action == "newWindow":
             # Start next to the work in progress instead of in the session's first folder.
             tmux("new-window", "-t", sid + ":", "-c", "#{pane_current_path}")
-        elif action in ("peek", "reply"):
-            if pane is None:
-                raise ValueError("This pane no longer exists.")
-            if action == "reply":
-                reply(pane, req)
-            return dict(sessions=sessions(), text=capture(pane["id"]))
         elif action == "capture":
             return dict(sessions=current, token=s["token"], text=capture(sid + ":", "-J", "-S", "-1000"))
         elif action == "history":
@@ -587,7 +646,7 @@ def handle(req):
             for line in tmux("list-panes", "-t", sid, "-F", "#{pane_id} #{pane_mode}").splitlines():
                 pane, _, mode = line.partition(" ")
                 leave_copy_mode(pane, mode)
-        elif action in ("window", "pane", "right", "below", "zoom"):
+        elif action in ("window", "closeWindow", "pane", "right", "below", "zoom"):
             win = next((w for w in s["windows"] if w["id"] == req.get("window")), None)
             if not win:
                 raise ValueError("This window no longer exists.")
@@ -595,6 +654,11 @@ def handle(req):
             if action == "window":
                 tmux("select-window", "-t", target)
                 seen(target)
+            elif action == "closeWindow":
+                if len(s["windows"]) == 1:
+                    raise ValueError("This is the only window. End the session instead.")
+                tmux("kill-window", "-t", target)
+                seen(sid + ":")
             else:
                 if pane not in win["panes"]:
                     raise ValueError("This pane no longer exists.")

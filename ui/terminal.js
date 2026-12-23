@@ -9,6 +9,7 @@ import {
   Ellipsis,
   Keyboard,
   Plus,
+  X,
 } from 'lucide'
 import { $, active, animate, btn, esc, icon, options, remember, tick, toast } from './dom.js'
 import { t } from './i18n.js'
@@ -252,7 +253,7 @@ export function terminalScreen({ request, step, hold }) {
             ? session.windows
                 .map(
                   (w) =>
-                    `<button data-act="window:${esc(w.id)}" class="chip ${w.active ? 'on' : ''} ${w.waiting && !w.active ? 'rang' : ''}" aria-pressed="${w.active}">${w.index} ${esc(w.name)}</button>`,
+                    `<span class="chip ${w.active ? 'on' : ''} ${w.waiting && !w.active ? 'rang' : ''}"><button data-act="window:${esc(w.id)}" aria-pressed="${w.active}">${w.index} ${esc(w.name)}</button>${w.active ? btn('closeWindow:' + esc(w.id), X, '', '', t('Close this window')) : ''}</span>`,
                 )
                 .join('')
             : ''

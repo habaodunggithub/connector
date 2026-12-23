@@ -73,7 +73,11 @@ function browse({ path, hidden = false, query = '' }) {
   return { path, entries, folders, files: entries.length - folders, offset: 0, hidden, query }
 }
 let line = Promise.resolve()
-const screens = {}
+const ports = [
+  { port: 3000, name: 'node', folder: 'website', pid: 7 },
+  { port: 8000, name: 'python', folder: 'api', pid: 8 },
+  { port: 33479, name: '', folder: '', pid: 0 },
+]
 const TABLE = [
   '┌────────────────────────────┬──────────┬──────────┐',
   '│ Thử giả lập, trễ mạng      │   Bản    │   Bản    │',
@@ -81,7 +85,7 @@ const TABLE = [
   '│ Kéo 27 dòng                │ gửi 8    │ gửi 26   │',
   '└────────────────────────────┴──────────┴──────────┘',
 ].join('\n')
-const QUESTION = 'Edit ui/main.js\n\n  12 - const page = 1\n  12 + const page = 2\n\nDo you want to make this edit to main.js in the folder ui?\n❯ 1. Yes\n  2. Yes, and do not ask again\n  3. No\n\n' + TABLE
+
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 /** 1,500 coloured lines, packed the way host/connector.py does it. */
 async function history(r) {
@@ -156,17 +160,22 @@ const api = {
           token: s.token,
           text: 'test@linux-test ~> make\nStep 1/3 done\nStep 2/3 done\nStep 3/3 done\ntest@linux-test ~> ',
         })
-      case 'peek':
-      case 'reply': {
-        const v = s.windows.find((v) => v.panes.some((p) => p.id === r.pane))
-        if (r.op === 'reply') {
-          v.waiting = false
-          screens[r.pane] = (screens[r.pane] ?? QUESTION) + `\n> ${r.text ?? '[' + r.key + ']'}\nWorking…`
-        }
-        return reply({ sessions, text: screens[r.pane] ?? (v.waiting ? QUESTION : 'test@linux-test ~> ') })
-      }
       case 'ports':
-        return reply({ ports: [{ port: 3000, name: 'node', folder: 'website' }, { port: 8000, name: 'python', folder: 'api' }] })
+        if (window.booting && --window.booting.looks < 0) {
+          ports.unshift(window.booting.port)
+          window.booting = null
+        }
+        return reply({ ports })
+      case 'stopPort':
+        ports.splice(ports.findIndex((p) => p.port === r.port), 1)
+        return reply({ ports, sessions })
+      case 'serve': {
+        if (ports.some((p) => p.port === r.port)) return reply({ error: 'This port is already in use.' })
+        const made = session(++serial, 'localhost ' + r.port, 0, [win(serial, 'python3', [pane(serial, 'python3', r.path)])])
+        sessions.push(made)
+        window.booting = { looks: 1, port: { port: r.port, name: 'python3', folder: r.path.split('/').pop(), pid: 9 } }
+        return reply({ sessions, opened: made.token })
+      }
       case 'web':
         return reply({ web: r.port })
       case 'put':
@@ -203,6 +212,10 @@ const api = {
         break
       case 'window':
         select(s.windows.findIndex((v) => v.id === r.window))
+        break
+      case 'closeWindow':
+        s.windows = s.windows.filter((v) => v.id !== r.window)
+        select(0)
         break
       case 'next':
       case 'previous': {

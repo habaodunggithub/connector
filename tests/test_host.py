@@ -1,8 +1,13 @@
 import base64
+import os
+import socket
+import tempfile
 import time
 import unittest
+import urllib.request
 import uuid
 import zlib
+from pathlib import Path
 from unittest.mock import patch
 
 from host import connector as c
@@ -11,8 +16,8 @@ from host import connector as c
 class TmuxTest(unittest.TestCase):
     def setUp(self):
         # Use a separate tmux socket even when a test assertion fails.
-        socket = "connector-test-" + uuid.uuid4().hex
-        setting = patch.object(c, "TMUX", [*c.TMUX, "-L", socket, "-f", "/dev/null"])
+        name = "connector-test-" + uuid.uuid4().hex
+        setting = patch.object(c, "TMUX", [*c.TMUX, "-L", name, "-f", "/dev/null"])
         setting.start()
         self.addCleanup(setting.stop)
         self.addCleanup(lambda: c.run(*c.TMUX, "kill-server"))
@@ -55,6 +60,44 @@ class TmuxTest(unittest.TestCase):
             c.handle(dict(op="scrollEnd", token=s["token"]))
             self.assertEqual(mode(), "")
 
+    def test_serve_and_stop(self):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        home = Path(temp.name).resolve()
+        (home / "hello.txt").write_text("hi")
+        self.assertRaises(ValueError, c.handle, dict(op="serve", port=80, path=str(home)))
+        self.assertRaises(ValueError, c.handle, dict(op="serve", port=port, path="/missing"))
+        self.assertRaises(ValueError, c.handle, dict(op="serve", port=port, path=str(home), command="a\nb"))
+        def running():
+            return next((p for p in c.ports() if p["port"] == port), None)
+        def start(**kw):
+            answer = c.handle(dict(op="serve", port=port, path=str(home), **kw))
+            self.assertTrue(answer["opened"])
+            for _ in range(100):
+                if running():
+                    return running(), answer["opened"]
+                time.sleep(0.05)
+            self.fail("The server never came up")
+        item, _ = start()
+        self.assertEqual(item["folder"], home.name)
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/hello.txt", timeout=5) as page:
+            self.assertEqual(page.read(), b"hi")
+        self.assertRaises(ValueError, c.handle, dict(op="serve", port=port, path=str(home)))  # In use.
+        for pid in (0, 1, os.getpid(), None, str(item["pid"])):
+            self.assertRaises(ValueError, c.handle, dict(op="stopPort", port=port, pid=pid))
+        self.assertTrue(running())
+        answer = c.handle(dict(op="stopPort", port=port, pid=item["pid"]))
+        self.assertNotIn(port, [p["port"] for p in answer["ports"]])
+        self.assertEqual(answer["sessions"], [])
+        # A command finds the port in $PORT. With more in the session than the server, the session stays.
+        item, token = start(command="python3 -m http.server $PORT --bind 127.0.0.1;")
+        c.handle(dict(op="newWindow", token=token))
+        self.assertEqual(len(c.handle(dict(op="stopPort", port=port, pid=item["pid"]))["sessions"]), 1)
+        self.assertIsNone(running())
+
     def test_step_windows(self):
         s, = c.handle(dict(op="create", name="step"))["sessions"]
         def active(op):
@@ -64,6 +107,23 @@ class TmuxTest(unittest.TestCase):
         self.assertEqual(active("newWindow"), 1)
         self.assertEqual(active("next"), 0)
         self.assertEqual(active("previous"), 1)
+
+    def test_close_window(self):
+        s, = c.handle(dict(op="create", name="close"))["sessions"]
+        def close(window):
+            return c.handle(dict(op="closeWindow", token=s["token"], window=window))["sessions"][0]["windows"]
+        first = s["windows"][0]["id"]
+        with self.assertRaises(ValueError):  # That would end the session.
+            close(first)
+        c.handle(dict(op="newWindow", token=s["token"]))
+        windows = c.handle(dict(op="newWindow", token=s["token"]))["sessions"][0]["windows"]
+        second, third = windows[1]["id"], windows[2]["id"]
+        for wrong in ("@999", None, "", first + " "):
+            with self.assertRaises(ValueError):
+                close(wrong)
+        self.assertEqual([w["id"] for w in close(second)], [first, third])  # Not the one in front.
+        left = close(third)
+        self.assertEqual([(w["id"], w["active"]) for w in left], [(first, True)])
 
     def test_capture(self):
         s, = c.handle(dict(op="create", name="read"))["sessions"]
@@ -132,8 +192,7 @@ class TmuxTest(unittest.TestCase):
         self.assertTrue(c.tmux("show-options", "-wv", "-t", pane, "@connector-bell").isdigit())
         c.seen(pane)
         self.assertFalse(rung(c.sessions()[0]))
-        answer = c.handle(dict(op="reply", token=s["token"], pane=pane, text="yes;"))
-        self.assertIn("got <yes;>", answer["text"])
+        c.tmux("send-keys", "-t", pane, "yes", "Enter")
         self.wait(rung)  # It rang again after the answer.
 
     def test_bell_on_an_open_screen(self):
@@ -170,33 +229,6 @@ class TmuxTest(unittest.TestCase):
         c.tmux("respawn-pane", "-k", "-t", pane, "exit 3")
         s = self.wait(lambda s: s["windows"][0]["panes"][0]["dead"])
         self.assertEqual(s["windows"][0]["panes"][0]["code"], 3)
-        with self.assertRaises(ValueError):
-            c.handle(dict(op="reply", token=s["token"], pane=pane, key="Enter"))
-
-    def test_reply(self):
-        s, = c.handle(dict(op="create", name="reply"))["sessions"]
-        pane = s["windows"][0]["panes"][0]["id"]
-        c.tmux("respawn-pane", "-k", "-t", pane, "cat")
-        def reply(**kw):
-            return c.handle(dict(op="reply", token=s["token"], pane=pane, **kw))["text"]
-        for text in ("-x $(id) `id` #{pid} 'đỏ' \\", "Enter", "👩‍💻 xong"):  # Always plain text.
-            self.assertEqual(reply(text=text).split("\n")[-2:], [text, text])
-        # Copy mode would take the text as commands; a t even waits for an answer.
-        c.tmux("copy-mode", "-t", pane)
-        self.assertEqual(reply(text="total").split("\n")[-2:], ["total", "total"])
-        self.assertTrue(reply(key="y").endswith("y"))
-        peek = c.handle(dict(op="peek", token=s["token"], pane=pane))
-        self.assertTrue(peek["text"].endswith("y"))
-        c.tmux("respawn-pane", "-k", "-t", pane, "bash -c 'IFS= read -rsn1 x; printf \"<%q>\" \"$x\"; sleep 30'")
-        time.sleep(0.3)
-        self.assertIn("<$'\\t'>", reply(key="Tab"))
-        c.tmux("clock-mode", "-t", pane)
-        for bad in (dict(key="y"), dict(), dict(text=""), dict(text="a\nb"), dict(text="\x1b[A"), dict(text=5),
-                    dict(key="C-b"), dict(key=["y"])):
-            with self.assertRaises(ValueError):
-                reply(**bad)
-        with self.assertRaises(ValueError):
-            c.handle(dict(op="reply", token=s["token"], pane="%999", key="y"))
 
     def test_system(self):
         info = c.system()
