@@ -106,6 +106,90 @@ class TmuxTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             c.handle(dict(op="history", token=s["token"], col="0", row=0))
 
+    def wait(self, ready):
+        for _ in range(100):
+            s, = c.sessions()
+            if ready(s):
+                return s
+            time.sleep(0.05)
+        self.fail("The session never got there")
+
+    def test_bell(self):
+        s, = c.handle(dict(op="create", name="bell"))["sessions"]
+        pane = s["windows"][0]["panes"][0]["id"]
+        self.assertFalse(s["windows"][0]["waiting"])
+        c.run(*c.TMUX, *c.BELL)
+        ring = "printf 'Go on? \\a'; read x; printf \"got <$x>\\a\"; sleep 30"
+        c.tmux("respawn-pane", "-k", "-t", pane, ring)
+        rung = lambda s: s["windows"][0]["waiting"]
+        self.wait(rung)
+        # The note alone is enough: tmux keeps no flag when the window is open on a screen.
+        self.assertTrue(c.tmux("show-options", "-wv", "-t", pane, "@connector-bell").isdigit())
+        c.seen(pane)
+        self.assertFalse(rung(c.sessions()[0]))
+        answer = c.handle(dict(op="reply", token=s["token"], pane=pane, text="yes;"))
+        self.assertIn("got <yes;>", answer["text"])
+        self.wait(rung)  # It rang again after the answer.
+
+    def test_bell_on_an_open_screen(self):
+        s, = c.handle(dict(op="create", name="desk"))["sessions"]
+        pane = s["windows"][0]["panes"][0]["id"]
+        c.run(*c.TMUX, *c.BELL)
+        # A second session whose program is a terminal that shows the first one.
+        c.tmux("new-session", "-d", "-s", "screen", "env", "-u", "TMUX", *c.TMUX, "attach", "-t", s["id"])
+        desk = lambda: next(v for v in c.sessions() if v["name"] == "desk")
+        def wait(ready):
+            for _ in range(100):
+                if ready():
+                    return
+                time.sleep(0.05)
+            self.fail("It never happened")
+        wait(lambda: desk()["clients"] == 1)
+        c.tmux("respawn-pane", "-k", "-t", pane, "printf '\\a'; sleep 30")
+        wait(lambda: desk()["windows"][0]["waiting"])
+        self.assertEqual(c.tmux("display-message", "-p", "-t", pane, "#{window_bell_flag}"), "0")
+
+    def test_waiting(self):
+        self.assertFalse(c.waiting("100", "0", ""))
+        self.assertTrue(c.waiting("100", "1", ""))
+        self.assertTrue(c.waiting("101", "0", "100"))
+        self.assertFalse(c.waiting("110", "0", "100"))  # The program went on.
+        self.assertTrue(c.waiting("110", "1", "100"))
+        self.assertFalse(c.waiting("100", "1", "0"))
+
+    def test_ended_program(self):
+        s, = c.handle(dict(op="create", name="ended"))["sessions"]
+        pane = s["windows"][0]["panes"][0]["id"]
+        self.assertEqual((s["windows"][0]["panes"][0]["dead"], s["windows"][0]["panes"][0]["code"]), (False, None))
+        c.tmux("set-option", "-g", "remain-on-exit", "on")
+        c.tmux("respawn-pane", "-k", "-t", pane, "exit 3")
+        s = self.wait(lambda s: s["windows"][0]["panes"][0]["dead"])
+        self.assertEqual(s["windows"][0]["panes"][0]["code"], 3)
+        with self.assertRaises(ValueError):
+            c.handle(dict(op="reply", token=s["token"], pane=pane, key="Enter"))
+
+    def test_reply(self):
+        s, = c.handle(dict(op="create", name="reply"))["sessions"]
+        pane = s["windows"][0]["panes"][0]["id"]
+        c.tmux("respawn-pane", "-k", "-t", pane, "cat")
+        def reply(**kw):
+            return c.handle(dict(op="reply", token=s["token"], pane=pane, **kw))["text"]
+        for text in ("-x $(id) `id` #{pid} 'đỏ' \\", "Enter", "👩‍💻 xong"):  # Always plain text.
+            self.assertEqual(reply(text=text).split("\n")[-2:], [text, text])
+        # Copy mode would take the text as commands; a t even waits for an answer.
+        c.tmux("copy-mode", "-t", pane)
+        self.assertEqual(reply(text="total").split("\n")[-2:], ["total", "total"])
+        self.assertTrue(reply(key="y").endswith("y"))
+        peek = c.handle(dict(op="peek", token=s["token"], pane=pane))
+        self.assertTrue(peek["text"].endswith("y"))
+        c.tmux("clock-mode", "-t", pane)
+        for bad in (dict(key="y"), dict(), dict(text=""), dict(text="a\nb"), dict(text="\x1b[A"), dict(text=5),
+                    dict(key="C-b"), dict(key=["y"])):
+            with self.assertRaises(ValueError):
+                reply(**bad)
+        with self.assertRaises(ValueError):
+            c.handle(dict(op="reply", token=s["token"], pane="%999", key="y"))
+
     def test_system(self):
         info = c.system()
         self.assertEqual(len(info["load"]), 3)

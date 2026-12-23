@@ -45,6 +45,8 @@ Install the APK, run one command on the computer, scan the code it shows. The in
 | Feature                    | What it does                                                                                              |
 | -------------------------- | --------------------------------------------------------------------------------------------------------- |
 | 🗂️ **Sessions**            | Every tmux session is a card. Open, preview, rename or end it, or start a new one in any folder.          |
+| 🔔 **Who needs you**       | A card says when a program rang the bell and waits for you, or when it failed.                            |
+| 💬 **Quick replies**       | Read the screen of a session and answer it from its card. Keep the replies you use often.                 |
 | ⌨️ **A real terminal**     | Full colour, a row of keys the phone lacks (Esc, Tab, Ctrl, arrows, …), paste, and pinch to resize text.  |
 | 📜 **Smooth history**      | Swipe to read up to 3,000 earlier lines. The phone scrolls its own copy, so a slow network does not matter. |
 | 🪟 **Windows and panes**   | Swipe sideways between windows. Split, choose and zoom panes.                                             |
@@ -182,6 +184,8 @@ The bar at the bottom holds two places, **Sessions** and **Folders**. The large 
 | Go back to what you were doing | Tap the middle button, or a session card                                         |
 | Start something new            | Tap **+** and choose where to start                                              |
 | Preview, rename or end a session | Hold its card, or tap **…**                                                    |
+| Answer without opening it      | Tap the label on the card, or **…**, then tap a key or send a line                |
+| Keep a reply for later         | Type it and tap the bookmark. Tap it to use it, hold it to remove it             |
 | Type                           | Tap the terminal. Hold an arrow key to repeat it                                 |
 | Read earlier output            | Swipe down. Tap **Latest** or start typing to return                  |
 | Copy                           | Hold a word in the history, or **… → Copy** for the text of the whole pane       |
@@ -194,6 +198,18 @@ The bar at the bottom holds two places, **Sessions** and **Folders**. The large 
 | Leave, and keep it running     | Tap the arrow at the top left, or use Android's Back                             |
 
 Ending a session stops every program in it. Leaving or disconnecting never does.
+
+### Labels on the cards
+
+**Waiting for you** appears when a program rings the terminal bell, and goes away once you answer, open the session, or the program carries on. The labels are up to date while the app is open; it sends no notifications.
+
+- **Claude Code** rings when it needs you if `~/.claude/settings.json` has `"preferredNotifChannel": "terminal_bell"`.
+- **Any other command** can ring when it is done: `make; printf '\a'`.
+- **Failed** and **Finished** need tmux to keep a pane after its program ends: `set -g remain-on-exit on` in `~/.tmux.conf`. They are about the program a pane was started with, not about each command you type in a shell.
+
+To notice a bell while the session is also open on the computer, Connector adds one hook to the running tmux server, `alert-bell[77]`. It is gone when tmux stops, and your `~/.tmux.conf` stays as it is.
+
+### More history
 
 tmux keeps 2,000 lines of history per pane by default. To use all the app can show, add this to `~/.tmux.conf`; it applies to new panes:
 

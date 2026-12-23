@@ -21,8 +21,8 @@ const sessions = [
     win(1, 'fish', [pane(1, 'fish', CODE + '/Connector')]),
     win(2, 'vim', [pane(2, 'vim'), pane(3, 'htop', HOME, false)], false, 1),
   ]),
-  session(1, 'model training', 260, [win(3, 'python', [pane(4, 'python')])], 1),
-  session(2, 'website', 11000, [win(4, 'node', [pane(5, 'node')])]),
+  session(1, 'model training', 260, [win(3, 'python', [pane(4, 'python')]), { ...win(6, 'claude', [pane(6, 'claude')], false, 1), waiting: true }], 1),
+  session(2, 'website', 11000, [win(4, 'node', [{ ...pane(5, 'node'), dead: true, code: 3 }])]),
 ]
 const net = {
   host: 'linux-test',
@@ -73,6 +73,8 @@ function browse({ path, hidden = false, query = '' }) {
   return { path, entries, folders, files: entries.length - folders, offset: 0, hidden, query }
 }
 let line = Promise.resolve()
+const screens = {}
+const QUESTION = 'Edit ui/main.js\n\n  12 - const page = 1\n  12 + const page = 2\n\nDo you want to make this edit to main.js in the folder ui?\n❯ 1. Yes\n  2. Yes, and do not ask again\n  3. No'
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
 /** 1,500 coloured lines, packed the way host/connector.py does it. */
 async function history(r) {
@@ -147,6 +149,15 @@ const api = {
           token: s.token,
           text: 'test@linux-test ~> make\nStep 1/3 done\nStep 2/3 done\nStep 3/3 done\ntest@linux-test ~> ',
         })
+      case 'peek':
+      case 'reply': {
+        const v = s.windows.find((v) => v.panes.some((p) => p.id === r.pane))
+        if (r.op === 'reply') {
+          v.waiting = false
+          screens[r.pane] = (screens[r.pane] ?? QUESTION) + `\n> ${r.text ?? '[' + r.key + ']'}\nWorking…`
+        }
+        return reply({ sessions, text: screens[r.pane] ?? (v.waiting ? QUESTION : 'test@linux-test ~> ') })
+      }
       case 'launch': {
         if (s) {
           s.windows.push(win(++serial, 'fish', [pane(++serial, 'fish', r.path)], true, s.windows.length))

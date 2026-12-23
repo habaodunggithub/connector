@@ -15,7 +15,7 @@ import {
   Unplug,
 } from 'lucide'
 import logo from './logo.webp'
-import { active, btn, bytes, elapsed, esc, host, icon, options, row, windows } from './dom.js'
+import { active, btn, bytes, elapsed, esc, host, icon, news, options, row, windows } from './dom.js'
 import { t } from './i18n.js'
 
 export const peerOf = (net) => net?.peers.find((p) => p.current)
@@ -77,12 +77,14 @@ function sessionBlob(s, now) {
   const w = active(s.windows)
   const [n, unit] = elapsed(now - s.activity)
   const cmd = active(w.panes).cmd
+  const [kind, words] = news(s) || []
   return `<article class="blob aura ${hue(s)}">
     <button class="hit" data-act="open:${esc(s.token)}" data-hold="more:${esc(s.token)}" aria-label="${esc(t('Open {name}', { name: s.name }))}">
       <b class="name">${esc(s.name)}</b>
       <span class="quiet clip">${esc(cmd)}${s.windows.length > 1 ? ` · ${windows(s.windows.length)}` : ''}</span>
       <span class="idle">${n === null ? `<span>${unit}</span>` : `<b class="dot">${n}</b><small>${unit}</small>`}</span>
     </button>
+    ${kind ? `<button class="news ${kind}" data-act="more:${esc(s.token)}"><span>${words}</span></button>` : ''}
     ${btn('more:' + s.token, Ellipsis, '', 'circle', t('Manage {name}', { name: s.name }))}
   </article>`
 }

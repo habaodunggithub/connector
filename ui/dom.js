@@ -16,6 +16,24 @@ export const row = (act, i, txt, note = '', cls = '') =>
   `<button class="item ${cls}" data-act="${esc(act)}">${icon(i)}<span class="grow">${esc(txt)}</span>${note ? `<small class="clip">${esc(note)}</small>` : ''}</button>`
 
 export const active = (list) => list.find((x) => x.active) || list[0]
+/** What a session wants the person to know, as [kind, words]. Nothing while it simply runs. */
+export function news(s) {
+  const ended = s.windows.flatMap((w) => w.panes).filter((p) => p.dead)
+  const failed = ended.find((p) => p.code !== 0)
+  if (s.windows.some((w) => w.waiting)) return ['waiting', t('Waiting for you')]
+  if (failed) return ['failed', failed.code ? t('Failed ({n})', { n: failed.code }) : t('Stopped')]
+  if (ended.length) return ['done', t('Finished')]
+}
+/** The window and pane that news is about, or the ones in front. */
+export function spot(s) {
+  const dead = (w) => w.panes.find((p) => p.dead && p.code !== 0) || w.panes.find((p) => p.dead)
+  const window =
+    s.windows.find((w) => w.waiting) ||
+    s.windows.find((w) => w.panes.some((p) => p.dead && p.code !== 0)) ||
+    s.windows.find(dead) ||
+    active(s.windows)
+  return { window, pane: (!window.waiting && dead(window)) || active(window.panes) }
+}
 export const basename = (path) => path.split('/').pop() || '/'
 /** Lets a long path wrap after a slash instead of in the middle of a name. */
 export const wrapPath = (path) => esc(path).replaceAll('/', '/<wbr>')

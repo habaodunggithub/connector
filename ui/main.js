@@ -1,6 +1,9 @@
 import './main.css'
 import {
   ALargeSmall,
+  ArrowDown,
+  ArrowUp,
+  BookmarkPlus,
   Columns2,
   Copy,
   Folder,
@@ -9,6 +12,7 @@ import {
   Pencil,
   Plus,
   Rows2,
+  SendHorizontal,
   SquareTerminal,
   Terminal,
   Trash2,
@@ -28,6 +32,7 @@ import {
   remember,
   row,
   shortPath,
+  spot,
   toast,
   when,
 } from './dom.js'
@@ -49,6 +54,7 @@ let page = 'home',
   system = null,
   skew = 0, // host clock minus phone clock, in seconds
   chosen = null, // session the open sheet is about
+  target = null, // and the pane it shows and answers
   lastUpdate = 0,
   night = Connector.night?.() ?? true,
   drawn = '',
@@ -62,7 +68,7 @@ const now = () => Date.now() / 1000 + skew
 const flight = []
 const busy = (...ops) => flight.some((f) => ops.includes(f.op))
 function request(op, data = {}) {
-  flight.push({ op, token: data.token, path: data.path })
+  flight.push({ op, token: data.token, path: data.path, pane: data.pane })
   Connector.request(JSON.stringify({ op, ...data }))
 }
 
@@ -170,18 +176,71 @@ function launch(path) {
   if (!busy('launch')) request('launch', { path, name })
 }
 
+// Keys that answer a program without opening the terminal, by the names tmux has for them.
+const ANSWERS = [
+  ['Enter', '⏎', 'Enter'],
+  ['y', 'y'],
+  ['n', 'n'],
+  ['1', '1'],
+  ['2', '2'],
+  ['3', '3'],
+  ['Up', ArrowUp, 'Up'],
+  ['Down', ArrowDown, 'Down'],
+  ['Escape', 'Esc'],
+  ['C-c', '^C'],
+]
+const saved = () => options.replies || []
+const chips = () =>
+  saved()
+    .map((text, i) => `<button class="chip" data-act="fill:${i}" data-hold="unsave:${i}"><span class="clip">${esc(text)}</span></button>`)
+    .join('')
+
+function answerForm() {
+  return `<div class="answers">${ANSWERS.map(
+    ([key, face, label]) =>
+      `<button class="chip" data-act="press:${key}" aria-label="${label ? t(label) : face}">${typeof face === 'string' ? face : icon(face)}</button>`,
+  ).join('')}</div>
+    <form id="reply"><input aria-label="${t('Reply')}" placeholder="${t('Type a reply or a command')}" maxlength="2000" enterkeyhint="send" autocapitalize="off" autocomplete="off" spellcheck="false">
+    ${btn('save', BookmarkPlus, '', 'circle', t('Keep this reply'))}<button class="circle send" type="submit" aria-label="${t('Send')}">${icon(SendHorizontal)}</button></form>
+    <div class="answers" id="saved">${chips()}</div>`
+}
+function answer(what) {
+  if (busy('reply') || !find(chosen)) return
+  request('reply', { token: chosen, pane: target, ...what })
+}
+/** The screen of the pane in the open sheet. It follows new output unless it was scrolled up. */
+function peeked(text) {
+  const box = $('#peek')
+  if (!box || (box.textContent === text && !box.hidden)) return
+  const follow = box.hidden || box.scrollTop + box.clientHeight > box.scrollHeight - 24
+  box.textContent = text
+  box.hidden = !text
+  if (follow) box.scrollTop = box.scrollHeight
+}
+
 function manage(s) {
-  const cwd = active(active(s.windows).panes).cwd
+  const { window: w, pane } = spot(s)
+  const { cwd } = pane
+  target = pane.id
   show(
     s.name,
     `<p>${esc(t('Created {time}', { time: when(s.created) }))}${s.clients ? ' · ' + t(s.clients === 1 ? 'open on {n} device' : 'open on {n} devices', { n: s.clients }) : ''}</p>
-    <pre id="peek" class="text" hidden></pre>` +
+    ${s.windows.length > 1 || w.panes.length > 1 ? `<h3>${esc(w.index + ' ' + w.name + ' · ' + pane.cmd)}</h3>` : ''}
+    <pre id="peek" class="text" hidden></pre>${pane.dead ? '' : answerForm()}` +
       row('open:' + s.token, SquareTerminal, t('Open terminal'), '', 'strong') +
       (cwd ? row('cwd:' + cwd, Folder, t('Show folder'), shortPath(cwd)) : '') +
       row('rename', Pencil, t('Rename')) +
       row('kill', Trash2, t('End session'), '', 'red'),
   )
-  request('capture', { token: s.token })
+  const form = $('#reply')
+  if (form)
+    form.onsubmit = (e) => {
+      e.preventDefault()
+      const field = form.querySelector('input')
+      if (!field.value || busy('reply')) return
+      answer({ text: field.value })
+    }
+  request('peek', { token: s.token, pane: target })
 }
 
 function rename(s) {
@@ -357,6 +416,30 @@ function action(act) {
       chosen = arg
       if (find(arg)) manage(find(arg))
       break
+    case 'press':
+      answer({ key: arg })
+      break
+    case 'fill': {
+      const field = $('#reply input')
+      field.value = saved()[arg]
+      field.focus()
+      break
+    }
+    case 'save': {
+      const text = $('#reply input').value.trim()
+      if (!text) toast(t('Type the reply to keep first.'))
+      else {
+        remember({ replies: [text, ...saved().filter((r) => r !== text)].slice(0, 12) })
+        $('#saved').innerHTML = chips()
+        toast(t('Kept. Hold it to remove it.'))
+      }
+      break
+    }
+    case 'unsave':
+      remember({ replies: saved().filter((_, i) => i !== Number(arg)) })
+      $('#saved').innerHTML = chips()
+      toast(t('Removed'))
+      break
     case 'rename':
       if (find(chosen)) rename(find(chosen))
       break
@@ -419,31 +502,26 @@ holdable(action)
 
 /* Answers */
 
-function captured(result, token) {
-  const text = result.text
-  if (terminal.isOpen) {
-    if (result.error || !text) {
-      toast(result.error || t('This pane is empty.'))
-      return
-    }
-    show(
-      t('Copy'),
-      `<pre class="text tall">${esc(text)}</pre><button class="solid full" id="copyAll">${t('Copy all')}</button>`,
-    )
-    const box = $('#sheet pre')
-    box.scrollTop = box.scrollHeight
-    $('#copyAll').onclick = () => {
-      Connector.copy?.(text)
-      hide()
-      toast(t('Copied'))
-    }
-  } else if (text && isOpen() && token === chosen && $('#peek')) {
-    $('#peek').textContent = text.split('\n').slice(-6).join('\n')
-    $('#peek').hidden = false
+function captured({ error, text }) {
+  if (!terminal.isOpen) return
+  if (error || !text) {
+    toast(error || t('This pane is empty.'))
+    return
+  }
+  show(
+    t('Copy'),
+    `<pre class="text tall">${esc(text)}</pre><button class="solid full" id="copyAll">${t('Copy all')}</button>`,
+  )
+  const box = $('#sheet pre')
+  box.scrollTop = box.scrollHeight
+  $('#copyAll').onclick = () => {
+    Connector.copy?.(text)
+    hide()
+    toast(t('Copied'))
   }
 }
 
-function answered({ op, token, path }, result) {
+function answered({ op, token, path, pane }, result) {
   if (result.error) result.error = t(result.error)
   if (op === 'pair' && result.error) return pair.failed(result.error)
   // Everything here belongs to one computer, so start over with the new one, or with none.
@@ -459,7 +537,8 @@ function answered({ op, token, path }, result) {
     if (result.error) toast(result.error)
     return terminal.history(result.history, token)
   }
-  if (op === 'capture') return captured(result, token)
+  if (op === 'capture') return captured(result)
+  if (op === 'peek' && result.error) return // The next look, or the answer, tells.
   if (result.error) {
     if (op === 'status') {
       state = 'error'
@@ -486,6 +565,10 @@ function answered({ op, token, path }, result) {
   if (op === 'launch' && result.opened && !terminal.isOpen) {
     openTerminal(result.opened)
     return
+  }
+  if ((op === 'peek' || op === 'reply') && isOpen() && token === chosen && pane === target) {
+    peeked(result.text)
+    if (op === 'reply' && $('#reply')) $('#reply').reset()
   }
   if (op === 'rename') toast(t('Renamed'))
   if (op === 'kill') toast(t('Session ended'))
@@ -557,6 +640,9 @@ bars(Connector.bars?.() || '[0,0]')
 render()
 refresh()
 setInterval(() => {
+  // What an open sheet shows of a session is what an answer goes to, so it stays current.
+  if (!document.hidden && !flight.length && state === 'ready' && isOpen() && !terminal.isOpen && $('#peek') && find(chosen))
+    return request('peek', { token: chosen, pane: target })
   if (document.hidden || flight.length || state !== 'ready' || Date.now() - lastUpdate < 12000) return
   if (terminal.isAttached) request('windows')
   else if (page !== 'folders') refresh()

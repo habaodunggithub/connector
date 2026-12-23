@@ -230,7 +230,7 @@ export function terminalScreen({ request, step }) {
             ? session.windows
                 .map(
                   (w) =>
-                    `<button data-act="window:${esc(w.id)}" class="chip ${w.active ? 'on' : ''}" aria-pressed="${w.active}">${w.index} ${esc(w.name)}</button>`,
+                    `<button data-act="window:${esc(w.id)}" class="chip ${w.active ? 'on' : ''} ${w.waiting && !w.active ? 'rang' : ''}" aria-pressed="${w.active}">${w.index} ${esc(w.name)}</button>`,
                 )
                 .join('')
             : ''

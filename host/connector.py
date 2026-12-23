@@ -20,8 +20,15 @@ TAILSCALE = shutil.which("tailscale") or "/usr/bin/tailscale"
 FMT = "\t".join("#{" + k + "}" for k in (
     "pid", "start_time", "session_id", "session_created", "session_attached",
     "session_activity", "window_id", "window_index", "window_active", "pane_id",
-    "pane_index", "pane_active", "q:session_name", "q:window_name", "q:pane_current_command", "q:pane_current_path",
+    "pane_index", "pane_active", "window_activity", "window_bell_flag", "@connector-bell",
+    "pane_dead", "pane_dead_status", "q:session_name", "q:window_name", "q:pane_current_command", "q:pane_current_path",
 ))
+LAST = FMT.count("\t")
+# tmux drops a bell when its window is open on some screen, even if nobody sits there. This hook
+# notes the time of every bell in an option of the window. It lasts as long as the tmux server.
+BELL = ("set-hook", "-g", "alert-bell[77]", "set-option -wF @connector-bell '#{window_activity}'")
+# Single keys the phone may press without opening the terminal.
+KEYS = ("Enter", "Escape", "C-c", "Up", "Down", "y", "n", "1", "2", "3")
 
 
 def run(*args):
@@ -45,6 +52,14 @@ def unquote(value):
     return re.sub(r"\\(.)", r"\1", value, flags=re.S)
 
 
+def waiting(activity, flag, mark):
+    """A bell nobody has answered: no new output came after it, or tmux still flags it as unseen."""
+    if mark == "0":  # Seen or answered from the phone.
+        return False
+    # A program may draw a little more right after it rings.
+    return flag == "1" or bool(mark) and int(activity) <= int(mark) + 2
+
+
 def sessions():
     p = run(*TMUX, "list-panes", "-a", "-F", FMT)
     if p.returncode:
@@ -53,22 +68,25 @@ def sessions():
         raise ValueError(p.stderr.strip()[:200])
     rows = []
     for line in p.stdout.removesuffix("\n").split("\n"):
-        fields = line.split("\t", 15)
-        if len(fields) == 16:
+        fields = line.split("\t", LAST)
+        if len(fields) > LAST:
             rows.append(fields)
         elif rows:  # The folder comes last, and its name may hold tabs and line breaks.
-            rows[-1][15] += "\n" + line
+            rows[-1][LAST] += "\n" + line
         else:
             raise ValueError("The list of tmux sessions could not be read.")
     result = {}
     for fields in rows:
-        pid, start, sid, created, count, activity, wid, wi, wa, pane, pi, pa, name, win, cmd, cwd = fields
+        (pid, start, sid, created, count, activity, wid, wi, wa, pane, pi, pa,
+         output, flag, mark, dead, code, name, win, cmd, cwd) = fields
         session = result.setdefault(sid, dict(
             id=sid, token=f"{pid}/{start}/{sid}/{created}", name=unquote(name),
             clients=int(count), activity=int(activity), created=int(created), windows={}))
         window = session["windows"].setdefault(wid, dict(
-            id=wid, index=int(wi), name=unquote(win), active=wa == "1", panes=[]))
-        window["panes"].append(dict(id=pane, index=int(pi), active=pa == "1", cmd=unquote(cmd), cwd=unquote(cwd)))
+            id=wid, index=int(wi), name=unquote(win), active=wa == "1",
+            waiting=waiting(output, flag, mark), panes=[]))
+        window["panes"].append(dict(id=pane, index=int(pi), active=pa == "1", cmd=unquote(cmd), cwd=unquote(cwd),
+                                    dead=dead == "1", code=int(code) if code else None))
     for session in result.values():
         session["windows"] = list(session["windows"].values())
     return sorted(result.values(), key=lambda s: -s["activity"])
@@ -123,12 +141,46 @@ def system():
     return info
 
 
-def capture(sid):
-    """Recent text of the visible pane, for reading and copying on the phone."""
-    p = run(*TMUX, "capture-pane", "-p", "-J", "-S", "-1000", "-t", sid + ":")
+def capture(target, *options):
+    """Text on the screen of a pane, for reading and copying on the phone."""
+    p = run(*TMUX, "capture-pane", "-p", *options, "-t", target)
     if p.returncode:
         raise ValueError(p.stderr.strip()[:200] or "The pane could not be read.")
     return "\n".join(line.rstrip() for line in p.stdout.splitlines()).strip("\n")[-120000:]
+
+
+def leave_copy_mode(pane, mode):
+    if mode == "copy-mode":
+        tmux("send-keys", "-X", "-t", pane, "cancel")
+
+
+def seen(target):
+    tmux("set-option", "-w", "-t", target, "@connector-bell", "0")
+
+
+def reply(pane, req):
+    """Types a line, or presses one key, in a pane that is not open on the phone."""
+    text, key = req.get("text"), req.get("key")
+    if key is None:
+        if not isinstance(text, str) or not text or len(text) > 2000 or re.search(r"[\x00-\x1f\x7f-\x9f]", text):
+            raise ValueError("Type one line of text.")
+    elif key not in KEYS:
+        raise ValueError("Unknown request.")
+    if pane["dead"]:
+        raise ValueError("This program has ended.")
+    target = pane["id"]
+    # In a mode tmux takes keys as its own commands, and may wait for an answer to one.
+    leave_copy_mode(target, tmux("display-message", "-p", "-t", target, "#{pane_mode}"))
+    if tmux("display-message", "-p", "-t", target, "#{pane_in_mode}") != "0":
+        raise ValueError("This pane shows a menu of tmux. Open the terminal to close it.")
+    seen(target)
+    if key is None:
+        # A last ; would end the tmux command.
+        tmux("send-keys", "-t", target, "-l", "--", text[:-1] + "\\;" if text.endswith(";") else text)
+        # Some programs take text and Enter that arrive together as pasted, and do not send it.
+        time.sleep(0.15)
+    tmux("send-keys", "-t", target, key or "Enter")
+    time.sleep(0.25)  # Let the program answer, to show it at once.
 
 
 PANE = ("pane_id", "pane_left", "pane_top", "pane_width", "pane_height", "pane_active",
@@ -297,6 +349,8 @@ def handle(req):
     if action in ("windows", "targets"):
         return dict(sessions=current)
     if action == "status":
+        if current:
+            run(*TMUX, *BELL)  # An old tmux without it still has its own flag.
         return dict(sessions=current, net=network(), system=system())
     if action in ("create", "rename"):
         name = req.get("name", "").strip()
@@ -308,7 +362,9 @@ def handle(req):
         if s is None:
             raise ValueError("The session has changed. Refresh the list.")
         sid = s["id"]
+        pane = next((p for w in s["windows"] for p in w["panes"] if p["id"] == req.get("pane")), None)
         if action == "attach":
+            seen(sid + ":")
             os.execv(TMUX[0], [*TMUX, "attach-session", "-t", sid])
         elif action == "rename":
             tmux("rename-session", "-t", sid, name)
@@ -319,19 +375,25 @@ def handle(req):
         elif action == "newWindow":
             # Start next to the work in progress instead of in the session's first folder.
             tmux("new-window", "-t", sid + ":", "-c", "#{pane_current_path}")
+        elif action in ("peek", "reply"):
+            if pane is None:
+                raise ValueError("This pane no longer exists.")
+            if action == "reply":
+                reply(pane, req)
+            return dict(sessions=sessions(), text=capture(pane["id"]))
         elif action == "capture":
-            return dict(sessions=current, token=s["token"], text=capture(sid))
+            return dict(sessions=current, token=s["token"], text=capture(sid + ":", "-J", "-S", "-1000"))
         elif action == "history":
             return dict(history=history(sid, req), token=s["token"])
         elif action in ("next", "previous"):
             if len(s["windows"]) > 1:
                 tmux(action + "-window", "-t", sid + ":")
+                seen(sid + ":")
         elif action == "scrollEnd":
             # Swiping on the phone puts panes of the visible window in copy mode.
             for line in tmux("list-panes", "-t", sid, "-F", "#{pane_id} #{pane_mode}").splitlines():
                 pane, _, mode = line.partition(" ")
-                if mode == "copy-mode":
-                    tmux("send-keys", "-X", "-t", pane, "cancel")
+                leave_copy_mode(pane, mode)
         elif action in ("window", "pane", "right", "below", "zoom"):
             win = next((w for w in s["windows"] if w["id"] == req.get("window")), None)
             if not win:
@@ -339,10 +401,11 @@ def handle(req):
             target = sid + ":" + win["id"]
             if action == "window":
                 tmux("select-window", "-t", target)
+                seen(target)
             else:
-                pane = req.get("pane")
-                if not any(p["id"] == pane for p in win["panes"]):
+                if pane not in win["panes"]:
                     raise ValueError("This pane no longer exists.")
+                pane = pane["id"]
                 if action == "pane":
                     tmux("select-window", "-t", target, ";", "select-pane", "-t", pane)
                 elif action == "zoom":

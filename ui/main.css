@@ -576,6 +576,32 @@ dd small {
   border: 0;
   background: none;
 }
+/* What a session wants to say. Only the one that waits for an answer is filled. */
+.blob:has(.news) {
+  display: flex;
+  flex-direction: column;
+}
+.blob:has(.news) .hit {
+  flex: 1;
+  padding-bottom: 8px;
+}
+.news {
+  align-self: flex-start;
+  min-height: 48px;
+  padding: 0 18px 14px;
+  font-size: 13px;
+  font-weight: 400;
+}
+.news span {
+  padding: 5px 13px;
+  border-radius: 16px;
+  border: 1px solid #ffffff73;
+}
+.news.waiting span {
+  background: #fcfdfd;
+  border-color: #fcfdfd;
+  color: #14181a;
+}
 .add {
   background: var(--solid);
   color: #14181a;
@@ -1135,8 +1161,41 @@ dialog:not([open])::backdrop {
 }
 #peek {
   white-space: pre;
-  overflow: hidden;
+  max-height: 30dvh;
   color: #c4ccd0;
+}
+.answers {
+  display: flex;
+  gap: 6px;
+  margin: 0 -16px 10px;
+  padding: 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.answers:empty {
+  display: none;
+}
+.answers .chip {
+  min-width: 46px;
+  max-width: 70%;
+  padding: 0 14px;
+  color: var(--ink);
+  background: var(--glass);
+}
+#reply {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+#reply input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.circle.send {
+  background: var(--capsule);
+  color: #fff;
 }
 .tiles {
   display: grid;
@@ -1228,6 +1287,13 @@ dialog:not([open])::backdrop {
   flex: 1;
   gap: 5px;
   min-width: 0;
+}
+.tabs .rang::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffe96b;
 }
 .tabs .chip {
   min-height: 44px;
