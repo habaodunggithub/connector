@@ -67,20 +67,36 @@ To set it up, install the APK, run one command on the computer and scan the code
 <p align="center">
   <img src=".github/readme/folders-light.webp" alt="Browsing a folder on the computer" width="250">
   &nbsp;
+  <img src=".github/readme/file-light.webp" alt="A text file with buttons to copy, edit, save, rename, move and trash it" width="250">
+  &nbsp;
+  <img src=".github/readme/editor-light.webp" alt="Editing the text of a file, with a button to save it" width="250">
+</p>
+<p align="center"><b>Folders</b> · <b>A file</b> · <b>Editing</b></p>
+
+<p align="center">
   <img src=".github/readme/open-light.webp" alt="Opening a terminal in a folder: an existing session, a new one, or a new window" width="250">
   &nbsp;
   <img src=".github/readme/ports-light.webp" alt="Localhost ports: web servers that run on the computer, each with a button to stop it, and a row to create one" width="250">
+  &nbsp;
+  <img src=".github/readme/programs-light.webp" alt="Programs sorted by how much of the processor they use, each with a button to stop it" width="250">
 </p>
-<p align="center"><b>Folders</b> · <b>Open a terminal here</b> · <b>Localhost ports</b></p>
+<p align="center"><b>Open a terminal here</b> · <b>Localhost ports</b> · <b>Programs</b></p>
 
 <p align="center">
-  <img src=".github/readme/tools-dark.webp" alt="Terminal tools: copy, split, new window, send files, localhost ports and text size" width="250">
+  <img src=".github/readme/link-dark.webp" alt="A localhost address tapped in the terminal, with its address shown before it opens" width="250">
   &nbsp;
+  <img src=".github/readme/tools-dark.webp" alt="Terminal tools: copy, split, zoom, choose and close panes, send files, localhost ports and text size" width="250">
+  &nbsp;
+  <img src=".github/readme/widget-dark.webp" alt="The widget on a phone's home screen, with four sessions in the colours of their cards" width="250">
+</p>
+<p align="center"><b>A link in the terminal</b> · <b>Terminal tools</b> · <b>Widget</b></p>
+
+<p align="center">
   <img src=".github/readme/welcome-light.webp" alt="First start: turn on Tailscale, run connector pair on the computer, scan the code" width="250">
   &nbsp;
   <img src=".github/readme/settings-light.webp" alt="Settings: the connection, appearance, language and app lock" width="250">
 </p>
-<p align="center"><b>Terminal tools</b> · <b>First start</b> · <b>Settings</b></p>
+<p align="center"><b>First start</b> · <b>Settings</b></p>
 
 All screenshots use invented data.
 
