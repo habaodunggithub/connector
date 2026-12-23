@@ -102,7 +102,12 @@ class TmuxTest(unittest.TestCase):
         self.assertGreater(read(col=result["width"] - 1)["left"], 0)
         self.assertEqual(read()["left"], 0)
         play("printf '\\033[?1049h'")
-        self.assertNotIn("data", wait(lambda r: r["program"]))
+        answer = wait(lambda r: r["program"])
+        self.assertNotIn("data", answer)
+        self.assertEqual(answer["wheel"], 3)
+        self.assertEqual([p["wheel"] for p in c.sessions()[0]["windows"][0]["panes"]].count(3), 1)
+        c.tmux("respawn-pane", "-k", "-t", pane, "bash", "-c", "printf '\\033[?1049h'; exec -a claude sleep 30")
+        self.assertEqual(wait(lambda r: r["program"] and r["wheel"] != 3)["wheel"], 1)
         with self.assertRaises(ValueError):
             c.handle(dict(op="history", token=s["token"], col="0", row=0))
 
@@ -182,6 +187,9 @@ class TmuxTest(unittest.TestCase):
         self.assertTrue(reply(key="y").endswith("y"))
         peek = c.handle(dict(op="peek", token=s["token"], pane=pane))
         self.assertTrue(peek["text"].endswith("y"))
+        c.tmux("respawn-pane", "-k", "-t", pane, "bash -c 'IFS= read -rsn1 x; printf \"<%q>\" \"$x\"; sleep 30'")
+        time.sleep(0.3)
+        self.assertIn("<$'\\t'>", reply(key="Tab"))
         c.tmux("clock-mode", "-t", pane)
         for bad in (dict(key="y"), dict(), dict(text=""), dict(text="a\nb"), dict(text="\x1b[A"), dict(text=5),
                     dict(key="C-b"), dict(key=["y"])):

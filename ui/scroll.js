@@ -2,7 +2,7 @@
 // next tmux window and a pinch changes the text size.
 const WHEEL_UP = 64,
   WHEEL_DOWN = 65,
-  ROWS_PER_EVENT = 3,
+  BEAT = 50, // ms between wheel events: Claude Code takes a faster stream for a spun wheel and leaps
   SLOP = 8,
   STEP = 64, // sideways travel that switches windows
   GLIDE = 520 // ms for a fling to lose most of its speed
@@ -19,7 +19,10 @@ export function touchScroll(term, { reader, send, canStep, step, pinch }) {
     span = 0, // distance between two fingers when a pinch began
     samples = [],
     glide = 0,
-    stoppedGlide = false
+    stoppedGlide = false,
+    turns = 0, // of the wheel, not sent yet; positive is up
+    sent = 0,
+    beat = 0
 
   function locate(x, y) {
     const r = live.querySelector('.xterm-screen').getBoundingClientRect()
@@ -183,19 +186,28 @@ export function touchScroll(term, { reader, send, canStep, step, pinch }) {
     glide = requestAnimationFrame(frame)
   }
 
+  function turn() {
+    beat = 0
+    if (!turns) return
+    sent = performance.now()
+    send(`\x1b[<${turns > 0 ? WHEEL_UP : WHEEL_DOWN};${at.col};${at.row}M`.repeat(Math.abs(turns)))
+    turns = 0
+  }
+
   attach(live, false)
 
   return {
     stop: stopGlide,
     attach: (view) => attach(view, true),
     /** For programs that scroll themselves: px of travel become mouse-wheel events. */
-    wheel(dy) {
+    wheel(dy, rows = 3) {
       rest += dy
-      const travel = height * ROWS_PER_EVENT
+      const travel = height * rows
       const n = Math.trunc(rest / travel)
       if (!n) return
       rest -= n * travel
-      send(`\x1b[<${n > 0 ? WHEEL_UP : WHEEL_DOWN};${at.col};${at.row}M`.repeat(Math.abs(n)))
+      turns += n
+      if (!beat) beat = setTimeout(turn, Math.max(0, sent + BEAT - performance.now()))
     },
   }
 }

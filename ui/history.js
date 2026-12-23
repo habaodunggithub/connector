@@ -12,7 +12,7 @@ async function unpack(data) {
   return blocks(await new Response(stream).text(), LINES)
 }
 
-/** `ask(col, row)` requests a copy, `wheel(px)` scrolls a program that does it itself. */
+/** `ask(col, row)` requests a copy, `wheel(px, rows)` scrolls a program that does it itself. */
 export function historyReader(term, { ask, wheel, changed, focus }) {
   const box = $('#terminal'),
     screen = term.element.querySelector('.xterm-screen')
@@ -43,7 +43,8 @@ export function historyReader(term, { ask, wheel, changed, focus }) {
   function prepare(col, row) {
     pull = 0
     if (view || waiting || (!stale && covers(col, row))) return
-    copy = null
+    // A program that scrolled itself most likely still does. Ask, but do not wait for it.
+    if (!copy?.program || !covers(col, row)) copy = null
     waiting = true
     stale = false
     ask(col, row)
@@ -73,6 +74,14 @@ export function historyReader(term, { ask, wheel, changed, focus }) {
     } else if (pull) apply()
   }
 
+  /** What the list of sessions tells about the only pane in view: rows per wheel turn, or 0. */
+  function expect(rows) {
+    if (rows === undefined) return // an older connector.py
+    program = rows > 0
+    if (rows) copy = { program, wheel: rows, left: 0, top: 0, width: Infinity, height: Infinity }
+    else if (copy?.program) copy = null
+  }
+
   function reset() {
     pull = 0
     screen.style.transform = ''
@@ -100,9 +109,10 @@ export function historyReader(term, { ask, wheel, changed, focus }) {
 
   function apply() {
     if (copy.program) {
-      const dy = pull
+      const dy = pull,
+        rows = copy.wheel
       reset()
-      wheel(dy)
+      wheel(dy, rows)
       return true
     }
     if (pull <= 0) {
@@ -199,6 +209,7 @@ export function historyReader(term, { ask, wheel, changed, focus }) {
   return {
     prepare,
     arrived,
+    expect,
     move,
     close,
     get view() {

@@ -21,7 +21,7 @@ const sessions = [
     win(1, 'fish', [pane(1, 'fish', CODE + '/Connector')]),
     win(2, 'vim', [pane(2, 'vim'), pane(3, 'htop', HOME, false)], false, 1),
   ]),
-  session(1, 'model training', 260, [win(3, 'python', [pane(4, 'python')]), { ...win(6, 'claude', [pane(6, 'claude')], false, 1), waiting: true }], 1),
+  session(1, 'model training', 260, [win(3, 'python', [pane(4, 'python')]), { ...win(6, 'claude', [{ ...pane(6, 'claude'), wheel: 1 }], false, 1), waiting: true }], 1),
   session(2, 'website', 11000, [win(4, 'node', [{ ...pane(5, 'node'), dead: true, code: 3 }])]),
 ]
 const net = {
@@ -93,7 +93,7 @@ async function history(r) {
   const data = btoa(Array.from(new Uint8Array(packed), (b) => String.fromCharCode(b)).join(''))
   await sleep(window.lag ?? 120)
   const place = { left: 0, top: 0, width: 999, height: rows }
-  const answer = window.program ? { program: true, ...place } : { program: false, mode: false, ...place, data }
+  const answer = window.program ? { program: true, wheel: 1, ...place } : { program: false, mode: false, ...place, data }
   event('result', JSON.stringify({ history: answer, token: r.token }), 0)
 }
 const api = {

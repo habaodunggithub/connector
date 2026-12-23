@@ -179,6 +179,7 @@ function launch(path) {
 // Keys that answer a program without opening the terminal, by the names tmux has for them.
 const ANSWERS = [
   ['Enter', '⏎', 'Enter'],
+  ['Tab', 'Tab'],
   ['y', 'y'],
   ['n', 'n'],
   ['1', '1'],

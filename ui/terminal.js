@@ -10,7 +10,7 @@ import {
   Keyboard,
   Plus,
 } from 'lucide'
-import { $, animate, btn, esc, icon, options, remember, tick } from './dom.js'
+import { $, active, animate, btn, esc, icon, options, remember, tick } from './dom.js'
 import { t } from './i18n.js'
 import { historyReader } from './history.js'
 import { mobileKeyboard } from './keyboard.js'
@@ -184,7 +184,7 @@ export function terminalScreen({ request, step }) {
       let pinched = 0
       reader = historyReader(term, {
         ask: (col, row) => request('history', { token, col, row }),
-        wheel: (dy) => swipe.wheel(dy),
+        wheel: (dy, rows) => swipe.wheel(dy, rows),
         focus: () => keyboard.focus(),
         changed(open, copyMode) {
           if (open) {
@@ -223,6 +223,8 @@ export function terminalScreen({ request, step }) {
     /** Header: session name, then its windows as tabs. */
     paint(session) {
       if (!term || !session) return
+      const { panes } = active(session.windows)
+      if (panes.length === 1) reader.expect(panes[0].wheel)
       const html =
         btn('detach', ArrowLeft, '', 'circle', t('Leave the terminal, keep the session')) +
         `<b class="clip">${esc(session.name)}</b><div class="tabs">${
@@ -268,6 +270,7 @@ export function terminalScreen({ request, step }) {
     settle() {
       latest()
       reader?.printed()
+      reader?.expect(0)
     },
     latest,
     setFont,

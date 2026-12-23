@@ -21,14 +21,14 @@ FMT = "\t".join("#{" + k + "}" for k in (
     "pid", "start_time", "session_id", "session_created", "session_attached",
     "session_activity", "window_id", "window_index", "window_active", "pane_id",
     "pane_index", "pane_active", "window_activity", "window_bell_flag", "@connector-bell",
-    "pane_dead", "pane_dead_status", "q:session_name", "q:window_name", "q:pane_current_command", "q:pane_current_path",
+    "pane_dead", "pane_dead_status", "alternate_on", "mouse_any_flag", "q:session_name", "q:window_name", "q:pane_current_command", "q:pane_current_path",
 ))
 LAST = FMT.count("\t")
 # tmux drops a bell when its window is open on some screen, even if nobody sits there. This hook
 # notes the time of every bell in an option of the window. It lasts as long as the tmux server.
 BELL = ("set-hook", "-g", "alert-bell[77]", "set-option -wF @connector-bell '#{window_activity}'")
 # Single keys the phone may press without opening the terminal.
-KEYS = ("Enter", "Escape", "C-c", "Up", "Down", "y", "n", "1", "2", "3")
+KEYS = ("Enter", "Tab", "Escape", "C-c", "Up", "Down", "y", "n", "1", "2", "3")
 
 
 def run(*args):
@@ -60,6 +60,11 @@ def waiting(activity, flag, mark):
     return flag == "1" or bool(mark) and int(activity) <= int(mark) + 2
 
 
+def wheel(cmd):
+    """How many rows a program that scrolls itself moves for one turn of the wheel."""
+    return 1 if cmd == "claude" else 3
+
+
 def sessions():
     p = run(*TMUX, "list-panes", "-a", "-F", FMT)
     if p.returncode:
@@ -78,7 +83,7 @@ def sessions():
     result = {}
     for fields in rows:
         (pid, start, sid, created, count, activity, wid, wi, wa, pane, pi, pa,
-         output, flag, mark, dead, code, name, win, cmd, cwd) = fields
+         output, flag, mark, dead, code, alternate, mouse, name, win, cmd, cwd) = fields
         session = result.setdefault(sid, dict(
             id=sid, token=f"{pid}/{start}/{sid}/{created}", name=unquote(name),
             clients=int(count), activity=int(activity), created=int(created), windows={}))
@@ -86,7 +91,8 @@ def sessions():
             id=wid, index=int(wi), name=unquote(win), active=wa == "1",
             waiting=waiting(output, flag, mark), panes=[]))
         window["panes"].append(dict(id=pane, index=int(pi), active=pa == "1", cmd=unquote(cmd), cwd=unquote(cwd),
-                                    dead=dead == "1", code=int(code) if code else None))
+                                    dead=dead == "1", code=int(code) if code else None,
+                                    wheel=wheel(unquote(cmd)) if "1" in (alternate, mouse) else 0))
     for session in result.values():
         session["windows"] = list(session["windows"].values())
     return sorted(result.values(), key=lambda s: -s["activity"])
@@ -184,7 +190,8 @@ def reply(pane, req):
 
 
 PANE = ("pane_id", "pane_left", "pane_top", "pane_width", "pane_height", "pane_active",
-        "window_zoomed_flag", "alternate_on", "mouse_any_flag", "pane_in_mode", "status", "status-position")
+        "window_zoomed_flag", "alternate_on", "mouse_any_flag", "pane_in_mode", "status", "status-position",
+        "pane_current_command")
 
 
 def history(sid, req):
@@ -209,7 +216,7 @@ def history(sid, req):
     place = dict(left=chosen["pane_left"], top=chosen["pane_top"] + offset,
                  width=chosen["pane_width"], height=chosen["pane_height"])
     if chosen["alternate_on"] or chosen["mouse_any_flag"]:
-        return dict(program=True, **place)
+        return dict(program=True, wheel=wheel(chosen["pane_current_command"]), **place)
     p = run(*TMUX, "capture-pane", "-p", "-e", "-N", "-S", "-3000", "-t", chosen["pane_id"])
     if p.returncode:
         raise ValueError(p.stderr.strip()[:200] or "The pane could not be read.")
