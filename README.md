@@ -29,52 +29,54 @@
 </p>
 
 <p align="center">
-  <img src=".github/readme/home-light.webp" alt="Sessions in the light theme: the computer's load, memory, disk and battery, then one coloured card per tmux session" width="270">
+  <img src=".github/readme/home-light.webp" alt="Sessions in the light theme: the computer's load, memory, disk and battery, then one coloured card per tmux session, one of them waiting for an answer" width="270">
   &nbsp;
   <img src=".github/readme/terminal-dark.webp" alt="A session open in the terminal, scrolled back through coloured output" width="270">
   &nbsp;
   <img src=".github/readme/home-dark.webp" alt="Sessions in the dark theme" width="270">
 </p>
 
-Start something on the computer, walk away, and pick it up on the phone. Connector shows the same tmux sessions you use at the desk, so nothing stops when you close the app or lose the network.
+Start something at your desk, walk away, and carry on from the phone. Connector shows the same tmux sessions you use on the computer, so nothing stops when you close the app or lose the network. It works with whatever runs in them: a shell, an editor, a build, a coding agent.
 
-Install the APK, run one command on the computer, scan the code it shows. The interface is in English and Vietnamese.
+To set it up, install the APK, run one command on the computer and scan the code it shows. The app is in English and Vietnamese.
 
 ## Features
 
-| Feature                    | What it does                                                                                              |
-| -------------------------- | --------------------------------------------------------------------------------------------------------- |
-| 🗂️ **Sessions**            | Every tmux session is a card. Open, rename or end it, or start a new one in any folder.          |
-| 🔔 **Who needs you**       | A card says when a program rang the bell and waits for you, or when it failed.                            |
-| ⌨️ **A real terminal**     | Full colour, a row of keys the phone lacks (Esc, Tab, Ctrl, arrows, …), paste, and pinch to resize text.  |
-| 📜 **Smooth history**      | Swipe to read up to 3,000 earlier lines. The phone scrolls its own copy, so a slow network does not matter. |
-| 🪟 **Windows and panes**   | Swipe sideways between windows, open and close them. Split, choose and zoom panes.                        |
-| 📁 **Folders**             | Browse the computer, pin folders, look inside text files, and open a terminal right where you are.        |
-| 🖼️ **Files both ways**     | Send photos and files to a session, also from Android's Share menu. Look at pictures and save files on the phone. |
-| 🌐 **Localhost ports**     | Open the site you are developing at its usual `localhost` address. Start a web server in a folder, or stop one. |
-| 📊 **Computer at a glance** | CPU load, memory, disk and battery on the first screen.                                                   |
-| 📷 **Pair by scanning**     | One code, valid once and for five minutes. No password, no cable, no address to type.                     |
-| 🔒 **App lock**            | Asks for your fingerprint or screen lock before it shows a terminal.                                      |
-| ⏻ **Off when you want**    | `connector off` stops SSH on the computer, and it stays off until you turn it on again.                   |
-| 🌗 **Light and dark**      | Light from the start. Switch to dark, or let it follow the phone.                                         |
+| Feature                    | What it does                                                                                                                                        |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 🗂️ **Sessions**            | Every tmux session is a card, in the order you made them. Open, rename or end it, or start a new one in any folder.                                 |
+| 🔔 **Who needs you**        | A card says when a program rang the bell and waits for you, and when one failed.                                                                    |
+| ⌨️ **A real terminal**     | Full colour, the keys a phone lacks (Esc, Tab, Ctrl, arrows, …), copy and paste, and pinch to resize the text.                                      |
+| 📜 **Smooth scrolling**     | Read up to 3,000 earlier lines from a copy on the phone, so a slow network does not matter. Programs that scroll themselves follow your finger too. |
+| 🪟 **Windows and panes**    | Swipe between windows, open and close them. Split, choose and zoom panes.                                                                           |
+| 📁 **Folders**              | Browse the computer, look at text and pictures, pin folders, and open a terminal right where you are.                                               |
+| 🖼️ **Files both ways**     | Send photos and files to a session, also from Android's Share menu. Save files from the computer on the phone.                                      |
+| 🌐 **Localhost ports**      | Open the site you are developing at its usual `localhost` address. Start a web server in any folder, or stop one.                                   |
+| 📊 **Computer at a glance** | CPU load, memory, disk and battery on the first screen.                                                                                             |
+| 📷 **Pair by scanning**     | One code, valid once and for five minutes. No password, no cable, no address to type.                                                               |
+| 🔒 **App lock**             | Asks for your fingerprint or screen lock before it shows a terminal.                                                                                |
+| ⏻ **Off when you want**    | `connector off` stops SSH on the computer, and it stays off until you turn it on again.                                                             |
+| 🌗 **Light and dark**       | Choose one, or let it follow the phone.                                                                                                             |
 
 ## Screenshots
 
 <p align="center">
-  <img src=".github/readme/welcome-light.webp" alt="First start: turn on Tailscale, run connector pair on the computer, scan the code" width="250">
-  &nbsp;
   <img src=".github/readme/folders-light.webp" alt="Browsing a folder on the computer" width="250">
   &nbsp;
   <img src=".github/readme/open-light.webp" alt="Opening a terminal in a folder: an existing session, a new one, or a new window" width="250">
+  &nbsp;
+  <img src=".github/readme/ports-light.webp" alt="Localhost ports: web servers that run on the computer, each with a button to stop it, and a row to create one" width="250">
 </p>
-<p align="center"><b>First start</b> · <b>Folders</b> · <b>Open a terminal here</b></p>
+<p align="center"><b>Folders</b> · <b>Open a terminal here</b> · <b>Localhost ports</b></p>
 
 <p align="center">
-  <img src=".github/readme/tools-dark.webp" alt="Terminal tools: copy, split, new window and text size" width="250">
+  <img src=".github/readme/tools-dark.webp" alt="Terminal tools: copy, split, new window, send files, localhost ports and text size" width="250">
+  &nbsp;
+  <img src=".github/readme/welcome-light.webp" alt="First start: turn on Tailscale, run connector pair on the computer, scan the code" width="250">
   &nbsp;
   <img src=".github/readme/settings-light.webp" alt="Settings: the connection, appearance, language and app lock" width="250">
 </p>
-<p align="center"><b>Terminal tools</b> · <b>Settings</b></p>
+<p align="center"><b>Terminal tools</b> · <b>First start</b> · <b>Settings</b></p>
 
 All screenshots use invented data.
 
@@ -82,10 +84,10 @@ All screenshots use invented data.
 
 ### What you need
 
-| Where               | What                                                                                                                       |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| 🐧 **The computer** | Linux with systemd, tmux, Python 3.10 or newer, an OpenSSH server, and [Tailscale](https://tailscale.com/download/linux)     |
-| 📱 **The phone**    | Android 9 or newer, and [Tailscale](https://play.google.com/store/apps/details?id=com.tailscale.ipn), signed in to the same account |
+| Where              | What                                                                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 🐧 **The computer** | Linux with systemd, tmux 3.2 or newer, Python 3.10 or newer, an OpenSSH server, and [Tailscale](https://tailscale.com/download/linux) |
+| 📱 **The phone**    | Android 9 or newer, and [Tailscale](https://play.google.com/store/apps/details?id=com.tailscale.ipn), signed in to the same account   |
 
 Tailscale is the only way Connector connects. It gives both devices a private address that works at home and away, without opening a port on your router. It is free for personal use.
 
@@ -132,7 +134,7 @@ If the shell does not find `connector`, use `~/.local/bin/connector`.
 <details>
 <summary><b>Update</b></summary>
 
-Repeat step 1, and install the new APK over the old one. The phone stays paired.
+Repeat step 1 on the computer, and install the new APK over the old one. Do both: a new feature needs its part on each side. The phone stays paired.
 
 Coming from version 2? That app was built on your own computer and signed with your own key, so Android does not accept this APK on top of it. Remove the old app first, then pair again.
 
@@ -144,6 +146,7 @@ Coming from version 2? That app was built on your own computer and signed with y
 - **Start with `connector status`** on the computer. It shows whether SSH and Tailscale are on and which phones are paired.
 - **The computer cannot be reached:** Tailscale must be on at both ends. On the phone, another VPN app may have turned it off.
 - **Pairing cannot reach the computer, but Tailscale is on:** a firewall may block the port that `connector pair` opens for these few minutes. With `ufw`: `sudo ufw allow in on tailscale0`. With `firewalld`: `sudo firewall-cmd --permanent --zone=trusted --add-interface=tailscale0`, then `sudo firewall-cmd --reload`.
+- **The app says “Unknown request.”:** the computer still has an older version. Repeat step 1.
 - **The key is refused:** the phone got a new Tailscale address, or the app's data was cleared. Pair again.
 - **The host key does not match:** the computer's SSH key changed. If you know why, choose **Forget this computer** in the app's settings and pair again.
 - **SSH has no ECDSA host key:** run `sudo ssh-keygen -A`.
@@ -178,53 +181,80 @@ Connector runs nothing in the background itself. What waits for the phone is the
 
 ## How to use it
 
-The bar at the bottom holds two places, **Sessions** and **Folders**. The large button between them always opens a terminal: the session you used last, or the folder you are in.
+The bar at the bottom holds two places, **Sessions** and **Folders**. The large button between them always opens a terminal: the session you used last, in its colour, or the folder you are in.
 
-| To                             | Do this                                                                          |
-| ------------------------------ | -------------------------------------------------------------------------------- |
-| Go back to what you were doing | Tap the middle button, or a session card                                         |
-| Start something new            | Tap **+** and choose where to start                                              |
-| Rename or end a session        | Hold its card, or tap **…**                                                      |
-| Type                           | Tap the terminal. Hold an arrow key to repeat it                                 |
-| Read earlier output            | Swipe down. Tap **Latest** or start typing to return                  |
-| Copy                           | Hold the terminal, or **… → Copy**, for its text. In the history, hold a word    |
-| Copy from a program            | Copy in tmux, or with the program's own command (`/copy` in Claude Code, for example), while the terminal is open on the phone |
-| Send photos or files           | In a terminal, **… → Send photos or files**; or **Share → Connector** in another app. The path is typed for you |
-| Save a file on the phone       | In Folders, tap it, then **Save on the phone**                                   |
-| Find what was made last        | In Folders, **… → Newest first**                                                 |
-| Open a web page in development | **Localhost ports**, below the cards or in a terminal's **…**                    |
-| Start a web server             | **Localhost ports → Create a port**, or **… → Create a port here** in Folders    |
-| Stop a web server              | **Localhost ports**, then the button beside it                                   |
-| Change window                  | Swipe sideways, or tap its name at the top                                       |
-| Close a window                 | Tap **×** on its tab. It is there while the session has more than one window     |
-| Change the text size           | Pinch                                                                            |
-| Open a terminal in a folder    | Hold the folder                                                                  |
-| Keep a folder at hand          | Open it, tap **…**, then **Pin folder**                                          |
-| Refresh                        | Pull the page down                                                               |
-| Change language, colours or lock | Tap the button at the top right of Sessions                                    |
-| Leave, and keep it running     | Tap the arrow at the top left, or use Android's Back                             |
+**Sessions**
 
-Ending a session stops every program in it. Leaving or disconnecting never does.
+| To                               | Do this                                  |
+| -------------------------------- | ---------------------------------------- |
+| Go back to what you were doing   | Tap the middle button, or a session card |
+| Start something new              | Tap **+** and choose where to start      |
+| Rename or end a session          | Hold its card, or tap **…** on it        |
+| Refresh                          | Pull the page down                       |
+| Change language, colours or lock | Tap the button at the top right          |
+
+**In a terminal**
+
+| To                           | Do this                                                                                  |
+| ---------------------------- | ---------------------------------------------------------------------------------------- |
+| Type                         | Tap the terminal. Hold an arrow key to repeat it                                         |
+| Read earlier output          | Swipe down. Tap **Latest** or start typing to return                                     |
+| Copy                         | Hold the terminal, or **… → Copy**, for its text. In the history, hold a word            |
+| Copy from inside a program   | Copy in tmux, or with the program's own command, while the terminal is open on the phone |
+| Change window                | Swipe sideways, or tap its name at the top                                               |
+| Open or close a window       | Tap **+** beside the tabs, or **×** on the tab in front. The last window has no **×**    |
+| Split, zoom or choose a pane | Tap **…**                                                                                |
+| Change the text size         | Pinch                                                                                    |
+| Leave, and keep it running   | Tap the arrow at the top left, or use Android's Back                                     |
+
+**Files and folders**
+
+| To                                | Do this                                                                              |
+| --------------------------------- | ------------------------------------------------------------------------------------ |
+| Send photos or files to a session | In its terminal, **… → Send photos or files**. In another app, **Share → Connector** |
+| Save a file on the phone          | In Folders, tap it, then **Save on the phone**                                       |
+| Find what was made last           | In Folders, **… → Newest first**                                                     |
+| Open a terminal in a folder       | Hold the folder, or open it and tap the middle button                                |
+| Keep a folder at hand             | Open it, then **… → Pin folder**                                                     |
+
+**Localhost ports**, below the cards or under **…** in a terminal
+
+| To                 | Do this                                                   |
+| ------------------ | --------------------------------------------------------- |
+| Open a page        | Tap its port                                              |
+| Start a web server | **Create a port**. In Folders, **… → Create a port here** |
+| Stop one           | Tap the button beside its port                            |
+
+Ending a session or closing a window stops the programs in it. Leaving or disconnecting never does.
 
 ### Labels on the cards
 
-**Waiting for you** appears when a program rings the terminal bell, and goes away once you open the session or the program carries on. Tap it to open the session. The labels are up to date while the app is open; it sends no notifications.
+**Waiting for you** appears when a program rings the terminal bell. Tap it to open the session. It goes away then, or when the program carries on. The labels are up to date while the app is open; it sends no notifications.
 
-- **A program that asks for permission** can ring if it has a setting for it. Claude Code, for example, rings if `~/.claude/settings.json` has `"preferredNotifChannel": "terminal_bell"`.
+- **Programs that wait for an answer** often have a setting to ring. Claude Code, for example, rings if `~/.claude/settings.json` has `"preferredNotifChannel": "terminal_bell"`.
 - **Any other command** can ring when it is done: `make; printf '\a'`.
 - **Failed** and **Finished** need tmux to keep a pane after its program ends: `set -g remain-on-exit on` in `~/.tmux.conf`. They are about the program a pane was started with, not about each command you type in a shell.
 
 To notice a bell while the session is also open on the computer, Connector adds one hook to the running tmux server, `alert-bell[77]`. It is gone when tmux stops, and your `~/.tmux.conf` stays as it is.
 
-### Files and web pages
+### Files
 
-Files from the phone go to `Connector` in your Downloads folder, up to 200 MB each. Files saved on the phone go to `Pictures/Connector` or `Download/Connector`; this needs Android 10 or newer.
+- **From the phone** they go to `Connector` in the Downloads folder of the computer, up to 200 MB each. Their paths are typed into the terminal for you, without pressing Enter.
+- **From the computer** they go to `Pictures/Connector` or `Download/Connector` on the phone. This needs Android 10 or newer.
 
-A web page travels through the same SSH connection, so the server can stay on `localhost`. The other web servers found on the computer are reachable at their own ports too, so a page can call its API.
+### Localhost ports
 
-**Create a port** runs a command in a new tmux session named after the port, so its output is one tap away. The command finds the number in `$PORT`; some tools need it as an option, such as `npm run dev -- --port $PORT` with Vite. Without a command, `python3 -m http.server` shows the files of the folder, on `localhost` only.
+A page travels through the same SSH connection, so the web server can stay on `localhost`. The other web servers on the list are reachable at their own ports too, so a page can call its API.
 
-**Stopping** a port ends the program that listens on it, whoever started it, and closes the session that was made for it. Ports of root and of containers can be opened but not stopped here.
+**Create a port** asks for a number, a command and a folder. The command runs in a new tmux session named after the port, where you can read its output. It finds the number in `$PORT`; some tools need it as an option, such as Vite:
+
+```sh
+npm run dev -- --port $PORT
+```
+
+Without a command, the port shows the files of the folder, through `python3 -m http.server`.
+
+**Stopping** a port ends the program behind it, whoever started it, and closes the session that was made for it. The list also holds ports that other programs opened for themselves, so check the name before you confirm. Ports of root, containers and systemd can be opened but not stopped here.
 
 ### More history
 
@@ -243,9 +273,9 @@ set -g history-limit 3000
 - **The key is limited.** It works only from the phone's Tailscale address and can only start the Connector helper. The helper opens terminals and reaches web servers on the computer, so treat the key as full access to your account.
 - **Pairing is checked on both sides.** The code holds a secret that proves the phone to the computer and the computer to the phone. It works once, for five minutes, only inside your Tailscale network, and you still confirm the phone by name. Do not show the code to others while it is valid.
 - **The computer is remembered.** The app refuses to connect if its host key changes later.
-- **Web pages stay between the two devices.** While you have one open, other apps on the phone can reach the same `localhost` ports. Closing the page closes them.
+- **Web pages stay between the two devices.** Nothing is published. While you have a page open, other apps on the phone can reach the listed `localhost` ports as well; closing the page ends that.
 - **The app lock** asks again after a minute in other apps. It covers the screen; it does not encrypt anything beyond what Android already does.
-- **Your files are safe from the browser.** The app can list and read what your user can, create folders, and add files to `Downloads/Connector`, where a new file never replaces another. It cannot change, move or delete files; commands you type in a terminal can.
+- **Browsing cannot harm your files.** Connector can read what your user can, create folders, and add files to `Downloads/Connector`, where a new file never replaces another. It cannot change, move or delete files. Commands you type in a terminal can, and so can those you start with a port.
 
 The app has no accounts, ads or analytics. It uses the camera only while you scan a code.
 
@@ -263,7 +293,7 @@ The app has no accounts, ads or analytics. It uses the camera only while you sca
 Android app  ──  SSH over Tailscale  ──  sshd  ──  connector.py  ──  tmux
 ```
 
-The app is a page in a WebView with [xterm.js](https://xtermjs.org/) as its terminal, and a little Java for SSH, the key and the lock. On the computer, `connector.py` is one Python file without dependencies. SSH starts it with one request; it asks tmux and answers in JSON, or attaches the terminal to a session.
+The app is a page in a WebView with [xterm.js](https://xtermjs.org/) as its terminal, and a little Java for SSH, files, the key and the lock. On the computer, `connector.py` is one Python file without dependencies. SSH starts it with one request; it asks tmux and answers in JSON, attaches the terminal to a session, or passes on a file or the traffic of a `localhost` port.
 
 ## Development
 
