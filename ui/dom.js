@@ -88,6 +88,29 @@ export function fitText(box, cols) {
   box.style.fontSize = Math.min(11.5, Math.max(7.5, room / cols / letter)) + 'px'
 }
 
+/** Makes `box` show `html` by changing only what differs, so what is there keeps its focus and transitions. */
+export function blend(box, html) {
+  const next = document.createElement('template')
+  next.innerHTML = html
+  match(box, next.content)
+}
+function match(old, next) {
+  const wanted = [...next.childNodes]
+  wanted.forEach((b, i) => {
+    const a = old.childNodes[i]
+    if (!a) old.append(b)
+    else if (a.nodeName !== b.nodeName) a.replaceWith(b)
+    else if (a.nodeType !== Node.ELEMENT_NODE) {
+      if (a.data !== b.data) a.data = b.data
+    } else {
+      for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name)
+      for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value)
+      match(a, b)
+    }
+  })
+  while (old.childNodes.length > wanted.length) old.lastChild.remove()
+}
+
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 export function animate(el, frames, ms) {
   if (!calm.matches) el.animate(frames, { duration: ms, easing: 'cubic-bezier(.2,.8,.2,1)' })

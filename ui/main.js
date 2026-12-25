@@ -25,6 +25,7 @@ import {
   active,
   animate,
   basename,
+  blend,
   btn,
   bytes,
   esc,
@@ -46,9 +47,10 @@ import { holdable, pullToRefresh } from './gestures.js'
 import { speak, t } from './i18n.js'
 import { onComputer } from './links.js'
 import { pairing, welcome } from './pair.js'
+import { cpuLoad, machineBar, machinePage } from './machine.js'
 import { ask, hide, isOpen, show } from './sheet.js'
 import { terminalScreen } from './terminal.js'
-import { home, hue, languages, link } from './views.js'
+import { home, hue, languages, link, offline } from './views.js'
 
 const dash = $('#dashboard'),
   dock = $('#dock')
@@ -145,16 +147,25 @@ function render() {
       ? link({ state, error, net })
       : page === 'folders' && state === 'ready'
         ? folders.html()
-        : home({ state, error, sessions, net, system, now: now() })
+        : page === 'machine'
+          ? state === 'ready'
+            ? machinePage({ machine, programs, order, trail, room: ROOM })
+            : machineBar(machine) + offline(state, error)
+          : home({ state, error, sessions, net, system, now: now() })
   // An unchanged page keeps its scroll, focus and running transitions.
-  if (html !== drawn) dash.innerHTML = drawn = html
+  if (html !== drawn) {
+    // Measurements come every few seconds. They change the page under a finger, so its buttons stay.
+    if (page === 'machine' && drawn) blend(dash, html)
+    else dash.innerHTML = html
+    drawn = html
+  }
   if (page === 'folders' && state === 'ready') folders.ensure()
 }
 
 /** Two places and, between them, the terminal: the one thing this app is for. */
 function drawDock() {
   const ready = state === 'ready' && !!host.ip
-  dock.hidden = page === 'link' || !ready
+  dock.hidden = page === 'link' || page === 'machine' || !ready
   if (!ready) return
   const last = latest()
   // It wears the colour of the session it opens.
@@ -391,46 +402,32 @@ function follow(link, place, otherwise) {
   )
 }
 
-/* What the computer is busy with */
+/* The computer: its parts and what it is busy with */
 
-let programs = [],
-  order = 'cpu'
+const ROOM = 40 // measurements in the curve
+let machine = null,
+  programs = null, // not known yet
+  order = 'cpu',
+  trail = []
 
-function showUsage() {
-  const sort = (id, label) => `<button data-act="order:${id}" aria-pressed="${order === id}">${label}</button>`
-  show(
-    t('Programs'),
-    `<div class="segment" role="group">${sort('cpu', 'CPU')}${sort('memory', t('Memory'))}</div><div id="usage"><p>${t('Looking at the programs…')}</p></div>`,
-  )
-  if (programs.length) listPrograms()
-  if (!busy('usage')) request('usage')
+/** Measures again as long as the page is seen. */
+function watch() {
+  if (page === 'machine' && state === 'ready' && !gone && !document.hidden && !terminal.isOpen && !flight.length) request('usage')
 }
-function listPrograms() {
-  const box = $('#usage')
-  if (!box || !isOpen()) return
-  const top = [...programs].sort((a, b) => b[order] - a[order]).slice(0, 10)
-  const most = Math.max(order === 'cpu' ? 10 : 1, ...top.map((p) => p[order]))
-  box.innerHTML = top
-    .map((p) => {
-      const note = [p.count > 1 ? t('{n} processes', { n: p.count }) : '', p.folder].filter(Boolean).join(' · ')
-      return `<div class="line"><div class="item use" style="--part:${(p[order] / most).toFixed(3)}"><span class="grow"><span class="clip">${esc(p.name)}</span><small class="clip">${esc(note)}</small></span><b>${order === 'cpu' ? p.cpu.toFixed(1) + '%' : bytes(p.memory)}</b></div>${p.stop ? btn('stopProgram:' + p.pid, Power, '', 'circle', t('Stop {name}', { name: p.name })) : '<span class="circle ghost"></span>'}</div>`
-    })
-    .join('')
-}
-function used(list) {
-  programs = list
-  listPrograms()
-  const box = $('#usage')
-  setTimeout(() => {
-    if (box && $('#usage') === box && isOpen() && !document.hidden && !flight.length && !gone) request('usage')
-  }, 4000)
+function measured(result) {
+  programs = result.programs
+  if (result.machine) {
+    machine = result.machine
+    trail = [...trail, cpuLoad(machine)].slice(-ROOM)
+  }
+  if (page === 'machine') render()
 }
 /** Asks before a program is stopped, and again before it is stopped by force. */
 function askStop(p, force) {
   show(
     force ? t('{name} is still running', { name: p.name }) : t('Stop {name}?', { name: p.name }),
     `<p>${force ? t('It may still be saving its work. Stopping it now loses what it has not saved.') : t('This program ends, with everything it was doing.')}</p>
-    <div class="between">${btn('usage', null, t('Cancel'), 'outline grow')}${btn(`${force ? 'forceProgram' : 'endProgram'}:${p.pid}:${p.start}`, null, force ? t('Stop it now') : t('Stop'), 'danger grow')}</div>`,
+    <div class="between">${btn('cancel', null, t('Cancel'), 'outline grow')}${btn(`${force ? 'forceProgram' : 'endProgram'}:${p.pid}:${p.start}`, null, force ? t('Stop it now') : t('Stop'), 'danger grow')}</div>`,
   )
 }
 
@@ -604,22 +601,25 @@ function action(act) {
     case 'editor':
       editor.run(arg)
       break
-    case 'usage':
-      showUsage()
+    case 'machine':
+      hide()
+      if (page !== op) trail = []
+      go(op)
+      watch()
       break
     case 'order':
       order = arg
-      showUsage()
+      render()
       break
     case 'stopProgram': {
-      const p = programs.find((p) => p.pid === Number(arg))
+      const p = programs?.find((p) => p.pid === Number(arg))
       if (p) askStop(p, false)
       break
     }
     case 'endProgram':
     case 'forceProgram': {
       const [pid, start] = arg.split(':').map(Number)
-      showUsage()
+      hide()
       request('stopProgram', { pid, start, force: op === 'forceProgram' })
       break
     }
@@ -914,14 +914,13 @@ function answered({ op, token, path, port, pid }, result) {
     else otherwise?.()
     return
   }
-  if (op === 'usage') return result.error ? toast(result.error) : used(result.programs)
+  if (op === 'usage') return result.error ? toast(result.error) : measured(result)
   if (op === 'stopProgram') {
-    const p = programs.find((p) => p.pid === pid)
+    const p = programs?.find((p) => p.pid === pid)
     if (result.error) toast(result.error)
     else if (result.stopped) toast(t('Stopped'))
-    else if (p && $('#usage') && isOpen()) return askStop(p, true)
-    if (result.programs) used(result.programs)
-    else if ($('#usage') && isOpen()) request('usage')
+    else if (p && page === 'machine' && !terminal.isOpen && !isOpen()) return askStop(p, true)
+    if (result.programs) measured(result)
     return
   }
   if (op === 'read') return folders.fileRead(result, path)
@@ -1117,7 +1116,8 @@ arrived(true)
 wish = Connector.wanted?.() || ''
 refresh()
 setInterval(() => {
-  if (document.hidden || gone || flight.length || state !== 'ready' || Date.now() - lastUpdate < 12000) return
+  if (document.hidden || gone || flight.length || state !== 'ready') return
+  if (Date.now() - lastUpdate < 12000) return watch()
   if (terminal.isAttached) request('windows')
   else if (page !== 'folders') refresh()
 }, 3000)

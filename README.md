@@ -55,7 +55,7 @@ To set it up, install the APK, run one command on the computer and scan the code
 | ✏️ **Change files**        | Edit a small text, rename and move. What you delete goes to the trash, with an Undo.                                                                |
 | 🖼️ **Files both ways**     | Send photos and files to a session, also from Android's Share menu. Save files from the computer on the phone.                                      |
 | 🌐 **Localhost ports**      | Open the site you are developing at its usual `localhost` address. Start a web server in any folder, or stop one.                                   |
-| 📊 **Computer at a glance** | CPU load, memory, disk and battery on the first screen. Tap them for the programs that use the most, and stop one.                                  |
+| 📊 **Computer at a glance** | CPU load, memory, disk and battery on the first screen. Tap them for every thread, graphics card, memory slot, disk and fan, and for the programs.  |
 | 🏠 **From the home screen** | A widget with your sessions, the menu of the app's icon, and icons for single sessions.                                                             |
 | 📷 **Pair by scanning**     | One code, valid once and for five minutes. No password, no cable, no address to type.                                                               |
 | 🔒 **App lock**             | Asks for your fingerprint or screen lock before it shows a terminal.                                                                                |
@@ -78,9 +78,9 @@ To set it up, install the APK, run one command on the computer and scan the code
   &nbsp;
   <img src=".github/readme/ports-light.webp" alt="Localhost ports: web servers that run on the computer, each with a button to stop it, and a row to create one" width="250">
   &nbsp;
-  <img src=".github/readme/programs-light.webp" alt="Programs sorted by how much of the processor they use, each with a button to stop it" width="250">
+  <img src=".github/readme/computer-light.webp" alt="The computer: the load of each processor thread, the graphics card, memory with its slots, and disks" width="250">
 </p>
-<p align="center"><b>Open a terminal here</b> · <b>Localhost ports</b> · <b>Programs</b></p>
+<p align="center"><b>Open a terminal here</b> · <b>Localhost ports</b> · <b>The computer</b></p>
 
 <p align="center">
   <img src=".github/readme/link-dark.webp" alt="A localhost address tapped in the terminal, with its address shown before it opens" width="250">
@@ -278,7 +278,18 @@ To notice a bell while the session is also open on the computer, Connector adds 
 - **Deleted items** go to the trash of the computer's desktop, on the same disk. **Undo** shows for a few seconds; later, restore them from the trash there.
 - **Renaming and moving** never replace something that has the same name.
 
-### Programs
+### The computer and its programs
+
+Tap the large card with the CPU load. The page measures again every few seconds while you look at it.
+
+It reads what Linux offers on any computer, without root, and leaves out what yours does not have or does not tell:
+
+- **Processor**: the load of each thread, clock and temperature. Fast and efficient cores are shown apart.
+- **Graphics**: load, memory, temperature and power of NVIDIA cards with NVIDIA's own driver, and of AMD cards. Intel graphics show only their clock, since their load needs root. A card that sleeps to save power is not woken.
+- **Memory slots** come from the firmware. Some laptops report more slots than there are on the board.
+- **Disks**: free room, speed and temperature. Also battery health, fans and network speed.
+
+After an update of the app, run `install.sh` on the computer again. With an older version there you see only the programs.
 
 The list counts the helpers of a program, such as the processes of a browser, with the program itself. **Stop** asks it to end, as closing it would. If it is still running after a few seconds, you can end it at once, and it loses what it had not saved. Programs of other users and those that keep your login and this connection alive cannot be stopped here.
 

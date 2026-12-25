@@ -99,6 +99,29 @@ const programs = [
   { pid: 23, start: 1, name: 'node', count: 2, cpu: 3.1, memory: 4.2e8, stop: true, folder: 'website' },
   { pid: 24, start: 1, name: 'tailscaled', count: 1, cpu: 0.4, memory: 6e7, stop: false, folder: '' },
 ]
+/** The parts of an invented laptop. Its load moves a little with every look. */
+function machine() {
+  const about = (n, by) => Math.max(0, Math.min(100, Math.round(n + (Math.random() - 0.5) * by)))
+  return {
+    model: 'Test Laptop 16',
+    os: 'Linux Test',
+    up: 187000,
+    cpu: { name: 'Intel Core i5-13500HX', threads: Array.from({ length: 20 }, (_, i) => about(i % 5 ? 28 : 70, 30)), cores: [6, 8], fast: 12, clock: 3.2, temp: 71 },
+    gpus: [
+      { name: 'RTX 4050', use: about(64, 10), memory: 3.4e9, total: 6.44e9, temp: 66, power: 48 },
+      { name: 'Intel UHD Graphics', clock: 750 },
+    ],
+    memory: {
+      total: 16.46e9, used: 9.4e9, swap: 8.6e9, swapped: 1.2e9, slots: 4,
+      sticks: [{ size: 2 ** 33, type: 'DDR5', maker: 'Samsung', speed: 4800, temp: 51 }, { size: 2 ** 33, type: 'DDR5', maker: 'Samsung', speed: 4800, temp: 52 }],
+    },
+    disks: { size: 512110190592, count: 1, kind: 'SSD', temp: 49, read: 5.2e6, write: 1.1e6, places: [{ name: 'Linux Test', used: 92e9, free: 8e9 }, { name: 'data', used: 210e9, free: 166e9 }] },
+    battery: { level: 80, charging: true, health: 88, cycles: 148 },
+    fans: [2840, 2910],
+    net: { wifi: true, down: 1.3e6, up: 90000 },
+    ...window.parts,
+  }
+}
 let line = Promise.resolve()
 const ports = [
   { port: 3000, name: 'node', folder: 'website', pid: 7 },
@@ -195,7 +218,7 @@ const api = {
         put(null, r.path.slice(12))
         return reply({ old: r.path, path: r.path.slice(12) })
       case 'usage':
-        return reply({ programs })
+        return reply(window.older ? { programs } : { programs, machine: machine() })
       case 'stopProgram':
         if (r.pid === 21 && !r.force) return reply({ stopped: false })
         programs.splice(programs.findIndex((p) => p.pid === r.pid), 1)

@@ -138,10 +138,36 @@ export default {
   'There is no session called “{name}” now.': 'Hiện không có phiên nào tên “{name}”.',
   'Save or close the text first.': 'Hãy lưu hoặc đóng văn bản trước.',
 
+  // The computer
+  'Parts and programs of the computer': 'Linh kiện và chương trình của máy tính',
+  'Looking at the computer…': 'Đang xem máy tính…',
+  'To see the hardware too, update Connector on the computer: run install.sh there again.':
+    'Muốn xem cả phần cứng, hãy cập nhật Connector trên máy tính: chạy lại install.sh ở đó.',
+  'Load of each thread': 'Tải của từng luồng',
+  '{n} fast cores': '{n} nhân mạnh',
+  '{n} efficient cores': '{n} nhân tiết kiệm',
+  '{n} cores': '{n} nhân',
+  '{n} threads': '{n} luồng',
+  'Asleep to save power': 'Đang ngủ để tiết kiệm điện',
+  '{n} of {all} slots in use': 'Cắm {n} trên {all} khe',
+  Disks: 'Ổ đĩa',
+  '{size} free': 'còn {size}',
+  'Reads {a}, writes {b}': 'Đọc {a}, ghi {b}',
+  'More about it': 'Thông số khác',
+  'Memory sticks': 'Thanh RAM',
+  'Stick temperature': 'Nhiệt độ thanh RAM',
+  'plugged in': 'đang cắm sạc',
+  'on battery': 'đang dùng pin',
+  'Battery health': 'Sức khỏe pin',
+  '{n} charges': '{n} lần sạc',
+  Fans: 'Quạt',
+  Fan: 'Quạt',
+  Network: 'Mạng',
+  Graphics: 'Đồ họa',
+  'Running for': 'Đã bật được',
+
   // Programs
   Programs: 'Chương trình',
-  'Programs that use the most': 'Chương trình dùng nhiều nhất',
-  'Looking at the programs…': 'Đang xem các chương trình…',
   '{n} processes': '{n} tiến trình',
   '{name} is still running': '{name} vẫn đang chạy',
   'It may still be saving its work. Stopping it now loses what it has not saved.':

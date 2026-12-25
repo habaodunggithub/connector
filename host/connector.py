@@ -143,13 +143,8 @@ def system():
         info["disk"] = round(100 * disk.used / (disk.used + disk.free))
     except (OSError, ZeroDivisionError):
         pass
-    for path in sorted(glob.glob("/sys/class/power_supply/BAT*")):
-        try:
-            with open(path + "/capacity") as level, open(path + "/status") as state:
-                info.update(battery=int(level.read()), charging=state.read().strip() != "Discharging")
-            break
-        except (OSError, ValueError):
-            continue
+    if power := battery():
+        info.update(battery=power["level"], charging=power["charging"])
     return info
 
 
@@ -225,6 +220,306 @@ def usage():
         except OSError:
             group["folder"] = ""
     return list(chosen.values())
+
+
+SYS, PROC, UDEV = "/sys", "/proc", "/run/udev/data"
+
+
+def read(path):
+    """The text of a small file of the kernel, or "" when this computer has none."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read().strip("\0 \n")
+    except OSError:
+        return ""
+
+
+def number(path, scale=1):
+    try:
+        value = int(read(path))
+        return value if scale == 1 else value / scale
+    except ValueError:
+        return None
+
+
+def known(**facts):
+    """Only the facts that could be read. The app leaves out the rest."""
+    return {k: v for k, v in facts.items() if v not in (None, "", [])}
+
+
+def sensors():
+    """The folders of the kernel's sensors, as [(chip, folder)]."""
+    return [(read(path + "/name"), path) for path in sorted(glob.glob(SYS + "/class/hwmon/hwmon*"))]
+
+
+def celsius(chips, *names):
+    """The highest main temperature of the first of these chips that this computer has."""
+    for name in names:
+        found = [v for chip, path in chips if chip == name and (v := number(path + "/temp1_input", 1000)) is not None]
+        if found:
+            return round(max(found))
+    return None
+
+
+def processor_heat(chips):
+    heat = celsius(chips, "coretemp", "k10temp", "zenpower", "cpu_thermal", "soc_thermal")
+    if heat is None:  # Other boards have only a zone whose name tells what it measures.
+        zones = [number(zone + "/temp", 1000) for zone in glob.glob(SYS + "/class/thermal/thermal_zone*")
+                 if re.search(r"cpu|pkg|soc", read(zone + "/type"), re.I)]
+        heat = round(max(found)) if (found := [v for v in zones if v is not None]) else None
+    return heat
+
+
+def real_disks():
+    """Built-in disks, without the ones made of memory, files or other disks."""
+    return [path for path in sorted(glob.glob(SYS + "/block/*"))
+            if os.path.exists(path + "/device") and read(path + "/removable") != "1" and (number(path + "/size") or 0) > 2**21]
+
+
+def real_links():
+    return [path for path in sorted(glob.glob(SYS + "/class/net/*")) if os.path.exists(path + "/device")]
+
+
+def counters():
+    """Everything that only ever grows. Two of these, a moment apart, tell how fast it goes."""
+    threads = {}
+    for line in read(PROC + "/stat").splitlines():
+        name, *fields = line.split()
+        if re.fullmatch(r"cpu\d+", name):
+            spent = [int(v) for v in fields[:8]]
+            threads[int(name[3:])] = (sum(spent) - sum(spent[3:5]), sum(spent))  # Fields 3 and 4 are idle time.
+    moved = [0, 0, 0, 0]
+    for path in real_disks():
+        fields = read(path + "/stat").split()
+        if len(fields) > 6:
+            moved[0] += int(fields[2]) * 512
+            moved[1] += int(fields[6]) * 512
+    for path in real_links():
+        moved[2] += number(path + "/statistics/rx_bytes") or 0
+        moved[3] += number(path + "/statistics/tx_bytes") or 0
+    return dict(threads=threads, moved=moved, at=time.monotonic())
+
+
+def short_name(name):
+    """The part of a chip's name that tells it from others."""
+    name = re.sub(r"\((?:R|TM)\)|\bwith .*|\bCPU\b|@.*|\d+th Gen|\d+-Core Processor|\bProcessor\b", " ", name, flags=re.I)
+    return re.sub(r"\s+", " ", name).strip()
+
+
+def numbered(text):
+    """The kernel's way to write "0-3,8" as [0, 1, 2, 3, 8]."""
+    found = []
+    for part in filter(None, text.split(",")):
+        first, _, last = part.partition("-")
+        found += range(int(first), int(last or first) + 1)
+    return found
+
+
+def slow_threads(threads):
+    """Threads of the efficient cores, when a processor has two kinds. Intel names them, ARM rates them."""
+    slow = {n for kind in ("atom", "lowpower") for n in numbered(read(f"{SYS}/devices/cpu_{kind}/cpus"))}
+    if not slow:
+        rated = {n: number(f"{SYS}/devices/system/cpu/cpu{n}/cpu_capacity") for n in threads}
+        if None not in rated.values() and len(set(rated.values())) == 2:
+            slow = {n for n, rate in rated.items() if rate == min(rated.values())}
+    return slow & set(threads) if set(threads) - slow else set()
+
+
+def processor(before, after, chips):
+    load = {}
+    for n, (busy, whole) in after["threads"].items():
+        old = before["threads"].get(n, (0, 0))
+        load[n] = min(100, max(0, round(100 * (busy - old[0]) / max(1, whole - old[1]))))
+    slow = slow_threads(load)
+    order = sorted(load, key=lambda n: (n in slow, n))  # The fast ones come first.
+    cores = [set(), set()]
+    speeds = []
+    for n in order:
+        folder = f"{SYS}/devices/system/cpu/cpu{n}"
+        core = read(folder + "/topology/thread_siblings_list")
+        cores[n in slow].add(core or n)
+        speeds.append(number(folder + "/cpufreq/scaling_cur_freq", 1e6))
+    speeds = [v for v in speeds if v]
+    model = re.search(r"^(?:model name|cpu model|cpu)\s*: (.*[A-Za-z].*)$", read(PROC + "/cpuinfo"), re.M)
+    return known(name=short_name(model[1]) if model else "", threads=[load[n] for n in order],
+                 cores=[len(kind) for kind in cores if kind], fast=len(order) - len(slow) if slow else None,
+                 clock=round(sum(speeds) / len(speeds), 1) if speeds else None, temp=processor_heat(chips))
+
+
+def card_name(name):
+    """"NVIDIA GeForce RTX 4050 Laptop GPU" or "AD107M [GeForce RTX 4050 Max-Q / Mobile]" as "RTX 4050"."""
+    name = (re.findall(r"\[([^]]+)]", name) or [name])[-1].split(" / ")[0]
+    return re.sub(r"NVIDIA |AMD |GeForce |Radeon (?=RX|Pro)| Laptop GPU| Max-Q", "", name).strip()
+
+
+def pci(address):
+    """An address on the PCI bus as numbers, since its length differs from tool to tool."""
+    return [int(v, 16) for v in re.split("[:.]", address)]
+
+
+def nvidia(addresses):
+    """What the driver of NVIDIA tells about these cards, as {address: facts}."""
+    try:
+        p = subprocess.run(["nvidia-smi", "-i", ",".join(addresses), "--format=csv,noheader,nounits",
+                            "--query-gpu=pci.bus_id,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw"],
+                           capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.TimeoutExpired):  # Another driver, or one that hangs.
+        return {}
+    found = {}
+    for line in p.stdout.splitlines():
+        fields = [v.strip() for v in line.split(",")]
+        if len(fields) != 7:
+            continue
+        # A card leaves out what it cannot measure: "[N/A]".
+        use, used, total, temp, power = (float(v) if re.fullmatch(r"[\d.]+", v) else None for v in fields[2:])
+        for address in addresses:
+            if pci(address) == pci(fields[0]):
+                found[address] = known(name=card_name(fields[1]), use=use, temp=temp, power=power,
+                                       memory=None if used is None else used * 2**20, total=total and total * 2**20)
+    return found
+
+
+def graphics():
+    """Graphics cards of any maker. One that sleeps to save power is left asleep."""
+    makers = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel"}
+    found, asked = {}, []
+    for device in sorted(glob.glob(SYS + "/bus/pci/devices/*")):
+        if not read(device + "/class").startswith("0x03"):
+            continue
+        address, maker = os.path.basename(device), makers.get(read(device + "/vendor"), "")
+        name = re.search(r"^E:ID_MODEL_FROM_DATABASE=(.+)$", read(f"{UDEV}/+pci:{address}"), re.M)
+        name = card_name(name[1]) if name else "GPU"
+        item = found[address] = dict(name=f"{maker} {name}".strip() if maker == "Intel" or name == "GPU" else name)
+        if read(device + "/power/runtime_status") == "suspended":
+            item["asleep"] = True
+        elif maker == "NVIDIA":
+            asked.append(address)
+        else:
+            chip = (glob.glob(device + "/hwmon/hwmon*") or [""])[0]
+            clock = [v for path in ("/drm/card*/gt_cur_freq_mhz", "/tile0/gt0/freq0/cur_freq")
+                     for file in glob.glob(device + path) if (v := number(file))]
+            power = [v for kind in ("average", "input") if (v := number(f"{chip}/power1_{kind}", 1e6))] if chip else []
+            item.update(known(use=number(device + "/gpu_busy_percent"), memory=number(device + "/mem_info_vram_used"),
+                              total=number(device + "/mem_info_vram_total"), clock=clock[0] if clock else None,
+                              temp=number(chip + "/temp1_input", 1000) if chip else None, power=power[0] if power else None))
+    for address, facts in (nvidia(asked) if asked else {}).items():
+        found[address].update(facts)
+    return list(found.values())
+
+
+def memory(chips):
+    mem = dict(re.findall(r"^(\w+):\s+(\d+)", read(PROC + "/meminfo"), re.M))
+    if "MemAvailable" not in mem:
+        return None
+    size = lambda key: int(mem.get(key, 0)) * 1024
+    # What the firmware says about each slot; an empty one has no size.
+    slots = {}
+    for n, key, value in re.findall(r"^E:MEMORY_DEVICE_(\d+)_(\w+)=(.*)$", read(UDEV + "/+dmi:id"), re.M):
+        slots.setdefault(int(n), {})[key] = value
+    sticks = [known(size=int(s["SIZE"]), type=s.get("TYPE"), maker=s.get("MANUFACTURER"),
+                    speed=next((int(v) for k in ("CONFIGURED_SPEED_MTS", "SPEED_MTS") if (v := s.get(k, "")).isdigit()), None))
+              for _, s in sorted(slots.items()) if s.get("SIZE", "").isdigit()]
+    temps = sorted((os.path.basename(os.path.realpath(path + "/device")), number(path + "/temp1_input", 1000))
+                   for chip, path in chips if chip in ("spd5118", "jc42"))
+    if len(temps) == len(sticks):
+        for stick, (_, temp) in zip(sticks, temps):
+            if temp is not None:
+                stick["temp"] = round(temp)
+    return known(total=size("MemTotal"), used=size("MemTotal") - size("MemAvailable"), swap=size("SwapTotal"),
+                 swapped=size("SwapTotal") - size("SwapFree"), sticks=sticks, slots=len(slots) if sticks else None)
+
+
+def storage(system_name, chips):
+    disks = real_disks()
+    mounts = {}
+    for line in read(PROC + "/self/mounts").splitlines():
+        source, place, kind = (re.sub(r"\\(\d{3})", lambda m: chr(int(m[1], 8)), v) for v in line.split()[:3])
+        if kind == "zfs":
+            source = source.split("/")[0]  # Everything in a pool shares its room.
+        elif not source.startswith("/dev/") or source.startswith("/dev/loop") or kind in ("squashfs", "iso9660", "udf"):
+            continue
+        # One disk may be mounted in many places. The shortest is the one it is known by.
+        mounts[source] = min(place, mounts.get(source, place), key=len)
+    # Some systems start from an image, and keep the disk behind it here.
+    top = "/" if "/" in mounts.values() else "/sysroot"
+    places = []
+    for place in sorted(mounts.values(), key=lambda v: (v != top, v)):
+        try:
+            use = shutil.disk_usage(place)
+        except OSError:
+            continue
+        if use.total > 2**30:  # Not the small ones a computer starts from.
+            places.append(dict(name=system_name if place == top else os.path.basename(place), used=use.used, free=use.free))
+    kinds = {"SSD" if re.match("nvme", name) or name.startswith("sd") and read(path + "/queue/rotational") == "0"
+             else "HDD" if name.startswith("sd") else "" for path in disks for name in [os.path.basename(path)]}
+    return known(size=sum(number(path + "/size") * 512 for path in disks), count=len(disks),
+                 kind=kinds.pop() if len(kinds) == 1 else None, temp=celsius(chips, "nvme", "drivetemp"), places=places)
+
+
+def battery():
+    """The batteries of this computer as one, without those of its mouse or headphones."""
+    levels, states, cycles = [], [], []
+    room = dict(now=0, full=0, full_design=0)
+    whole = True
+    for path in sorted(glob.glob(SYS + "/class/power_supply/*")):
+        level = number(path + "/capacity")
+        if read(path + "/type") != "Battery" or read(path + "/scope") == "Device" or level is None:
+            continue
+        levels.append(level)
+        states.append(read(path + "/status"))
+        cycles.append(number(path + "/cycle_count") or 0)
+        for kind in ("energy", "charge"):
+            sizes = {key: number(f"{path}/{kind}_{key}") for key in room}
+            if all(sizes.values()):
+                for key in room:
+                    room[key] += sizes[key]
+                break
+        else:
+            whole = False
+    if not levels:
+        return None
+    # A small battery next to a large one counts for less.
+    level = round(100 * room["now"] / room["full"]) if whole and len(levels) > 1 else round(sum(levels) / len(levels))
+    return known(level=min(100, level), charging="Discharging" not in states, cycles=max(cycles) or None,
+                 health=min(100, round(100 * room["full"] / room["full_design"])) if whole else None)
+
+
+def model_name():
+    """What the maker calls this computer, or "" when nobody filled it in."""
+    dmi = SYS + "/class/dmi/id/"
+    # Lenovo puts a number where others put the name.
+    name = read(dmi + ("product_version" if read(dmi + "sys_vendor").upper() == "LENOVO" else "product_name"))
+    name = name or read(PROC + "/device-tree/model")  # Boards such as the Raspberry Pi.
+    return "" if re.search(r"system (product|version)|to be filled|default string|not (specified|applicable)|^(none|invalid|o\.e\.m\.?)$",
+                           name, re.I) else name
+
+
+def machine(before):
+    """The parts of this computer and how busy they are since `before`.
+
+    It reads what the kernel offers on any Linux computer, without root. No two have the same parts,
+    so everything may be missing, and what is missing is left out."""
+    after, chips = counters(), sensors()
+    spent = max(0.01, after["at"] - before["at"])
+    reading, writing, down, up = (max(0, b - a) / spent for a, b in zip(before["moved"], after["moved"]))
+    system_name = dict(re.findall(r"""^(\w+)=["']?([^"'\n]*)""", read("/etc/os-release"), re.M)).get("PRETTY_NAME") or "Linux"
+    links = [path for path in real_links() if read(path + "/operstate") in ("up", "unknown")]
+    fans = [number(path) or 0 for _, chip in chips for path in sorted(glob.glob(chip + "/fan*_input"))]
+    return known(model=model_name(), os=system_name, up=float((read(PROC + "/uptime").split() or [0])[0]),
+                 cpu=processor(before, after, chips), gpus=graphics(), memory=memory(chips),
+                 disks=dict(storage(system_name, chips), read=reading, write=writing),
+                 battery=battery(), fans=[f for f in fans if f] or fans[:1],
+                 net=dict(wifi=any(os.path.exists(f"{path}/{kind}") for path in links for kind in ("wireless", "phy80211")),
+                          down=down, up=up) if links else None)
+
+
+def overview():
+    before = counters()
+    programs = usage()  # Takes half a second, which is what the speeds need.
+    try:
+        return dict(programs=programs, machine=machine(before))
+    except (OSError, ValueError, ArithmeticError, LookupError, TypeError, AttributeError):  # Strange hardware must not hide the programs.
+        return dict(programs=programs)
 
 
 def stop_program(req):
@@ -952,7 +1247,7 @@ def handle(req):
     if action == "untrash":
         return untrash(req)
     if action == "usage":
-        return dict(programs=usage())
+        return overview()
     if action == "stopProgram":
         return stop_program(req)
     if action == "ports":

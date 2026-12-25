@@ -500,7 +500,7 @@ dt {
   color: #fff;
 }
 /* Yellow marker: this resource is nearly used up. */
-dt.high::after {
+.high::after {
   content: '';
   display: inline-block;
   margin-left: 6px;
@@ -1529,6 +1529,142 @@ body:has(#find:focus) #dock {
 .use b {
   flex: none;
   font-weight: 400;
+}
+
+/* The computer and its parts */
+.parts {
+  display: grid;
+  gap: 12px;
+}
+.parts .grid {
+  margin: 0;
+}
+.card {
+  min-width: 0;
+  padding: 20px 24px;
+}
+.card > .between:first-child {
+  margin-bottom: 6px;
+}
+.card.wide {
+  grid-column: 1 / -1;
+}
+.card h2 {
+  font-size: 15px;
+  font-weight: 300;
+  letter-spacing: 0;
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+}
+.card small {
+  display: block;
+}
+.card p {
+  margin-top: 12px;
+  font-size: 14px;
+}
+.card > .dot {
+  display: block;
+  margin: 4px 0 8px -3px;
+  text-shadow: 0 5px 9px #ffffff59;
+}
+.card > .dot small {
+  display: inline;
+  font: 300 16px 'Lexend';
+  letter-spacing: 0;
+  margin-left: 4px;
+}
+.card .large {
+  font-size: 58px;
+}
+.card .medium {
+  font-size: 42px;
+}
+.keep {
+  flex: none;
+}
+.trace {
+  position: absolute;
+  top: 64px;
+  right: 24px;
+  width: 52%;
+  height: 60px;
+  fill: none;
+  stroke: #fff;
+}
+.trace path {
+  vector-effect: non-scaling-stroke;
+}
+.trace .line {
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.trace .area {
+  stroke: none;
+  fill: #ffffff21;
+}
+.threads {
+  display: flex;
+  gap: 3px;
+  height: 54px;
+  margin: 22px 0 6px;
+}
+.threads.many {
+  gap: 1px;
+}
+.threads i,
+.slots .in {
+  flex: 1;
+  border-radius: 3px;
+  background: #ffffff33;
+  position: relative;
+  overflow: hidden;
+}
+.threads i::before,
+.slots .in::before,
+.meter i {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #fff;
+  transition: transform 0.5s ease-out;
+}
+.threads i::before {
+  transform: translateY(calc(100% - 100% * var(--part)));
+}
+.threads .other {
+  margin-left: 7px;
+}
+.slots .in::before,
+.meter i {
+  transform: translateX(calc(100% * var(--part) - 100%));
+}
+.model {
+  margin-top: 12px;
+}
+.meter {
+  position: relative;
+  height: 6px;
+  margin: 5px 0 12px;
+  border-radius: 3px;
+  background: #ffffff33;
+  overflow: hidden;
+}
+.slots {
+  display: flex;
+  gap: 5px;
+  height: 22px;
+  margin: 10px 0 7px;
+}
+.slots i {
+  flex: 1;
+  border-radius: 3px;
+  border: 1px dashed #ffffff8c;
+}
+.slots .in {
+  border: 0;
 }
 
 /* Editing a text */

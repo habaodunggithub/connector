@@ -57,14 +57,14 @@ const stat = (label, value, limited, note = '') =>
 function hero(net, system) {
   const route = routeName(peerOf(net))
   const load = system?.load
-  return `<button class="hero aura sea" data-act="${system ? 'usage' : 'link'}" aria-label="${system ? t('Programs that use the most') : t('Connection details')}">
+  return `<button class="hero aura sea" data-act="${system ? 'machine' : 'link'}" aria-label="${system ? t('Parts and programs of the computer') : t('Connection details')}">
     <span class="between"><span class="live">${status('ready')}</span>${route ? `<span class="tag">${esc(route)}</span>` : ''}</span>
     ${load ? `<span class="reading"><span>${t('CPU load')}</span><b class="dot">${load[0]}<small>%</small></b></span>${loadCurve(load)}` : ''}
     ${system ? `<dl>${stat(t('Memory'), system.memory, true)}${stat(t('Disk'), system.disk, true)}${stat(t('Battery'), system.battery, false, system.charging ? ' ⚡︎' : '')}</dl>` : `<span class="quiet">${esc(host.user)}@${esc(host.ip)}</span>`}
   </button>`
 }
 
-function offline(state, error) {
+export function offline(state, error) {
   return `<section class="hero aura ${state === 'error' ? 'ember' : 'mist'} ${state === 'loading' ? 'breathe' : ''}">
     <h2>${status(state)}</h2>
     <p>${esc(error || (state === 'off' ? t('Your sessions keep running on the computer.') : t('Looking for the computer through Tailscale.')))}</p>
