@@ -10,6 +10,7 @@ app/src/main/assets/
 *.apk
 *.apk.idsig
 connector-linux.tar.gz
+desktop/dist/
 
 # Signing keys never belong here.
 *.jks

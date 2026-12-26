@@ -102,17 +102,34 @@ All screenshots use invented data.
 
 ## Install
 
-### Multiple machines and a Termux Home Server
+### Connector Desktop on Linux
 
-Tap **Machines** beside Settings to pair and switch between hosts. To use an
-Android phone as a home server, run Tailscale and Termux on that phone. Extract
-`connector-linux.tar.gz` from the release in Termux, then run the following
-commands. Replace `100.x.y.z` with the actual IPv4 address displayed by
-Tailscale on the home server.
+```sh
+npm ci
+npm run desktop            # launch from this checkout
+npm run desktop:install    # add Connector to the application menu
+```
+
+Update each host with `./host/install.sh`. Open **Add machine** in Desktop, run
+`connector pair` on the host, paste the code, and approve it on that host.
+Desktop uses its own key and saves each machine separately. Mobile can add and
+switch paired hosts using **Machines** beside Settings.
+
+Desktop can open multiple tmux sessions in tabs. Closing a tab detaches the
+terminal. **Manage** on a session lets you rename it, open a new tmux window,
+or end it. In **Files**, you can create folders, rename and move items, undo
+moving an item to the trash, and start a tmux session in the open folder.
+**Upload here** sends local files to the open folder. **Send to…** sends a file
+to another paired machine with an optional destination path. Leave that field
+empty to use the destination's Connector downloads folder.
+
+### Termux Home Server and PostgreSQL
+
+Copy the `host/` files to Termux and run these commands there. Use the IPv4
+address displayed in the Tailscale app in place of `100.x.y.z`.
 
 ```sh
 pkg install openssh python tmux postgresql
-cd ~/connector-linux
 bash install.sh
 ~/.local/bin/connector on --ip 100.x.y.z
 ~/.local/bin/connector pair
@@ -120,17 +137,21 @@ bash install.sh
 ~/.local/bin/connector-db password
 ```
 
-**Settings → Database** shows the status of PostgreSQL on the selected host.
-**Open local tunnel** displays the address, port, database and username to
-enter in a SQL client on your phone while Connector is running. **Create
-backup** writes a PostgreSQL dump on the host. On Android 10 and later, tap
-a backup in the list to save it to `Downloads/Connector`. Backups over
-200 MB are kept on the server.
+On Termux, the Connector SSH listener binds to the supplied Tailscale address on
+port 8022 and accepts public keys. PostgreSQL keeps data under the Connector
+data directory and listens on loopback. Choose the Home Server in Connector,
+then open **Database** on Desktop or **Settings → Database** on Android. If
+PostgreSQL is stopped, choose **Start PostgreSQL**. Choose **Open local tunnel**
+and use the displayed address, port, database and user in a SQL client on the
+same device while Connector is running. **Create backup** saves a PostgreSQL dump
+on the server. Desktop offers to download a copy. The **Backups** list on Desktop
+and Android shows earlier dumps for download, including while PostgreSQL is
+stopped. On Android 10 and later, tap a backup to copy it into
+`Downloads/Connector`. Backups over 200 MB are kept on the server.
 
-After an Android restart, start SSH and PostgreSQL again in Termux once
-Tailscale is connected. Run `~/.local/bin/connector-db start` if PostgreSQL
-is stopped.
-
+After an Android restart, open Termux and run `~/.local/bin/connector on` and
+`~/.local/bin/connector-db start` once Tailscale is connected. A tmux session
+continues through a network disconnect while the Android host keeps running.
 On Termux, `connector off` ends every SSH server of the Termux account and leaves
 `~/.local/share/connector/stopped.json`. A boot script that starts `sshd` should
 skip it while that file exists; `connector on`, run on the phone, removes it.

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self';">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connector</title>
+  <link rel="stylesheet" href="renderer.css">
+  <script defer src="renderer.js"></script>
+</head>
+<body>
+  <main id="dashboard"></main>
+  <section id="terminal-view" class="aura sea" hidden aria-label="Open terminals">
+    <div class="terminal-toolbar">
+      <button id="terminal-back" class="circle" type="button" aria-label="Back" title="Back"></button>
+      <nav id="tabs" aria-label="Terminal tabs"></nav>
+      <button id="terminal-history" type="button" aria-pressed="false"><span>History</span></button>
+    </div>
+    <div id="terminal-deck"></div>
+  </section>
+  <div id="toast" role="status"></div>
+  <dialog id="pair-dialog" aria-labelledby="pair-title">
+    <div class="grab"><h2 id="pair-title">Add a machine</h2><button class="circle" type="button" data-close aria-label="Close"></button></div>
+    <form id="pair" class="body">
+      <p>Run <code>connector pair</code> on the machine, then paste the code here.</p>
+      <label>Machine name <input name="label" maxlength="64" placeholder="Home Server"></label>
+      <label>Pairing code <input name="code" maxlength="128" autocomplete="off" spellcheck="false" required></label>
+      <p class="inline-error" role="alert" hidden></p>
+      <button class="solid" type="submit">Pair machine</button>
+    </form>
+  </dialog>
+  <dialog id="session-dialog" aria-labelledby="session-title">
+    <div class="grab"><h2 id="session-title">New session</h2><button class="circle" type="button" data-close aria-label="Close"></button></div>
+    <form id="new-session" class="body">
+      <p id="session-machine"></p>
+      <label>Name <input name="name" maxlength="40" placeholder="Optional" autocomplete="off" spellcheck="false"></label>
+      <label>Start in <input name="path" value="~" autocomplete="off" spellcheck="false" required></label>
+      <p class="inline-error" role="alert" hidden></p>
+      <button class="solid" type="submit">Start session</button>
+    </form>
+  </dialog>
+  <dialog id="transfer-dialog" aria-labelledby="transfer-title">
+    <div class="grab"><h2 id="transfer-title">Send to a machine</h2><button class="circle" type="button" data-close aria-label="Close"></button></div>
+    <form id="transfer" class="body">
+      <p id="transfer-file"></p>
+      <fieldset class="transfer-destinations">
+        <legend>Destination</legend>
+        <div id="destinations"></div>
+      </fieldset>
+      <label>Destination folder <input name="folder" placeholder="Connector downloads folder" autocomplete="off" spellcheck="false"></label>
+      <p class="inline-error" role="alert" hidden></p>
+      <button class="solid" type="submit">Send file</button>
+    </form>
+  </dialog>
+  <dialog id="item-dialog" aria-labelledby="item-title">
+    <div class="grab"><h2 id="item-title"></h2><button class="circle" type="button" data-close aria-label="Close"></button></div>
+    <div class="body">
+      <p id="item-location"></p>
+      <div id="item-actions"></div>
+      <p class="inline-error" role="alert" hidden></p>
+    </div>
+  </dialog>
+  <dialog id="change-dialog" aria-labelledby="change-title">
+    <div class="grab"><h2 id="change-title"></h2><button class="circle" type="button" data-close aria-label="Close"></button></div>
+    <form id="change" class="body">
+      <p id="change-description"></p>
+      <label id="change-label"><span></span><input name="value"></label>
+      <p class="inline-error" role="alert" hidden></p>
+      <button class="solid" type="submit"></button>
+    </form>
+  </dialog>
+</body>
+</html>

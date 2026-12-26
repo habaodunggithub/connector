@@ -3,7 +3,10 @@
   "private": true,
   "scripts": {
     "bundle": "node tools/bundle.mjs",
-    "preview": "npm run bundle && node tests/preview.mjs"
+    "preview": "npm run bundle && node tests/preview.mjs",
+    "desktop:bundle": "node desktop/build.mjs",
+    "desktop": "npm run desktop:bundle && env -u ELECTRON_RUN_AS_NODE electron desktop/main.cjs",
+    "desktop:install": "npm run desktop:bundle && node desktop/install.cjs"
   },
   "dependencies": {
     "@fontsource-variable/doto": "5.3.1",
@@ -13,6 +16,10 @@
     "@xterm/xterm": "5.5.0",
     "esbuild": "0.25.12",
     "jsqr": "1.4.0",
-    "lucide": "0.468.0"
+    "lucide": "0.468.0",
+    "ssh2": "^1.17.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
   }
 }
