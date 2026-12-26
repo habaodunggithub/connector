@@ -1,0 +1,772 @@
+<!doctype html>
+<html lang="vi" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connector · Mạng của tôi (bản nháp 3)</title>
+<!-- The real stylesheet of Connector Desktop. Below it is only what this page adds. -->
+<link rel="stylesheet" href="../desktop/dist/renderer.css">
+<style>
+[data-net] .board { grid-template-columns: clamp(340px, 31vw, 540px) minmax(0, 1fr) clamp(270px, 21vw, 350px); }
+
+/* The model on top and, under it, the machine that is chosen on it. */
+.board .panel.map { padding: 18px 28px 22px; display: flex; flex-direction: column; font-size: 13px; }
+.map > .between .circle { width: 36px; height: 36px; margin-right: -8px; }
+.map > .between .circle svg { width: 17px; height: 17px; }
+.scene { display: block; flex: none; width: 100%; height: clamp(240px, 45vh, 440px); margin-top: -12px; overflow: visible; touch-action: pan-y; cursor: grab; user-select: none; }
+.scene.turning { cursor: grabbing; }
+.scene .device { cursor: pointer; outline: none; }
+.scene text { font: 400 13px 'Lexend'; fill: #fff; text-anchor: middle; paint-order: stroke; stroke: #22344db3; stroke-width: 3px; stroke-linejoin: round; }
+[data-theme='dark'] .scene text { stroke: #0e1012e6; }
+.scene .device:focus-visible text { text-decoration: underline; }
+.board .panel.map > .between > h2 { padding: 0; }
+/* Four numbers in two rows, one line for the network, one for the keys. */
+.detail::before { content: ''; border-top: 1px solid #ffffff33; }
+.detail { display: grid; gap: 12px; }
+.detail h2 { font-size: 15px; font-weight: 400; }
+.detail h3 { margin: 0; flex: none; font-size: 13px; font-weight: 400; }
+.detail small { font-size: 12.5px; white-space: pre; }
+.detail .who > small { display: block; margin-top: 2px; }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 26px; }
+.facts .meter { display: block; height: 4px; margin: 5px 0 0; }
+.keys { padding-top: 10px; border-top: 1px solid #ffffff33; }
+.board .panel.map .item { padding-inline: 0; min-height: 34px; }
+.board .panel.map .item small { max-width: none; }
+.map .line > .circle { width: 32px; height: 32px; margin-right: -8px; }
+.map .line > .circle svg { width: 15px; height: 15px; }
+.tray .line > .circle, .queue .line > .circle, .backups .line > .circle { width: 32px; height: 32px; }
+.tray .line > .circle svg, .queue .line > .circle svg, .backups .line > .circle svg { width: 15px; height: 15px; }
+
+/* Machine cards, two in a row: what is worth a glance, and no more. */
+[data-net] .column > .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(clamp(100px, calc((100dvh - 106px) * .56 / var(--rows) - 16px), 152px), auto); }
+[data-rows='3'] .blob .hit { padding-block: 17px; }
+[data-rows='4'] .blob .hit, [data-rows='5'] .blob .hit { padding-block: 13px 15px; }
+.column .blob, .column .add { min-height: 0; }
+.column .blob .hit { padding: 20px 26px 20px; justify-content: space-between; }
+.blob .hit > .between { width: 100%; }
+.column .blob .name { display: block; padding: 0; font-size: 17px; }
+.blob .hit > .between .quiet { flex: none; font-size: 13px; }
+.stats { display: grid; grid-template-columns: 1fr 1fr 1.4fr 1fr; gap: clamp(10px, 1vw, 18px); }
+.stat > small { font-size: 12px; white-space: nowrap; }
+.stat .value { display: flex; align-items: baseline; gap: 3px; white-space: nowrap; }
+.stat b { font-size: clamp(20px, 1.5vw, 25px); text-shadow: 0 3px 6px #ffffff4d; }
+.stat .value small { font-size: 12px; }
+.blob .meter { display: block; height: 4px; margin: 7px 0 0; }
+.column > .grid { position: relative; }
+.ring { position: absolute; top: 0; left: 0; border: 1.5px solid #ffffffd9; border-radius: 60px; corner-shape: squircle; pointer-events: none !important; }
+.blob.over { filter: brightness(1.18); }
+.draft { align-items: center; margin-right: 14px; background: none; }
+.draft small { padding: 0 8px 0 12px; white-space: nowrap; color: var(--dim); }
+.draft button { min-height: 34px; padding: 0 14px; font-size: 13px; }
+
+.side .tray > .brief { display: none; }
+.tray .brief .clip { display: block; }
+/* Files */
+.entry .pick { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; }
+.line.picked .pick { background: #fcfdfd; color: #14181a; }
+.line.picked .pick svg { color: #14181a; fill: none; width: 14px; height: 14px; stroke-width: 2.4; }
+.line.leaving, .line.held { opacity: .5; }
+/* Drawn outside the window, only for the browser to take a picture of. */
+.ghost { position: fixed; top: -400px; left: 0; width: max-content; padding: 4px; text-align: center; }
+.ghost svg { display: block; width: 80px; height: 70px; stroke-width: 0; margin: 0 auto 2px; }
+.ghost span { display: block; max-width: 160px; padding: 4px 12px; border-radius: 13px; background: #22344d; color: #fff; font-size: 12.5px; }
+.ghost b { position: absolute; top: 0; left: calc(50% + 14px); min-width: 22px; padding: 0 6px; border-radius: 11px; background: #fcfdfd; color: #14181a; font-size: 12px; font-weight: 400; line-height: 22px; text-align: center; box-shadow: 0 0 0 2px #22344d; }
+.folder .line > .circle { width: 34px; height: 34px; }
+
+/* Light under the pointer, as under the open tab of a terminal: a rounded rectangle with its edges blurred away.
+   It replaces every pane that a button or a row used to lay over itself. A row lights up whole, with its buttons. */
+:root { --light: #fff; }
+:root[data-theme='dark'] { --light: #ffffff30; }
+.aura { --light: #d3eef74a; }
+dialog { --light: var(--press); }
+.line, .item:not(.line > *), .crumb, .circle, .segment button, .blob .hit { position: relative; isolation: isolate; }
+:is(.line, .item:not(.line > *), .crumb, .circle, .segment button, .blob .hit)::before {
+  content: ''; position: absolute; z-index: -1; inset: 3px 8px; border-radius: 8px; background: var(--light); filter: blur(8px);
+  opacity: 0; transition: opacity .18s ease-out; pointer-events: none;
+}
+:is(.circle, .crumb, .segment button)::before { inset: 5px; filter: blur(6px); }
+.crumb::before { inset: 7px 1px; }
+.blob .hit::before { inset: 16px 14px; border-radius: 22px; filter: blur(16px); }
+:is(.line, .item:not(.line > *), .crumb, .circle:not(:disabled), .segment button:not([aria-pressed='true']), .blob .hit):is(:hover, :focus-visible)::before,
+.line:has(:focus-visible)::before, .line.picked::before { opacity: 1; }
+.line.picked { --light: #d3eef770; }
+/* A file that just arrived. */
+.line.landed { overflow: clip; border-radius: 12px; }
+.line.landed::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, #ffffff66 50%, transparent 70%); transform: translateX(-100%); animation: sweep .9s .2s cubic-bezier(.77, 0, .175, 1) both; pointer-events: none; }
+@keyframes sweep { to { transform: translateX(100%); } }
+.hop { position: fixed; z-index: 8; pointer-events: none; }
+.hop svg { display: block; width: 44px; height: 38px; stroke-width: 0; filter: drop-shadow(0 5px 8px #0b152659); }
+.queue .use::after { width: calc(100% - 24px) !important; transform: scaleX(var(--part)); transform-origin: 0 50%; transition: transform .4s linear; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+@media (prefers-reduced-motion: reduce) { .line.landed::after { display: none; } }
+/* Inside a lit row a button only turns brighter; it adds no second patch of light. */
+.line .circle::before { display: none; }
+.line .circle svg { opacity: .72; transition: opacity .16s, scale .16s ease-out; }
+.line .circle:is(:hover, :focus-visible) svg { opacity: 1; scale: 1.18; }
+:is(.entry, .item, .crumb, .circle, .segment button, .blob .hit):is(:hover, :focus-visible, :active) { outline: none; box-shadow: none; }
+:is(.entry, .item:not(.strong), .crumb, .circle, .segment button:not([aria-pressed='true'])):is(:hover, :focus-visible, :active):not(:disabled) { background-color: transparent !important; }
+#dashboard .blob .hit:hover { background: none; }
+/* Room for the light, which a scrolling list would otherwise cut off. */
+.board .panel .entries { margin: -7px -10px; padding: 7px 10px; }
+
+.side .panel > .between { padding: 0 4px 0 12px; min-height: 30px; }
+.side .panel > .between small { opacity: .9; }
+.tray > .foot { margin-top: 6px; }
+.tray .solid { gap: 6px; min-height: 34px; padding: 0 14px 0 11px; border-radius: 17px; background: #fcfdfd; color: #14181a; font-size: 13px; }
+.tray .solid svg { width: 15px; height: 15px; }
+.tray .entries { max-height: 190px; overflow: hidden auto; scrollbar-width: none; }
+.tray .none { display: grid; justify-items: center; gap: 8px; margin: 10px 8px 4px; border: 1.5px dashed #ffffff73; border-radius: 26px; }
+.tray.over { filter: brightness(1.12); }
+.tray.over::after { content: ''; position: absolute; inset: 7px; border: 1.5px dashed #fff; border-radius: 50px; corner-shape: squircle; pointer-events: none; }
+.tray.over .none { border-color: transparent; }
+.side .panel .none { line-height: 1.5; }
+.side .item svg { width: 17px; height: 17px; flex: none; }
+.queue .use { --part: 0; }
+.queue .entries + .between, .queue .none + .between { margin-top: 12px; }
+
+@media (min-width: 1180px) and (min-height: 720px) {
+  /* The panel fills the screen: the facts sit at its foot, the model in the middle of what is left. */
+  .overview .map { flex: 1; min-height: 0; }
+  .map .scene { flex: 1 1 0; height: auto; min-height: 210px; margin: 0; }
+  .detail { flex: 0 1 auto; min-height: 0; margin-inline: -12px; padding-inline: 12px; border: 0; overflow: hidden auto; scrollbar-width: none; }
+  [data-net] .column > .grid { max-height: 72%; }
+  .side > .queue { flex: 1 1 0; min-height: 120px; overflow: auto; scrollbar-width: none; }
+}
+@media (max-width: 1179px) { [data-net] .board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  [data-net] .board { grid-template-columns: minmax(0, 1fr); }
+  [data-net] .side { display: flex; }
+  .scene { height: 290px; }
+  .draft, .stat.more { display: none; }
+  .stats { grid-template-columns: 1fr 1fr; gap: 12px; }
+  [data-net] .column > .grid { gap: 12px; }
+  .column .blob .hit { padding: 18px 20px; }
+  .blob .hit > .between { display: block; }
+  /* On a phone the tray is always in reach: a bar at the thumb. */
+  .tray[data-count='0'] { display: none; }
+  .side .tray { position: fixed; z-index: 3; left: 12px; right: 12px; bottom: 12px; padding: 12px 12px 12px 18px; border-radius: 34px; }
+  .tray > :not(.brief) { display: none; }
+  .side .tray > .brief { display: flex; align-items: center; gap: 8px; }
+  .tray .brief .solid { width: auto; margin: 0; flex: none; min-height: 44px; padding: 0 22px; }
+  body:has(.tray:not([data-count='0'])) #dashboard { padding-bottom: 110px; }
+  [data-net] .side > * { align-self: stretch; }
+  html { scrollbar-width: none; }
+  body:has(.tray:not([data-count='0'])) #toast { bottom: 100px; }
+  .hello h1 { font-size: 24px; }
+  .hello .about { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  [data-net] .column > .grid { grid-auto-rows: auto; }
+  .hello .spare, .folder .head .spare { display: none; }
+}
+</style>
+</head>
+<body>
+<main id="dashboard" data-board data-net></main>
+<div id="toast" role="status"></div>
+<dialog id="sheet"><div class="grab"><h2></h2><button class="circle" type="button" aria-label="Đóng"></button></div><div class="body"></div></dialog>
+<script src="network-v3-motion.js"></script>
+<script>
+const ICONS = {"Copy":[["rect",{"width":"14","height":"14","x":"8","y":"8","rx":"2","ry":"2"}],["path",{"d":"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"}]],"Scissors":[["circle",{"cx":"6","cy":"6","r":"3"}],["path",{"d":"M8.12 8.12 12 12"}],["path",{"d":"M20 4 8.12 15.88"}],["circle",{"cx":"6","cy":"18","r":"3"}],["path",{"d":"M14.8 14.8 20 20"}]],"ClipboardPaste":[["path",{"d":"M15 2H9a1 1 0 0 0-1 1v2c0 .6.4 1 1 1h6c.6 0 1-.4 1-1V3c0-.6-.4-1-1-1Z"}],["path",{"d":"M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2M16 4h2a2 2 0 0 1 2 2v2M11 14h10"}],["path",{"d":"m17 10 4 4-4 4"}]],"Folder":[["path",{"d":"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"}]],"File":[["path",{"d":"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"}],["path",{"d":"M14 2v4a2 2 0 0 0 2 2h4"}]],"ArrowUp":[["path",{"d":"m5 12 7-7 7 7"}],["path",{"d":"M12 19V5"}]],"ChevronRight":[["path",{"d":"m9 18 6-6-6-6"}]],"Ellipsis":[["circle",{"cx":"12","cy":"12","r":"1"}],["circle",{"cx":"19","cy":"12","r":"1"}],["circle",{"cx":"5","cy":"12","r":"1"}]],"FolderPlus":[["path",{"d":"M12 10v6"}],["path",{"d":"M9 13h6"}],["path",{"d":"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"}]],"Upload":[["path",{"d":"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"}],["polyline",{"points":"17 8 12 3 7 8"}],["line",{"x1":"12","x2":"12","y1":"3","y2":"15"}]],"RefreshCw":[["path",{"d":"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"}],["path",{"d":"M21 3v5h-5"}],["path",{"d":"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"}],["path",{"d":"M8 16H3v5"}]],"Settings2":[["path",{"d":"M20 7h-9"}],["path",{"d":"M14 17H5"}],["circle",{"cx":"17","cy":"17","r":"3"}],["circle",{"cx":"7","cy":"7","r":"3"}]],"X":[["path",{"d":"M18 6 6 18"}],["path",{"d":"m6 6 12 12"}]],"Pause":[["rect",{"x":"14","y":"4","width":"4","height":"16","rx":"1"}],["rect",{"x":"6","y":"4","width":"4","height":"16","rx":"1"}]],"Play":[["polygon",{"points":"6 3 20 12 6 21 6 3"}]],"Plus":[["path",{"d":"M5 12h14"}],["path",{"d":"M12 5v14"}]],"House":[["path",{"d":"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"}],["path",{"d":"M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"}]],"Monitor":[["rect",{"width":"20","height":"14","x":"2","y":"3","rx":"2"}],["line",{"x1":"8","x2":"16","y1":"21","y2":"21"}],["line",{"x1":"12","x2":"12","y1":"17","y2":"21"}]],"ArrowLeft":[["path",{"d":"m12 19-7-7 7-7"}],["path",{"d":"M19 12H5"}]],"Check":[["path",{"d":"M20 6 9 17l-5-5"}]],"Trash2":[["path",{"d":"M3 6h18"}],["path",{"d":"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"}],["path",{"d":"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"}],["line",{"x1":"10","x2":"10","y1":"11","y2":"17"}],["line",{"x1":"14","x2":"14","y1":"11","y2":"17"}]],"KeyRound":[["path",{"d":"M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"}],["circle",{"cx":"16.5","cy":"7.5","r":".5","fill":"currentColor"}]],"SlidersHorizontal":[["line",{"x1":"21","x2":"14","y1":"4","y2":"4"}],["line",{"x1":"10","x2":"3","y1":"4","y2":"4"}],["line",{"x1":"21","x2":"12","y1":"12","y2":"12"}],["line",{"x1":"8","x2":"3","y1":"12","y2":"12"}],["line",{"x1":"21","x2":"16","y1":"20","y2":"20"}],["line",{"x1":"12","x2":"3","y1":"20","y2":"20"}],["line",{"x1":"14","x2":"14","y1":"2","y2":"6"}],["line",{"x1":"8","x2":"8","y1":"10","y2":"14"}],["line",{"x1":"16","x2":"16","y1":"18","y2":"22"}]],"Download":[["path",{"d":"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"}],["polyline",{"points":"7 10 12 15 17 10"}],["line",{"x1":"12","x2":"12","y1":"15","y2":"3"}]],"Unplug":[["path",{"d":"m19 5 3-3"}],["path",{"d":"m2 22 3-3"}],["path",{"d":"M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"}],["path",{"d":"M7.5 13.5 10 11"}],["path",{"d":"M10.5 16.5 13 14"}],["path",{"d":"m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"}]],"Pencil":[["path",{"d":"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"}],["path",{"d":"m15 5 4 4"}]]}
+const $ = selector => document.querySelector(selector)
+const NS = 'http://www.w3.org/2000/svg'
+const svg = (tag, attributes = {}, ...children) => {
+  const node = document.createElementNS(NS, tag)
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value)
+  node.append(...children)
+  return node
+}
+const icon = name => svg('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' },
+  ...ICONS[name].map(([tag, attributes]) => svg(tag, attributes)))
+const element = (tag, className = '', text) => {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text !== undefined) node.textContent = text
+  return node
+}
+const box = (tag, className, ...children) => { const node = element(tag, className); node.append(...children.filter(Boolean)); return node }
+const button = (label, action, className = '') => { const node = element('button', className, label); node.type = 'button'; node.onclick = action; return node }
+const iconButton = (name, label, action, className = 'circle') => { const node = button('', action, className); node.append(icon(name)); node.title = label; node.setAttribute('aria-label', label); return node }
+const meter = part => { const fill = element('i'); const bar = box('span', 'meter', fill); bar.style.setProperty('--part', part); return bar }
+const size = gb => gb >= 1 ? gb.toFixed(1) + ' GB' : gb >= .001 ? Math.round(gb * 1000) + ' MB' : Math.max(1, Math.round(gb * 1e6)) + ' KB'
+
+/* ---- Invented data ---- */
+const all = [
+  { id: 'laptop', name: 'Laptop', kind: 'laptop', hue: 'h3', glow: '#7f8df0', ping: 0, about: 'CachyOS · bật 2 ngày', address: '100.64.0.1', home: '/home/toi',
+    cpu: 12, chip: 'Core i5 · 20 luồng', temp: 58, ram: [9.4, 15.3], disk: [386, 512], net: [1.9, .3], battery: 80, plugged: true },
+  { id: 'server', name: 'Home Server', kind: 'server', hue: 'h0', glow: '#52c98c', ping: 8, about: 'Galaxy A23 · Termux · bật 6 ngày', address: '100.64.0.2', home: '/data/home',
+    cpu: 7, chip: 'Snapdragon 680 · 8 luồng', temp: 34, ram: [2.9, 5.5], disk: [57, 128], net: [.2, .1], battery: 80, plugged: true },
+  { id: 'redmi', name: 'Redmi A5', kind: 'phone', hue: 'h1', glow: '#e07bc6', ping: 14, about: 'Android 15 · Connector', address: '100.64.0.3', home: '/sdcard',
+    cpu: 21, chip: 'Unisoc T7250 · 8 luồng', temp: 36, ram: [2.6, 3.7], disk: [26, 64], net: [.8, 4.1], battery: 64 },
+  { id: 'pc', name: 'PC phòng học', kind: 'tower', hue: 'h2', glow: '#f09a5c', ping: 3, about: 'Ubuntu · bật 5 giờ', address: '100.64.0.4', home: '/home/toi',
+    cpu: 46, chip: 'Ryzen 7 · 16 luồng', temp: 67, ram: [21, 32], disk: [940, 1000], net: [12, 2.4] },
+  { id: 'pi', name: 'Raspberry Pi', kind: 'server', hue: 'h4', glow: '#a99cf0', ping: 11, about: 'Raspberry Pi OS · bật 31 ngày', address: '100.64.0.5', home: '/home/pi',
+    cpu: 4, chip: 'Cortex-A76 · 4 luồng', temp: 49, ram: [1.1, 8], disk: [14, 64], net: [.1, .1] },
+  { id: 'vps', name: 'VPS Singapore', kind: 'server', hue: 'sea', glow: '#54bcd6', ping: 41, about: 'Debian · bật 112 ngày', address: '100.64.0.6', home: '/root',
+    cpu: 9, chip: '2 luồng', temp: null, ram: [.8, 2], disk: [22, 40], net: [.4, .6] },
+  { id: 'old', name: 'Laptop cũ', kind: 'laptop', hue: 'mist', glow: '#8d9aa1', off: 'Tắt từ hôm qua', about: 'Linux Mint', address: '100.64.0.7', home: '/home/toi', disk: [180, 240] },
+  { id: 'tab', name: 'Máy tính bảng', kind: 'phone', hue: 'plum', glow: '#b58ae0', ping: 19, about: 'Android 14 · Connector', address: '100.64.0.8', home: '/sdcard',
+    cpu: 3, chip: '8 luồng', temp: 31, ram: [3.1, 6], disk: [71, 128], net: [0, 0], battery: 92 },
+]
+const query = new URLSearchParams(location.search)
+let machines = all.slice(0, Number(query.get('n')) || 3)
+// [from, to]: "from" holds a key that opens "to".
+let access = [['laptop', 'server'], ['redmi', 'server'], ['redmi', 'laptop'], ['laptop', 'redmi'], ['laptop', 'pc'], ['pc', 'server'], ['laptop', 'pi'], ['redmi', 'pi'], ['laptop', 'vps'], ['server', 'vps'], ['laptop', 'old'], ['tab', 'server'], ['laptop', 'tab']]
+const here = () => access.filter(pair => pair.every(id => machines.some(item => item.id === id)))
+const free = item => item.disk[1] - item.disk[0]
+const state = item => item.off || (item.ping ? item.ping + ' ms' : 'Máy này')
+const d = name => ({ name, directory: true })
+const f = (name, gb) => ({ name, size: gb })
+const files = {
+  pc: { '/home/toi': [d('Games'), d('Videos'), f('render.blend', 1.2)] }, pi: { '/home/pi': [d('home-assistant'), f('config.yaml', .00001)] }, vps: { '/root': [d('www'), d('logs')] }, old: { '/home/toi': [] }, tab: { '/sdcard': [d('DCIM'), d('Download'), d('Books')] },
+  laptop: { '/home/toi': [d('Documents'), d('Downloads'), d('Music'), d('Pictures'), d('Projects'), d('Videos'), f('bao-cao-cuoi-ky.pdf', .0042), f('du-lieu-thi-nghiem.zip', 18.4), f('ghi-chu.md', .000012), f('phim-gia-dinh.mp4', 3.6)],
+    '/home/toi/Projects': [d('connector'), d('luan-van'), f('README.md', .000004)], '/home/toi/Downloads': [f('cachyos.iso', 2.7), f('sach-ve-mang.pdf', .031)] },
+  server: { '/data/home': [d('anh'), d('backup'), d('database'), d('tai-lieu'), f('nhat-ky.txt', .00021)],
+    '/data/home/backup': [d('laptop-2026-12'), f('database-20-12.dump', .046)], '/data/home/anh': [d('2025'), d('2026')] },
+  redmi: { '/sdcard': [d('DCIM'), d('Documents'), d('Download'), d('Movies'), d('Music'), d('Pictures'), f('ban-ghi-am-lop-hoc.m4a', .087)],
+    '/sdcard/DCIM': [d('Camera'), d('Screenshots')], '/sdcard/Download': [f('ve-xe.pdf', .0009)] },
+}
+const machine = id => all.find(item => item.id === id)
+let selected = 'server', path = machine('server').home
+const picked = new Set()
+let tray = [{ name: 'du-lieu-thi-nghiem.zip', size: 18.4, from: 'laptop', path: '/home/toi', cut: false }, { name: 'Projects', directory: true, from: 'laptop', path: '/home/toi', cut: false }]
+let queue = [{ id: 1, name: 'phim-gia-dinh.mp4', from: 'laptop', to: 'redmi', part: .62, rate: .004, detail: 'còn 2 phút' }]
+let finished = [['ve-xe.pdf', 'Redmi A5 → Laptop', '09:12'], ['anh/2026', 'Redmi A5 → Home Server', '08:40'], ['sach-ve-mang.pdf', 'Laptop → Redmi A5', '08:15']]
+const backups = [['Database', 'Hôm qua, 21:04', 'server'], ['Ảnh của Redmi A5', '3 ngày trước', 'redmi'], ['Tài liệu của Laptop', 'Chưa có bản nào', 'laptop']]
+
+/* ---- Small talk with the user ---- */
+let toastTimer
+function message(text) { const toast = $('#toast'); toast.textContent = text; toast.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('on'), 2600) }
+const sheet = $('#sheet')
+// Files fly off only when the closing dialog no longer covers them.
+let sheetClosed = -1000
+sheet.querySelector('.circle').append(icon('X'))
+sheet.querySelector('.circle').onclick = () => sheet.close()
+sheet.onclick = event => { if (event.target === sheet) sheet.close() }
+function open(title, ...rows) { sheet.querySelector('h2').textContent = title; sheet.querySelector('.body').replaceChildren(...rows.filter(Boolean)); sheet.showModal() }
+const row = (name, label, action, className = '') => { const node = button('', () => { sheet.close(); sheetClosed = performance.now(); action() }, ('item ' + className).trim()); node.append(icon(name), element('span', 'grow', label)); return node }
+
+/* ---- The network as a model that can be turned ----
+   The machines stand on the squares of a floor. A square that is left over is where the next one goes. */
+const scene = { node: svg('svg', { class: 'scene', role: 'group', 'aria-label': 'Mô hình mạng. Kéo ngang để xoay.' }), yaw: Math.PI / 4, lift: {}, fall: {}, trace: 1, ripple: 1, spin: 0, hover: null }
+const TILT = .56, RISE = .84, STEP = 4.3
+const ORDER = ['server', 'laptop', 'redmi', 'pc', 'pi', 'vps', 'old', 'tab']
+
+function seats() {
+  const n = machines.length, wide = Math.ceil(Math.sqrt(n)), deep = Math.ceil(n / wide), middle = (x, y) => wide === 3 && deep === 3 && x === 1 && y === 1
+  const cells = []
+  for (let x = 0; x < wide; x++) for (let y = 0; y < deep; y++) cells.push([x, y])
+  // From the back to the front; the middle of nine is filled last, so that lines have room to cross.
+  cells.sort((a, b) => middle(...a) - middle(...b) || a[0] + a[1] - b[0] - b[1] || a[0] - b[0])
+  const at = cells.map(([x, y]) => [(x - (wide - 1) / 2) * STEP, (y - (deep - 1) / 2) * STEP])
+  const placed = [...machines].sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id)).map((item, i) => ({ item, id: item.id, at: at[i] }))
+  if (at[n]) placed.push({ id: 'add', at: at[n] })
+  return { placed, wide, deep }
+}
+
+function drawScene() {
+  const width = scene.node.clientWidth, height = scene.node.clientHeight
+  if (!width || !height) return
+  const { placed, wide, deep } = seats()
+  const reach = Math.hypot(wide - 1, deep - 1) / 2 * STEP
+  const s = Math.min(width / (2 * reach + 3.5), (height - 34) / (2 * reach * TILT + 2.75), 74)
+  const cx = width / 2, cy = height / 2 + .46 * s - 6
+  const cos = Math.cos(scene.yaw), sin = Math.sin(scene.yaw)
+  const night = document.documentElement.dataset.theme === 'dark'
+  const ink = (color, amount) => `color-mix(in srgb, ${color} ${amount}%, ${night ? '#15191d' : '#2c3a55'})`
+  const glass = night ? '#0a0d11' : '#101a30'
+  const turned = (x, y) => [x * cos - y * sin, x * sin + y * cos]
+  const project = (x, y, z = 0) => { const [a, b] = turned(x, y); return [cx + a * s, cy + b * s * TILT - z * s * RISE] }
+  const points = list => list.map(q => q.map(v => v.toFixed(1)).join()).join(' ')
+  const stroke = (list, color, w, extra = {}) => svg('polyline', { points: points(list), fill: 'none', stroke: color, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...extra })
+  // How much light a side gets that looks towards (x, y), or nothing when it looks away from the viewer.
+  const light = (x, y) => { const [a, b] = turned(x, y); return b > .001 ? 35 - 12 * a : null }
+  const out = [], names = []
+
+  const floor = svg('g', { stroke: '#fff', 'stroke-width': 1, opacity: night ? .12 : .18 })
+  const ex = (wide - 1) / 2 * STEP + 1.75, ey = (deep - 1) / 2 * STEP + 1.75, squares = n => Math.round(n * 2 / 1.1)
+  for (let i = 0; i <= squares(ex); i++) { const x = -ex + 2 * ex * i / squares(ex); floor.append(stroke([project(x, -ey), project(x, ey)], '#fff', 1)) }
+  for (let i = 0; i <= squares(ey); i++) { const y = -ey + 2 * ey * i / squares(ey); floor.append(stroke([project(-ex, y), project(ex, y)], '#fff', 1)) }
+  out.push(floor)
+
+  // Who may open whom. The arrow points at the machine that lets the other one in.
+  const spot = Object.fromEntries(placed.map(seat => [seat.id, seat.at]))
+  const tall = { laptop: [.95, 1.35], server: [1.05, 1.35], tower: [.96, 1.2], phone: [.45, 1.62] }
+  const hits = (q, room) => placed.filter(({ id, at }) => id !== 'add' && Math.max(Math.abs(q[0] - at[0]), Math.abs(q[1] - at[1])) < room)
+  const crowded = new Set()
+  const pairs = new Map()
+  for (const [from, to] of here()) { const key = [from, to].sort().join(); if (!pairs.has(key)) pairs.set(key, []); pairs.get(key).push([from, to]) }
+  for (const ways of [...pairs.values()].sort((a, b) => a[0].includes(selected) - b[0].includes(selected))) {
+    const [from, to] = ways[0], a = spot[from], b = spot[to], length = Math.hypot(b[0] - a[0], b[1] - a[1])
+    // Straight when the way is free, otherwise bent through the aisle between the platforms.
+    const route = bend => Array.from({ length: 61 }, (_, i) => { const t = i / 60, side = 2 * t * (1 - t) * bend; return [a[0] + (b[0] - a[0]) * t - (b[1] - a[1]) / length * side, a[1] + (b[1] - a[1]) * t + (b[0] - a[0]) / length * side] })
+    const cost = line => line.filter(q => hits(q, 1.4).some(({ id }) => id !== from && id !== to)).length
+    const line = [0, 4.4, -4.4].map(route).reduce((best, next) => cost(next) < cost(best) ? next : best)
+    const outside = (q, at) => Math.max(Math.abs(q[0] - at[0]), Math.abs(q[1] - at[1])) > 1.46 && Math.hypot(q[0] - at[0], q[1] - at[1]) > 1.62
+    // The end that lies behind a machine stops where the machine no longer hides it.
+    const seen = (q, id) => { const [x, y] = turned(q[0] - spot[id][0], q[1] - spot[id][1]), [w, h] = tall[machine(id).kind]; return y > 0 || Math.abs(x) > w + .1 || -y * TILT > h * RISE + .3 }
+    let part = line.filter(q => outside(q, a) && outside(q, b))
+    const open = part.filter(q => seen(q, from) && seen(q, to))
+    if (open.length > 9) part = open
+    if (part.length < 4) continue
+    const lit = ways[0].includes(selected), off = ways[0].some(id => machine(id).off)
+    // A line of the chosen machine grows out of it; the arrows come when it has arrived.
+    const grown = lit ? scene.trace : scene.dawn ?? 1, count = Math.round(part.length * Math.max(0, grown))
+    const shown = to === selected ? part.slice(-count) : part.slice(0, count)
+    if (count < 2) continue
+    const drawn = shown.map(q => project(...q)), group = svg('g', { opacity: lit ? 1 : .32 })
+    if (lit) group.append(stroke(drawn, '#fff', 7, { opacity: .16 }))
+    group.append(stroke(drawn, '#fff', lit ? 2 : 1.5, off ? { 'stroke-dasharray': '2 6' } : {}))
+    if (grown > .97) for (const [, target] of ways) {
+      const path = target === to ? part : [...part].reverse(), [x, y] = path.at(-1), [px, py] = path.at(-4)
+      const l = Math.hypot(x - px, y - py), ux = (x - px) / l, uy = (y - py) / l
+      group.append(stroke([project(x - ux * .3 + uy * .2, y - uy * .3 - ux * .2), project(x, y), project(x - ux * .3 - uy * .2, y - uy * .3 + ux * .2)], '#fff', lit ? 2.2 : 1.5))
+    }
+    out.push(group)
+    // A line that leaves towards the viewer runs where the name would be.
+    for (const [id, q] of [[from, part[0]], [to, part.at(-1)]]) { const [x, y] = turned(q[0] - spot[id][0], q[1] - spot[id][1]); if (y > 0 && Math.abs(x) < .85) crowded.add(id) }
+  }
+
+  // One soft ring runs over the floor from the machine that was just chosen.
+  if (scene.ripple < 1 && spot[selected]) {
+    const [x, y] = spot[selected], t = 1 - (1 - scene.ripple) ** 3, size = 1.3 + t * 1.9
+    const wave = Array.from({ length: 49 }, (_, i) => { const a = i / 24 * Math.PI, c = Math.cos(a), d = Math.sin(a), k = size / (Math.abs(c) ** 4 + Math.abs(d) ** 4) ** .25; return project(x + c * k, y + d * k) })
+    out.push(stroke(wave, machine(selected).glow, 7, { opacity: (1 - t) * .4 }), stroke(wave, '#fff', 1.5, { opacity: (1 - t) * .8 }))
+  }
+
+  const depth = seat => turned(...seat.at)[1]
+  for (const { id, item, at: [X, Y] } of placed.sort((a, b) => depth(a) - depth(b))) {
+    const up = scene.lift[id]?.at || 0, drop = scene.fall[id], z = .16 + up * .26 + (drop?.at || 0), glow = item?.glow || '#ffffff'
+    const p = (u, v, h = 0) => project(X + u, Y + v, z + h)
+    const face = (list, fill, line = '#ffffff80') => svg('polygon', { points: points(list.map(q => p(...q))), fill, stroke: line, 'stroke-linejoin': 'round' })
+    const plate = (r, h) => [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]].flatMap(([a, b, q]) => Array.from({ length: 7 }, (_, i) => { const t = (q + i / 6) * Math.PI / 2; return [a * (r - .42) + Math.cos(t) * .42, b * (r - .42) + Math.sin(t) * .42, h] }))
+    const group = svg('g', { class: 'device', tabindex: 0, role: 'button', 'data-id': id, 'aria-label': item?.name || 'Thêm máy' })
+    if (drop) group.setAttribute('opacity', Math.min(1, Math.max(0, 1 - drop.at / 2.2)))
+    out.push(group)
+    const label = (text, top) => {
+      const above = crowded.has(id), [ax, ay] = turned(X, Y)
+      const name = svg('text', { x: cx + ax * s, y: above ? cy + ay * s * TILT - (z + top) * s * RISE - 8 : cy + (ay + 1.66) * s * TILT + 20 })
+      name.textContent = text
+      if (drop) name.setAttribute('opacity', Math.min(1, Math.max(0, 1 - drop.at)))
+      names.push(name)
+    }
+    if (!item) {
+      const [a, b] = [[.24, 0], [0, .34]].map(([x, y]) => [x * cos + y * sin, y * cos - x * sin])
+      group.append(svg('polygon', { points: points(plate(1.05, -z).map(q => p(...q))), fill: '#ffffff14', stroke: '#ffffffa6', 'stroke-dasharray': '4 5' }),
+        ...[a, b].map(([u, v]) => stroke([p(-u, -v, -z), p(u, v, -z)], '#fff', 2)))
+      label('Thêm máy', 0)
+      continue
+    }
+    const solid = (u, v, w, h, low, high, line) => [
+      ...[[1, 0], [0, 1], [-1, 0], [0, -1]].flatMap(([a, b]) => {
+        const amount = light(a, b)
+        if (amount === null) return []
+        const ends = a ? [[u + a * w, v - h], [u + a * w, v + h]] : [[u - w, v + b * h], [u + w, v + b * h]]
+        return [face([[...ends[0], low], [...ends[1], low], [...ends[1], high], [...ends[0], high]], ink(glow, amount), line)]
+      }),
+      face([[u - w, v - h, high], [u + w, v - h, high], [u + w, v + h, high], [u - w, v + h, high]], ink(glow, 72), line)]
+    const front = light(0, 1) !== null
+    const onV = (u0, u1, v, low, high, fill) => face([[u0, v, low], [u1, v, low], [u1, v, high], [u0, v, high]], fill, 'none')
+
+    const shade = svg('polygon', { points: points(plate(1.36 + up * .16, -z).map(q => p(...q))), fill: up > .5 ? glow : '#0b1526', opacity: Math.min(.7, .2 + Math.max(0, up) * .4) })
+    shade.style.filter = 'blur(7px)'
+    group.append(shade)
+    const rim = plate(1.3, 0)
+    rim.forEach(([u, v], i) => {
+      const [u2, v2] = rim[(i + 1) % rim.length], l = Math.hypot(u2 - u, v2 - v)
+      if (l < .001) return
+      const amount = light((v2 - v) / l, (u - u2) / l)
+      if (amount !== null) group.append(face([[u, v, 0], [u2, v2, 0], [u2, v2, -.16], [u, v, -.16]], ink(glow, amount), ink(glow, amount)))
+    })
+    group.append(face(rim, ink(glow, item.off ? 34 : 60), up > .5 ? '#fffffff2' : '#ffffff66'))
+
+    let top = 1.9
+    if (item.kind === 'laptop') {
+      const lid = (v, h) => [-.52 - .4 * h, v, .1 + 1.12 * h]
+      group.append(...solid(.12, 0, .62, .86, 0, .09),
+        face([[-.32, -.68, .092], [.24, -.68, .092], [.24, .68, .092], [-.32, .68, .092]], '#ffffff38', 'none'),
+        face([[.36, -.24, .092], [.62, -.24, .092], [.62, .24, .092], [.36, .24, .092]], '#ffffff4d', 'none'))
+      const corners = [lid(-.86, 0), lid(.86, 0), lid(.86, 1), lid(-.86, 1)], q = corners.map(c => p(...c))
+      const looks = q.reduce((sum, [x, y], i) => { const [x2, y2] = q[(i + 1) % 4]; return sum + x * y2 - x2 * y }, 0) > 0
+      group.append(face(corners, ink(glow, looks ? 78 : 48), '#ffffffa6'))
+      if (looks) {
+        group.append(face([lid(-.77, .07), lid(.77, .07), lid(.77, .93), lid(-.77, .93)], glass, 'none'))
+        if (!item.off) for (const [h, l] of [[.76, .55], [.56, .85], [.36, .4]]) group.append(stroke([p(...lid(.6, h)), p(...lid(.6 - l * 1.2, h))], glow, s * .035))
+      }
+    } else if (item.kind === 'server') {
+      for (let i = 0; i < 3; i++) {
+        const low = i * .46
+        group.append(...solid(0, 0, .8, .68, low, low + .39))
+        if (!front) continue
+        group.append(onV(-.7, .7, .682, low + .09, low + .3, glass))
+        const [lx, ly] = p(-.54, .684, low + .195)
+        group.append(svg('circle', { cx: lx, cy: ly, r: s * .045, fill: item.off ? '#ffffff59' : '#b6ffd6' }), stroke([p(-.24, .684, low + .195), p(.54, .684, low + .195)], '#ffffff80', s * .03, { 'stroke-dasharray': `${s * .02} ${s * .09}` }))
+      }
+      top = 1.75
+    } else if (item.kind === 'tower') {
+      group.append(...solid(0, 0, .52, .84, 0, 1.3))
+      if (light(1, 0) !== null) {
+        const side = (v, h) => p(.522, v, h), ring = (v, h, r) => Array.from({ length: 25 }, (_, i) => side(v + Math.cos(i / 12 * Math.PI) * r, h + Math.sin(i / 12 * Math.PI) * r))
+        group.append(face([[.522, -.7, .12], [.522, .7, .12], [.522, .7, 1.18], [.522, -.7, 1.18]], glass, 'none'), stroke(ring(0, .65, .36), glow, s * .045), stroke(ring(0, .65, .12), glow, s * .045))
+      }
+    } else {
+      group.append(...solid(0, 0, .5, .09, 0, 1.62))
+      if (front) {
+        group.append(onV(-.43, .43, .092, .08, 1.54, glass))
+        if (!item.off) {
+          for (const [h, w] of [[1.3, .5], [1.12, .32]]) group.append(stroke([p(-.3, .094, h), p(-.3 + w, .094, h)], glow, s * .04))
+          for (const u of [-.32, -.08, .16]) for (const h of [.26, .5]) group.append(onV(u, u + .16, .094, h, h + .16, glow))
+        }
+      } else group.append(face([[.12, -.092, 1.2], [.36, -.092, 1.2], [.36, -.092, 1.48], [.12, -.092, 1.48]], glass, '#ffffff66'))
+      top = 1.75
+    }
+    label(item.name, top)
+  }
+  out.push(svg('g', { 'pointer-events': 'none' }, ...names))
+  scene.node.setAttribute('viewBox', `0 0 ${width} ${height}`)
+  const focused = scene.node.contains(document.activeElement) && document.activeElement.dataset.id
+  scene.node.replaceChildren(...out)
+  if (focused) scene.node.querySelector(`[data-id='${focused}']`)?.focus({ preventScroll: true })
+}
+
+/** One loop moves the whole model, and it sleeps as soon as nothing moves any more. */
+let running, clock
+function wake() { if (!running) { clock = performance.now(); running = requestAnimationFrame(tick) } }
+function tick(time) {
+  const dt = Math.min(.032, (time - clock) / 1000)
+  let busy = false
+  clock = time
+  const spring = (body, goal, k, c) => {
+    body.speed += ((goal - body.at) * k - body.speed * c) * dt
+    body.at += body.speed * dt
+    if (Math.abs(goal - body.at) + Math.abs(body.speed) * .1 < .004) { body.at = goal; body.speed = 0 } else busy = true
+  }
+  for (const item of machines) spring(scene.lift[item.id] ||= { at: 0, speed: 0 }, item.id === selected ? 1 : item.id === scene.hover ? .34 : 0, 300, 19)
+  for (const [id, body] of Object.entries(scene.fall)) {
+    if (time < body.from) { busy = true; continue }
+    spring(body, 0, 210, 17)
+    if (body.at === 0 && !body.speed) delete scene.fall[id]
+  }
+  const run = (name, seconds) => { if (scene[name] < 1) { scene[name] = Math.min(1, scene[name] + dt / seconds); busy = true } }
+  run('trace', .34); run('ripple', .7)
+  if (scene.dawn < 1) run('dawn', .5)
+  // After a throw the model turns on and slows down by itself.
+  if (!turn && Math.abs(scene.spin) > .02) { scene.yaw += scene.spin * dt; scene.spin *= Math.exp(-3.6 * dt); busy = true }
+  drawScene()
+  running = busy ? requestAnimationFrame(tick) : 0
+}
+function settle(jump) {
+  if (!jump && !still()) { scene.trace = 0; scene.ripple = 0; return wake() }
+  for (const item of machines) scene.lift[item.id] = { at: item.id === selected ? 1 : 0, speed: 0 }
+  scene.trace = scene.ripple = 1
+  scene.fall = {}
+  drawScene()
+}
+/** The machines come down onto the floor one after the other, then the lines run between them. */
+function arrive() {
+  const now = performance.now()
+  if (calm.matches) return
+  seats().placed.forEach(({ id }, i) => { scene.fall[id] = { at: 2.2, speed: 0, from: now + 220 + i * 95 } })
+  scene.trace = scene.dawn = -(.22 + machines.length * .095 + .25) / .34
+  wake()
+}
+let turn
+scene.node.addEventListener('pointerdown', event => { scene.spin = 0; turn = { x: event.clientX, yaw: scene.yaw, id: event.target.closest('.device')?.dataset.id, moved: false, last: event.clientX, time: event.timeStamp, speed: 0 } })
+addEventListener('pointermove', event => {
+  if (!turn) return
+  const distance = event.clientX - turn.x
+  if (!turn.moved && Math.abs(distance) < 5) return
+  turn.moved = true
+  scene.node.classList.add('turning')
+  const dt = Math.max(1, event.timeStamp - turn.time) / 1000
+  turn.speed = turn.speed * .6 - (event.clientX - turn.last) * .008 / dt * .4
+  turn.last = event.clientX; turn.time = event.timeStamp
+  scene.yaw = turn.yaw - distance * .008
+  if (!running) drawScene()
+})
+addEventListener('pointerup', event => {
+  const ended = turn
+  turn = null
+  scene.node.classList.remove('turning')
+  if (!ended) return
+  if (!ended.moved) { if (ended.id) press(ended.id); return }
+  if (!calm.matches && event.timeStamp - ended.time < 60) { scene.spin = Math.max(-5, Math.min(5, ended.speed)); wake() }
+})
+addEventListener('pointercancel', () => { turn = null; scene.node.classList.remove('turning') })
+scene.node.addEventListener('pointerover', event => {
+  const id = event.pointerType === 'mouse' && !turn ? event.target.closest('.device')?.dataset.id || null : null
+  if (id !== scene.hover && !calm.matches) { scene.hover = id; wake() }
+})
+scene.node.addEventListener('pointerleave', () => { if (scene.hover) { scene.hover = null; wake() } })
+scene.node.addEventListener('keydown', event => {
+  if (['Enter', ' '].includes(event.key) && event.target.dataset.id) { event.preventDefault(); press(event.target.dataset.id) }
+  if (['ArrowLeft', 'ArrowRight'].includes(event.key)) { scene.yaw += event.key === 'ArrowLeft' ? .15 : -.15; drawScene() }
+})
+const press = id => id === 'add' ? addMachine() : choose(id)
+new ResizeObserver(drawScene).observe(scene.node)
+
+/* ---- Actions ---- */
+function choose(id) { if (id === selected) return; selected = id; path = machine(id).home; picked.clear(); render(); settle() }
+function addMachine() { open('Thêm máy', element('p', '', 'Trên máy mới, chạy connector pair hoặc bật "Cho phép máy khác kết nối" trong Connector, rồi dán mã vào đây.'), Object.assign(element('input'), { placeholder: 'Mã ghép máy' }), button('Ghép máy', () => sheet.close(), 'solid full')) }
+const list = () => files[selected][path] ||= []
+const rowsOf = names => [...panels.folder.querySelectorAll('.line')].filter(line => names.includes(line.dataset.name))
+const flying = line => { const item = list().find(file => file.name === line.dataset.name); return filePicture([item]) }
+function take(names, cut) {
+  arriving = hop(rowsOf(names), flying, panels.tray, performance.now() - sheetClosed < 80 ? 130 : 0)
+  tray = names.map(name => ({ ...list().find(file => file.name === name), from: selected, path, cut }))
+  picked.clear(); render()
+  message((cut ? 'Đã cắt ' : 'Đã sao chép ') + (names.length === 1 ? names[0] : names.length + ' mục') + '. Mở nơi cần đến rồi dán.')
+}
+/** How long a new row in the tray waits for the file that is still in the air. */
+let arriving = 0
+/** Files that are dropped on the tray join what is there already, from any machine and folder. */
+function collect(names) {
+  const known = item => tray.some(other => other.name === item.name && other.from === selected && other.path === path)
+  const fresh = names.map(name => list().find(file => file.name === name)).filter(item => item && !known(item))
+  tray.push(...fresh.map(item => ({ ...item, from: selected, path, cut: false })))
+  picked.clear(); render()
+  message(fresh.length ? 'Đã thêm ' + (fresh.length === 1 ? fresh[0].name : fresh.length + ' mục') + ' vào khay' : 'Đã có sẵn trong khay')
+}
+function paste(to = selected, folder = path) {
+  if (!tray.length) return
+  for (const item of tray) queue.push({ id: Math.random(), name: item.name, from: item.from, to, folder, part: 0, rate: item.directory ? .06 : Math.max(.02, .12 / Math.max(1, item.size)), item, detail: 'đang chuyển' })
+  // A cut goes once; a copy may be pasted again somewhere else.
+  tray = tray.filter(item => !item.cut)
+  render()
+}
+/** Files that just came in: their row gets one sweep of light. */
+const landed = new Set()
+function done(job) {
+  if (!job.item) return
+  const target = files[job.to][job.folder] ||= []
+  let name = job.name
+  for (let n = 2; target.some(file => file.name === name); n++) name = job.name.replace(/(\.[^.]+)?$/, ` (${n})$1`)
+  landed.add(job.to + job.folder + '/' + name)
+  target.push({ name, size: job.item.size, directory: job.item.directory })
+  target.sort((a, b) => !!b.directory - !!a.directory || a.name.localeCompare(b.name))
+  if (job.item.cut) files[job.from][job.item.path] = files[job.from][job.item.path].filter(file => file.name !== job.name)
+}
+setInterval(() => {
+  let ended = false
+  for (const job of queue) if (!job.paused && job.part < 1) { job.part = Math.min(1, job.part + job.rate); if (job.part === 1) { done(job); finished.unshift([job.name, machine(job.from).name + ' → ' + machine(job.to).name, new Date().toTimeString().slice(0, 5)]); ended = true } }
+  if (ended) { queue = queue.filter(job => job.part < 1); drawFolder() }
+  if (ended) drawQueue(); else tickQueue()
+}, 400)
+
+function manage(file) {
+  const one = [file.name]
+  open(file.name,
+    file.directory && row('Folder', 'Mở thư mục', () => go(path + '/' + file.name), 'strong'),
+    row('Copy', 'Sao chép', () => take(one, false)), row('Scissors', 'Cắt', () => take(one, true)),
+    row('Pencil', 'Đổi tên', () => {}), row('Trash2', 'Chuyển vào thùng rác', () => { files[selected][path] = list().filter(item => item !== file); drawFolder() }, 'red'))
+}
+const go = to => { path = to; picked.clear(); drawFolder(); drawTray() }
+
+/* ---- Panels ---- */
+const panels = {}
+function drawDetail() {
+  const item = machine(selected), incoming = here().filter(([, to]) => to === selected)
+  const stat = (title, value, part) => box('div', 'stat', box('div', 'between', element('h3', '', title), element('small', part >= .9 && title !== 'Pin' ? 'high' : '', value)), meter(part))
+  const share = ([used, total]) => used / total
+  const rate = mb => mb >= 1 ? mb.toFixed(1) + ' MB/s' : Math.round(mb * 1000) + ' KB/s'
+  const revoke = from => open('Gỡ quyền của ' + machine(from).name + '?', element('p', '', machine(from).name + ' sẽ không vào được ' + item.name + ' nữa, cho tới khi ghép lại.'),
+    button('Gỡ quyền', () => { sheet.close(); access = access.filter(([a, b]) => a !== from || b !== selected); drawDetail(); drawScene() }, 'danger full'))
+  const other = panels.detail.machine !== selected
+  panels.detail.machine = selected
+  runMeters(panels.detail, () => panels.detail.replaceChildren(...[
+    box('div', 'who', box('div', 'between', element('h2', 'clip', item.name), element('small', '', state(item))), element('small', 'clip', item.about + ' · ' + item.address)),
+    box('div', 'facts', ...[
+      item.cpu == null ? null : stat('CPU', item.cpu + '%' + (item.temp ? ' · ' + item.temp + ' °C' : ''), item.cpu / 100),
+      item.ram && stat('RAM', item.ram[0] + ' / ' + item.ram[1] + ' GB', share(item.ram)),
+      stat('Bộ nhớ', 'Trống ' + free(item) + ' GB', share(item.disk)),
+      item.battery && stat('Pin', item.battery + '%' + (item.plugged ? ' · sạc' : ''), item.battery / 100)].filter(Boolean)),
+    item.net && box('div', 'between', element('h3', '', 'Mạng'), element('small', '', '↓ ' + rate(item.net[0]) + '   ↑ ' + rate(item.net[1]))),
+    box('div', 'keys', box('div', 'between', element('h3', '', 'Máy được phép vào'), element('small', '', incoming.length ? '' : 'Chưa có')),
+      ...incoming.map(([from]) => box('div', 'line', box('div', 'item', icon('KeyRound'), element('span', 'grow', machine(from).name), element('small', '', state(machine(from)))),
+        iconButton('X', 'Gỡ quyền của ' + machine(from).name, () => revoke(from)))))].filter(Boolean)))
+  if (other && !still()) [...panels.detail.children].forEach((part, i) => enter(part, { y: 6, delay: i * 28, duration: 220 }))
+}
+function drawCards() {
+  const stat = (label, value, unit, part, className = '') => box('span', 'stat ' + className, element('small', part >= .9 && label !== 'Pin' ? 'high' : '', label), box('span', 'value', element('b', 'dot', String(value)), element('small', '', unit)), meter(part))
+  const cards = machines.map(item => {
+    const hit = button('', () => choose(item.id), 'hit')
+    hit.append(box('span', 'between', element('span', 'name clip', item.name), element('span', 'quiet', state(item))),
+      box('span', 'stats',
+        item.off ? null : stat('CPU', item.cpu, '%', item.cpu / 100, 'more'),
+        item.off ? null : stat('RAM', Math.round(item.ram[0] / item.ram[1] * 100), '%', item.ram[0] / item.ram[1], 'more'),
+        stat('Trống', free(item), 'GB', item.disk[0] / item.disk[1]),
+        item.battery ? stat('Pin', item.battery, '%', item.battery / 100) : null))
+    const card = box('article', 'blob aura ' + item.hue, hit)
+    card.setAttribute('aria-current', String(item.id === selected))
+    card.ondragover = event => { if (item.id === selected || item.off) return; event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; card.classList.add('over') }
+    card.ondragleave = event => card.contains(event.relatedTarget) || card.classList.remove('over')
+    card.ondrop = event => { event.preventDefault(); card.classList.remove('over'); if (item.id === selected || item.off) return; const names = JSON.parse(event.dataTransfer.getData('text')), kept = tray; take(names, false); paste(item.id, item.home); tray = kept; render(); message('Đang chép sang ' + item.name) }
+    return card
+  })
+  // With an odd number of machines the free place in the grid is where the next one goes.
+  if (machines.length % 2) { const add = Object.assign(button('', addMachine, 'add'), { title: 'Thêm máy' }); add.append(icon('Plus')); cards.push(add) }
+  const rows = Math.ceil(cards.length / 2)
+  panels.cards.style.setProperty('--rows', rows)
+  panels.column.dataset.rows = rows
+  panels.cards.replaceChildren(...cards)
+  placeRing(panels.cards)
+}
+/** What hangs under the pointer while files are dragged: a folder or a sheet of paper, not a cut-out of the row. */
+function filePicture(items) {
+  const [first] = items, many = items.length > 1
+  const folder = [['path', { d: 'M6 14a6 6 0 0 1 6-6h13.5a6 6 0 0 1 4.4 1.9l3 3.2a6 6 0 0 0 4.4 1.9H60a6 6 0 0 1 6 6v29a6 6 0 0 1-6 6H12a6 6 0 0 1-6-6z', fill: '#4f7fb0' }],
+    ['path', { d: 'M6 27a5 5 0 0 1 5-5h50a5 5 0 0 1 5 5v23a6 6 0 0 1-6 6H12a6 6 0 0 1-6-6z', fill: '#8fc0e6' }], ['path', { d: 'M9 25.5h54', stroke: '#ffffffb3', 'stroke-width': 1.5, 'stroke-linecap': 'round' }]]
+  const paper = [['path', { d: 'M17 9a5 5 0 0 1 5-5h20l14 14v37a5 5 0 0 1-5 5H22a5 5 0 0 1-5-5z', fill: '#fcfdfd' }], ['path', { d: 'M42 4l14 14H46a4 4 0 0 1-4-4z', fill: '#b9cbd8' }],
+    ...[[29, 47], [37, 47], [45, 39]].map(([y, x]) => ['path', { d: `M26 ${y}H${x}`, stroke: '#7e95a5', 'stroke-width': 2.4, 'stroke-linecap': 'round' }])]
+  const picture = (item, extra = {}) => svg('g', extra, ...(item.directory ? folder : paper).map(([tag, attributes]) => svg(tag, attributes)))
+  const drawing = svg('svg', { width: 80, height: 70, viewBox: '0 -2 80 70' })
+  if (many) drawing.append(picture(items[1], { transform: 'rotate(9 40 34) translate(8 -1)', opacity: .75 }))
+  drawing.append(picture(first))
+  return drawing
+}
+function dragPicture(items) {
+  const [first] = items, many = items.length > 1
+  const ghost = box('div', 'ghost', filePicture(items), element('span', 'clip', many ? items.length + ' mục' : first.name), many ? element('b', '', String(items.length)) : null)
+  document.body.append(ghost)
+  return ghost
+}
+function drawFolder() {
+  const item = machine(selected), entries = list(), parts = path.split('/').filter(Boolean)
+  const up = iconButton('ArrowUp', 'Lên một cấp', () => go(path.slice(0, path.lastIndexOf('/'))))
+  up.disabled = path === item.home
+  const folders = entries.filter(file => file.directory).length
+  const names = [...picked]
+  const head = names.length
+    ? box('div', 'head', iconButton('X', 'Bỏ chọn', () => { picked.clear(); drawFolder() }), box('div', 'grow', element('h2', 'clip', 'Đã chọn ' + names.length + ' mục'), element('small', '', item.name)),
+        iconButton('Copy', 'Sao chép (Ctrl+C)', () => take(names, false)), iconButton('Scissors', 'Cắt (Ctrl+X)', () => take(names, true)),
+        iconButton('Trash2', 'Chuyển vào thùng rác', () => { files[selected][path] = entries.filter(file => !picked.has(file.name)); picked.clear(); drawFolder() }))
+    : box('div', 'head', up, box('div', 'grow', element('h2', 'clip', path === item.home ? item.name : parts.at(-1)), element('small', '', folders + ' thư mục · ' + (entries.length - folders) + ' tệp')),
+        iconButton('ClipboardPaste', 'Dán vào đây (Ctrl+V)', () => paste()), iconButton('House', 'Thư mục nhà', () => go(item.home), 'circle spare'), iconButton('FolderPlus', 'Thư mục mới', () => {}, 'circle spare'), iconButton('Upload', 'Tải tệp lên', () => {}, 'circle spare'), iconButton('Ellipsis', 'Thêm', () => {}))
+  if (!names.length) head.children[2].disabled = !tray.length
+  const crumbs = element('nav', 'crumbs')
+  crumbs.append(button('~', () => go(item.home), 'crumb'))
+  path.slice(item.home.length).split('/').filter(Boolean).forEach((name, i, all) => crumbs.append(icon('ChevronRight'), button(name, () => go(item.home + '/' + all.slice(0, i + 1).join('/')), 'crumb')))
+  const lines = entries.map(file => {
+    const on = picked.has(file.name)
+    const toggle = () => { on ? picked.delete(file.name) : picked.add(file.name); drawFolder() }
+    const pick = box('span', 'pick', icon(on ? 'Check' : file.directory ? 'Folder' : 'File'))
+    pick.title = 'Chọn'
+    const entry = button('', event => event.ctrlKey || picked.size || event.target.closest('.pick') ? toggle() : file.directory ? go(path + '/' + file.name) : manage(file), 'entry')
+    entry.append(pick, element('span', 'grow', file.name))
+    if (!file.directory) entry.append(element('small', '', size(file.size)))
+    const line = box('div', 'line' + (on ? ' picked' : ''), entry,
+      iconButton('Ellipsis', 'Quản lý ' + file.name, () => manage(file)))
+    keyed(line, 'file:' + selected + path + '/' + file.name)
+    line.dataset.name = file.name
+    if (landed.delete(selected + path + '/' + file.name)) line.classList.add('landed')
+    line.classList.toggle('leaving', tray.some(t => t.cut && t.from === selected && t.path === path && t.name === file.name))
+    line.draggable = true
+    line.ondragstart = event => {
+      const taken = on ? names : [file.name], ghost = dragPicture(entries.filter(item => taken.includes(item.name)))
+      event.dataTransfer.setData('text', JSON.stringify(taken))
+      event.dataTransfer.effectAllowed = 'copy'
+      event.dataTransfer.setDragImage(ghost, ghost.offsetWidth / 2, 42)
+      // The browser takes its picture now; after that the drawing is no longer needed.
+      setTimeout(() => { ghost.remove(); panels.folder.querySelectorAll('.line').forEach((row, i) => row.classList.toggle('held', taken.includes(entries[i]?.name))) })
+    }
+    line.ondragend = () => panels.folder.querySelectorAll('.held').forEach(row => row.classList.remove('held'))
+    line.oncontextmenu = event => { event.preventDefault(); manage(file) }
+    return line
+  })
+  const place = selected + path, moved = panels.folder.place !== place, was = panels.folder.place || ''
+  // In the same folder rows glide; another folder comes in from the side it lies on.
+  if (moved) lines.forEach(line => { delete line.dataset.key })
+  const entriesBox = box('div', 'entries', ...(lines.length ? lines : [element('p', 'none', 'Thư mục trống.')]))
+  if (moved) panels.folder.querySelectorAll('[data-key]').forEach(line => { delete line.dataset.key })
+  redraw(panels.folder, [head, crumbs, entriesBox])
+  if (moved) {
+    lines.forEach((line, i) => keyed(line, 'file:' + place + '/' + entries[i].name))
+    const x = place.startsWith(was + '/') ? 22 : was.startsWith(place + '/') ? -22 : 0
+    if (!still()) lines.slice(0, 12).forEach((line, i) => enter(line, { x, y: x ? 0 : 10, delay: i * 16, duration: 220 }))
+    panels.folder.place = place
+  }
+}
+function drawTray() {
+  const where = path === machine(selected).home ? machine(selected).name : path.split('/').at(-1)
+  const sources = new Set(tray.map(item => item.from)), total = tray.reduce((sum, item) => sum + (item.size || 0), 0)
+  const count = tray.length === 1 ? tray[0].name : tray.length + ' mục'
+  const send = button('Dán', () => paste(), 'solid')
+  send.prepend(icon('ClipboardPaste'))
+  send.title = 'Dán vào ' + where + ' (Ctrl+V)'
+  panels.tray.dataset.count = tray.length
+  follow(panels.queue, () => redraw(panels.tray, [
+    box('div', 'between', element('h2', '', 'Khay'), tray.length ? iconButton('Trash2', 'Bỏ hết khỏi khay', () => { tray = []; render() }) : null),
+    tray.length ? box('div', 'entries', ...tray.map(item => keyed(box('div', 'line', box('div', 'item use', icon(item.cut ? 'Scissors' : item.directory ? 'Folder' : 'File'), box('span', 'grow', element('span', 'clip', item.name), element('small', 'clip', (item.cut ? 'Cắt từ ' : 'Chép từ ') + machine(item.from).name)), element('small', '', item.directory ? '' : size(item.size))),
+      iconButton('X', 'Bỏ ' + item.name + ' khỏi khay', () => { tray = tray.filter(other => other !== item); render() })), 'tray:' + item.from + item.path + '/' + item.name))) : box('p', 'none', icon('Download'), element('span', '', 'Kéo tệp và thư mục vào đây')),
+    tray.length ? box('div', 'between foot', element('small', '', tray.length + ' mục' + (total ? ' · ' + size(total) : '')), send) : null,
+    tray.length ? box('div', 'brief', icon(tray[0].cut ? 'Scissors' : 'Copy'), box('span', 'grow', element('span', 'clip', count), element('small', '', 'từ ' + (sources.size === 1 ? machine(tray[0].from).name : sources.size + ' máy'))),
+      iconButton('X', 'Bỏ hết khỏi khay', () => { tray = []; render() }), button('Dán', () => paste(), 'solid')) : null].filter(Boolean), { delay: arriving }))
+  arriving = 0
+}
+function drawQueue() {
+  const row = job => {
+    const detail = element('small', 'clip'), value = element('b'), use = box('div', 'item use', box('span', 'grow', element('span', 'clip', job.name), detail), value)
+    job.show = () => {
+      detail.textContent = machine(job.from).name + ' → ' + machine(job.to).name + ' · ' + (job.paused ? 'tạm dừng' : job.detail)
+      value.textContent = Math.round(job.part * 100) + '%'
+      use.style.setProperty('--part', job.part.toFixed(3))
+    }
+    job.show()
+    return keyed(box('div', 'line', use, iconButton(job.paused ? 'Play' : 'Pause', job.paused ? 'Tiếp tục' : 'Tạm dừng', () => { job.paused = !job.paused; drawQueue() }), iconButton('X', 'Hủy', () => { queue = queue.filter(other => other !== job); drawQueue() })), 'job:' + job.id)
+  }
+  redraw(panels.queue, [box('div', 'between', element('h2', '', 'Đang chuyển')),
+    queue.length ? box('div', 'entries', ...queue.map(row)) : element('p', 'none', 'Không có gì đang chuyển.'),
+    keyed(box('div', 'between', element('h2', '', 'Đã xong hôm nay')), 'done'),
+    box('div', 'entries', ...finished.map(([name, way, time]) => keyed(box('div', 'line', box('div', 'item use', box('span', 'grow', element('span', 'clip', name), element('small', 'clip', way)), element('small', '', time))), 'done:' + name + way + time)))])
+}
+/** Between two drawings only the numbers change, so that the bars can run without a break. */
+const tickQueue = () => queue.forEach(job => job.show?.())
+function drawBackups() {
+  redraw(panels.backups, [box('div', 'between', element('h2', '', 'Sao lưu'), element('small', '', 'về Home Server')),
+    box('div', 'entries', ...backups.map(item => box('div', 'line', box('div', 'item use', box('span', 'grow', element('span', 'clip', item[0]), element('small', 'clip', item[1]))),
+      iconButton('Upload', 'Sao lưu ' + item[0] + ' ngay', () => { item[1] = 'Vừa xong'; drawBackups(); message('Đã sao lưu ' + item[0]) }))))])
+}
+function render() { panels.about.textContent = machines.filter(item => !item.off).length + ' trên ' + machines.length + ' máy đang bật · nối qua Tailscale'; drawDetail(); drawCards(); drawFolder(); drawTray(); drawQueue(); drawBackups() }
+
+/* ---- Page ---- */
+panels.detail = element('div', 'detail')
+panels.cards = element('div', 'grid')
+panels.folder = element('section', 'panel folder aura steel')
+panels.column = box('div', 'column', panels.cards, panels.folder)
+panels.tray = element('section', 'panel tray aura ember')
+panels.queue = element('section', 'panel queue aura dusk')
+panels.backups = element('section', 'panel backups aura plum')
+panels.tray.ondragover = event => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; panels.tray.classList.add('over') }
+panels.tray.ondragleave = event => panels.tray.contains(event.relatedTarget) || panels.tray.classList.remove('over')
+panels.tray.ondrop = event => { event.preventDefault(); panels.tray.classList.remove('over'); collect(JSON.parse(event.dataTransfer.getData('text'))) }
+const theme = () => { const root = document.documentElement; root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'; drawScene() }
+// Only for this draft: try the page with more machines.
+const draft = box('div', 'segment draft', element('small', '', 'Thử số máy'), ...[3, 5, 6, 8].map(count => {
+  const item = button(String(count), () => { machines = all.slice(0, count); if (!machines.some(m => m.id === selected)) { selected = 'server'; path = machine('server').home } mark(); render(); settle(true) })
+  item.dataset.count = count
+  return item
+}))
+const mark = () => draft.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', String(Number(item.dataset.count) === machines.length)))
+mark()
+const logo = Object.assign(element('img', 'logo'), { src: '../ui/logo.webp', alt: '', width: 50 })
+$('#dashboard').append(
+  box('header', 'hello', logo, box('div', 'grow', panels.about = element('span', 'about'), element('h1', 'clip', 'Mạng của tôi')),
+    draft, box('div', 'actions', iconButton('ArrowLeft', 'Về trang máy', () => message('Về trang của một máy')), iconButton('RefreshCw', 'Làm mới', () => message('Đã làm mới'), 'circle spare'), iconButton('Settings2', 'Đổi sáng / tối (bản nháp)', event => lens(event.currentTarget, theme)))),
+  box('div', 'board',
+    box('div', 'overview', panels.map = box('section', 'panel map aura sea', box('div', 'between', element('h2', '', 'Mạng lưới'), iconButton('Plus', 'Thêm máy', addMachine)), scene.node, panels.detail)),
+    panels.column,
+    box('div', 'side', panels.tray, panels.queue, panels.backups)))
+addEventListener('keydown', event => {
+  if (sheet.open || !event.ctrlKey || event.target.matches('input')) return
+  if (event.key === 'c' && picked.size) take([...picked], false)
+  if (event.key === 'x' && picked.size) take([...picked], true)
+  if (event.key === 'v') paste()
+})
+if (query.has('dark')) document.documentElement.dataset.theme = 'dark'
+render()
+settle(true)
+new ResizeObserver(() => placeRing(panels.cards, true)).observe(panels.cards)
+overture({ panels: [panels.map, ...panels.cards.querySelectorAll('.blob, .add'), panels.folder, panels.tray, panels.queue, panels.backups], cards: panels.cards })
+arrive()
+document.fonts.ready.then(drawScene)
+</script>
+</body>
+</html>

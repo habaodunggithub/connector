@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connector — ba hướng cho trang Mạng</title>
+<style>
+@font-face { font-family: Lexend; font-weight: 300; src: url(../node_modules/@fontsource/lexend/files/lexend-latin-300-normal.woff2); unicode-range: U+0000-00FF; }
+@font-face { font-family: Lexend; font-weight: 500; src: url(../node_modules/@fontsource/lexend/files/lexend-latin-500-normal.woff2); unicode-range: U+0000-00FF; }
+@font-face { font-family: Lexend; font-weight: 300; src: url(../node_modules/@fontsource/lexend/files/lexend-vietnamese-300-normal.woff2); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01B0, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: Lexend; font-weight: 500; src: url(../node_modules/@fontsource/lexend/files/lexend-vietnamese-500-normal.woff2); unicode-range: U+0102-0103, U+0110-0111, U+0128-0129, U+0168-0169, U+01A0-01B0, U+1EA0-1EF9, U+20AB; }
+@font-face { font-family: Doto; font-weight: 100 900; src: url(../node_modules/@fontsource-variable/doto/files/doto-latin-full-normal.woff2); }
+:root { --page:#e3e8e9; --ink:#14181a; --dim:#566064; --hair:#1a262b1f; --glass:#ffffff8c; --rim:#ffffffd9;
+  --feather: inset 0 0 0 1.5px #e9eeee, inset 0 0 20px 5px #e9eeeea0, 0 0 14px 2px #ffffffb3; color-scheme: light; }
+:root.dark { --page:#0a0b0c; --ink:#f0f2f3; --dim:#98a1a6; --hair:#ffffff1c; --glass:#ffffff0f; --rim:#ffffff24; color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; }
+body { font: 300 14px/1.45 Lexend, sans-serif; color: var(--ink); background: var(--page); padding: 24px; }
+header.top { max-width: 1500px; margin: 0 auto 20px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+h1 { font-weight: 300; font-size: 24px; margin-right: auto; }
+button { font: inherit; color: inherit; border: 1px solid var(--rim); background: var(--glass); border-radius: 99px; padding: 8px 16px; cursor: pointer; }
+button.on { background: #2a2c2e; color: #fff; }
+.why { max-width: 1500px; margin: 0 auto 18px; color: var(--dim); }
+.stage { max-width: 1500px; margin: 0 auto; display: none; grid-template-columns: 390px 1fr; gap: 28px; align-items: start; }
+.stage.on { display: grid; }
+@media (max-width: 1150px) { .stage.on { grid-template-columns: 1fr; justify-items: center; } .desk { width: 100%; } }
+.phone, .desk { background: linear-gradient(#cfd9db, #e6ebeb 30%, #dfe6e6 70%, #ccd7d9); border-radius: 36px; padding: 18px; border: 1px solid var(--rim); box-shadow: 0 16px 45px #10252c26; min-width: 0; }
+:root.dark .phone, :root.dark .desk { background: #101214; }
+.phone { width: 390px; max-width: 100%; }
+.desk { border-radius: 24px; padding: 24px; }
+.col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.row { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.row > .grow { flex: 1; min-width: 0; }
+.cols2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.a { border-radius: 30px; padding: 18px; color: #fff; box-shadow: var(--feather); min-width: 0; }
+:root.dark .a { background: #0e1012 !important; box-shadow: inset 0 0 40px 3px var(--glow), inset 0 0 8px var(--glow); }
+.sea { --glow:#2a7f98; background: radial-gradient(70% 55% at 18% 112%,#3b8795,transparent), radial-gradient(48% 70% at 104% 62%,#9b6f95,transparent), linear-gradient(#2b3049,#22405b 48%,#245f74); }
+.moss { --glow:#24855a; background: radial-gradient(50% 55% at 82% 88%,#35915a,transparent), linear-gradient(160deg,#45688c,#174638 58%,#1b5544); }
+.plum { --glow:#7a58a0; background: radial-gradient(70% 50% at 100% 0,#7b5575,transparent), linear-gradient(160deg,#353464,#4d3b6c 55%,#5b4a7c); }
+.ember { --glow:#b5501f; background: radial-gradient(90% 42% at 50% 118%,#e8a24f,transparent), linear-gradient(#8e2a20,#ad401d 60%,#a94a1c); }
+.mist { --glow:#59666c; background: radial-gradient(70% 60% at 100% 100%,#7e939b,transparent), linear-gradient(#4c565b,#5c6b72); }
+.glass { background: var(--glass); border: 1px solid var(--rim); border-radius: 24px; padding: 14px 16px; }
+.dot { font-family: Doto, monospace; font-weight: 700; font-size: 34px; line-height: 1; }
+.big { font-size: 19px; }
+.small { font-size: 12px; opacity: .88; }
+.dim { color: var(--dim); }
+.pill { border: 1px solid #ffffff66; border-radius: 99px; padding: 3px 10px; font-size: 12px; white-space: nowrap; }
+.glass .pill { border-color: var(--hair); }
+.solid { background: #fff; color: #14181a; border: 0; }
+.ghost { background: transparent; border-color: #ffffff66; color: #fff; }
+.act { padding: 5px 12px; font-size: 12px; }
+.bar { height: 6px; background: #ffffff3d; border-radius: 9px; overflow: hidden; }
+.glass .bar { background: var(--press, #1a262b1a); }
+.bar i { display: block; height: 100%; background: #fff; border-radius: 9px; }
+.glass .bar i { background: #1f6a80; }
+.line { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--hair); }
+.line:last-child { border: 0; }
+.a .line { border-color: #ffffff26; }
+.ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+h3 { font-weight: 500; font-size: 13px; color: var(--dim); }
+svg.map { width: 100%; display: block; }
+svg.map text { fill: #fff; font-family: Lexend; font-weight: 300; }
+.flow { stroke-dasharray: 2 9; stroke-linecap: round; animation: run 1s linear infinite; }
+@keyframes run { to { stroke-dashoffset: -22; } }
+@media (prefers-reduced-motion: reduce) { .flow { animation: none; } }
+.sel { outline: 2px solid #fff; outline-offset: -5px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Trang “Mạng” — chọn một hướng</h1>
+  <button class="on" data-go="a">A · Thẻ máy</button>
+  <button data-go="b">B · Sơ đồ mạng</button>
+  <button data-go="c">C · Trạm chuyển file</button>
+  <button id="theme">Sáng / tối</button>
+</header>
+<p class="why" id="why"></p>
+
+<!-- A: one card per machine -->
+<section class="stage on" id="a" data-why="A: mỗi máy một thẻ màu, giống thẻ phiên tmux bạn đang dùng. Dễ đọc nhất trên điện thoại, ít phải học lại. Yếu nhất ở việc cho thấy máy nào nối với máy nào.">
+  <div class="phone col">
+    <div class="row"><div class="grow"><div class="small dim">3 máy · 3 đang online</div><div style="font-size:26px">Mạng của tôi</div></div><button>+</button></div>
+    <div class="a moss col">
+      <div class="row"><span class="grow big">Home Server</span><span class="pill">Trực tiếp</span></div>
+      <div class="row" style="gap:22px"><div><div class="small">RAM</div><span class="dot">53</span>%</div><div><div class="small">Đĩa</div><span class="dot">18</span>%</div><div><div class="small">Pin</div><span class="dot">80</span>% ⚡</div></div>
+      <div class="row"><span class="pill">PostgreSQL ●</span><span class="pill">34 °C</span><span class="pill">0 phiên</span></div>
+      <div class="row"><button class="act solid">Tệp</button><button class="act ghost">Terminal</button><button class="act ghost">Sao lưu</button><button class="act ghost">⋯</button></div>
+    </div>
+    <div class="cols2">
+      <div class="a sea col"><span class="big">Laptop</span><div><span class="dot">34</span>% CPU</div><div class="small">2 phiên · Trực tiếp</div><button class="act solid">Tệp</button></div>
+      <div class="a plum col"><span class="big">Redmi A5</span><div><span class="dot">64</span>% pin</div><div class="small">Máy này</div><button class="act solid">Tệp</button></div>
+    </div>
+    <div class="glass col">
+      <div class="row"><span class="grow">Đang chuyển</span><span class="small dim">2 mục</span></div>
+      <div><div class="row small"><span class="grow ell">video-nhom.mp4 · Laptop → Home Server</span><span>62%</span></div><div class="bar"><i style="width:62%"></i></div></div>
+      <div class="row small"><span class="grow ell">Anh-2026/ (148 tệp) · chờ</span><button class="act">Hủy</button></div>
+    </div>
+    <h3>Tiện ích</h3>
+    <div class="cols2"><div class="glass">Gửi chữ / link<div class="small dim">sang máy khác</div></div><div class="glass">Lệnh nhanh<div class="small dim">chạy trên máy</div></div><div class="glass">Cảnh báo<div class="small dim">đĩa, pin, nhiệt</div></div><div class="glass">Sao lưu ảnh<div class="small dim">về Home Server</div></div></div>
+  </div>
+  <div class="desk col">
+    <div class="row"><span class="grow" style="font-size:24px">Mạng của tôi</span><button>Thêm máy</button></div>
+    <div class="cols3">
+      <div class="a moss col"><div class="row"><span class="grow big">Home Server</span><span class="pill">Trực tiếp</span></div><div><span class="dot">53</span>% RAM</div><div class="small">Đĩa 18% · pin 80% ⚡ · 34 °C</div><div class="row"><button class="act solid">Tệp</button><button class="act ghost">Terminal</button></div></div>
+      <div class="a sea col"><div class="row"><span class="grow big">Laptop</span><span class="pill">Máy này</span></div><div><span class="dot">34</span>% CPU</div><div class="small">RAM 57% · đĩa 92% ▼</div><div class="row"><button class="act solid">Tệp</button><button class="act ghost">Terminal</button></div></div>
+      <div class="a plum col"><div class="row"><span class="grow big">Redmi A5</span><span class="pill">Trực tiếp</span></div><div><span class="dot">64</span>% pin</div><div class="small">Bộ nhớ trống 38 GB</div><div class="row"><button class="act solid">Tệp</button><button class="act ghost">Quản lý</button></div></div>
+    </div>
+    <div class="cols2">
+      <div class="glass"><h3>Dịch vụ · Home Server</h3><div class="line"><span class="grow">SSH</span><span class="pill">đang chạy</span></div><div class="line"><span class="grow">PostgreSQL</span><button class="act">Tắt</button></div><div class="line"><span class="grow">Cổng 5173 · vite</span><button class="act">Mở</button><button class="act">Dừng</button></div></div>
+      <div class="glass"><h3>Thiết bị được vào Home Server</h3><div class="line"><span class="grow">Laptop<div class="small dim">100.64.0.2</div></span><button class="act">Đổi tên</button><button class="act">Gỡ</button></div><div class="line"><span class="grow">Redmi A5<div class="small dim">100.64.0.3</div></span><button class="act">Đổi tên</button><button class="act">Gỡ</button></div></div>
+      <div class="glass"><h3>Hàng đợi chuyển file</h3><div class="line"><span class="grow ell">video-nhom.mp4 · Laptop → Home Server</span>62%</div><div class="line"><span class="grow ell">Anh-2026/ · Redmi → Home Server</span>chờ</div><div class="line"><span class="grow ell">bao-cao.pdf · xong 10:42</span><button class="act">Mở nơi đến</button></div></div>
+      <div class="glass"><h3>Sao lưu</h3><div class="line"><span class="grow">PostgreSQL<div class="small dim">Chưa có bản nào</div></span><button class="act">Sao lưu ngay</button></div><div class="line"><span class="grow">Chép bản sao sang Laptop</span><button class="act">Bật</button></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- B: the network drawn -->
+<section class="stage" id="b" data-why="B: vẽ mạng ra — thấy ngay ai nối với ai, đường trực tiếp hay qua trung chuyển, file đang chạy theo hướng nào. Đẹp và trực quan, nhưng tốn công nhất và chật trên điện thoại khi có nhiều máy.">
+  <div class="phone col">
+    <div class="row"><div class="grow"><div class="small dim">Tailscale · đang bật</div><div style="font-size:26px">Mạng</div></div><button>+</button></div>
+    <div class="a sea" style="padding:6px">
+      <svg class="map" viewBox="0 0 340 330">
+        <path d="M170 70 L75 245" stroke="#fff8" stroke-width="1.5" fill="none"/>
+        <path d="M170 70 L265 245" stroke="#fff8" stroke-width="1.5" fill="none"/>
+        <path d="M75 245 L265 245" stroke="#fff4" stroke-dasharray="4 5" fill="none"/>
+        <path class="flow" d="M75 245 L170 70" stroke="#fff" stroke-width="4" fill="none"/>
+        <g text-anchor="middle">
+          <circle cx="170" cy="70" r="46" fill="#1b5544" stroke="#fff"/><text x="170" y="68" font-size="13">Home</text><text x="170" y="85" font-size="13">Server</text>
+          <circle cx="75" cy="245" r="40" fill="#22405b" stroke="#fff9"/><text x="75" y="249" font-size="13">Laptop</text>
+          <circle cx="265" cy="245" r="40" fill="#4d3b6c" stroke="#fff9"/><text x="265" y="249" font-size="13">Redmi</text>
+          <text x="80" y="140" font-size="11">4,2 MB/s</text><text x="170" y="272" font-size="11">đã ghép</text>
+        </g>
+      </svg>
+    </div>
+    <div class="glass col">
+      <div class="row"><span class="grow big">Home Server</span><span class="pill">4 ms</span></div>
+      <div class="small dim">RAM 53% · đĩa 18% · pin 80% ⚡ · 34 °C</div>
+      <div class="row"><button class="act">Tệp</button><button class="act">Terminal</button><button class="act">Dịch vụ</button><button class="act">Thiết bị</button></div>
+      <div class="line"><span class="grow ell">video-nhom.mp4 ← Laptop</span>62%</div>
+    </div>
+  </div>
+  <div class="desk col">
+    <div class="row"><span class="grow" style="font-size:24px">Mạng</span><button>Thêm máy</button></div>
+    <div style="display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px">
+      <div class="a sea" style="padding:6px">
+        <svg class="map" viewBox="0 0 560 420">
+          <g stroke="#fff8" stroke-width="1.5" fill="none"><path d="M280 90 L110 320"/><path d="M280 90 L450 320"/><path d="M110 320 L450 320" stroke-dasharray="4 5"/></g>
+          <path class="flow" d="M110 320 L280 90" stroke="#fff" stroke-width="5" fill="none"/>
+          <g text-anchor="middle">
+            <circle cx="280" cy="90" r="62" fill="#1b5544" stroke="#fff" stroke-width="2"/><text x="280" y="86" font-size="17">Home Server</text><text x="280" y="108" font-size="12">pin 80% ⚡</text>
+            <circle cx="110" cy="320" r="56" fill="#22405b" stroke="#fff9"/><text x="110" y="318" font-size="16">Laptop</text><text x="110" y="338" font-size="12">máy này</text>
+            <circle cx="450" cy="320" r="56" fill="#4d3b6c" stroke="#fff9"/><text x="450" y="318" font-size="16">Redmi A5</text><text x="450" y="338" font-size="12">pin 64%</text>
+            <text x="160" y="190" font-size="13">video-nhom.mp4 · 4,2 MB/s</text><text x="405" y="200" font-size="13">trực tiếp · 6 ms</text>
+          </g>
+        </svg>
+      </div>
+      <div class="glass col"><div class="big">Home Server</div>
+        <h3>Dịch vụ</h3><div><div class="line"><span class="grow">PostgreSQL</span><button class="act">Tắt</button></div><div class="line"><span class="grow">Cổng 5173</span><button class="act">Mở</button></div></div>
+        <h3>Thiết bị được vào</h3><div><div class="line"><span class="grow">Laptop</span><button class="act">Gỡ</button></div><div class="line"><span class="grow">Redmi A5</span><button class="act">Gỡ</button></div></div>
+        <h3>Sao lưu</h3><button>Sao lưu PostgreSQL</button>
+      </div>
+    </div>
+    <div class="glass"><h3>Hàng đợi</h3><div class="line"><span class="grow ell">video-nhom.mp4 · Laptop → Home Server</span><span style="width:160px"><div class="bar"><i style="width:62%"></i></div></span>62%</div><div class="line"><span class="grow ell">Anh-2026/ · Redmi → Home Server</span>chờ</div></div>
+  </div>
+</section>
+
+<!-- C: moving files first -->
+<section class="stage" id="c" data-why="C: đặt việc chuyển file làm trung tâm — trên desktop là hai cột nguồn/đích, trên điện thoại là khay “đã chép” đi theo bạn sang máy khác rồi Dán. Quản lý máy nằm ở dải trên cùng. Nhanh nhất cho cắt/chép, ít chỗ hơn cho số liệu.">
+  <div class="phone col">
+    <div class="row" style="overflow-x:auto"><button class="on">Laptop</button><button>● Home Server</button><button>● Redmi</button></div>
+    <div class="small dim">~/Documents</div>
+    <div class="glass">
+      <div class="line">📁<span class="grow">Anh-2026<div class="small dim">148 tệp · 1,2 GB</div></span>☑</div>
+      <div class="line">🎞<span class="grow">video-nhom.mp4<div class="small dim">2,4 GB</div></span>☑</div>
+      <div class="line">📄<span class="grow">bao-cao.pdf<div class="small dim">820 KB</div></span>☐</div>
+      <div class="line">📄<span class="grow">ghi-chu.md<div class="small dim">4 KB</div></span>☐</div>
+    </div>
+    <div class="row"><button class="grow">Chép</button><button class="grow">Cắt</button><button class="grow">Gửi đến…</button></div>
+    <div class="a plum col">
+      <div class="row"><span class="grow">Khay: 2 mục · 3,6 GB từ Laptop</span><span class="pill">Chép</span></div>
+      <div class="small">Mở máy và thư mục muốn đặt vào, rồi Dán.</div>
+      <div class="row"><button class="act solid">Dán vào đây</button><button class="act ghost">Bỏ</button></div>
+    </div>
+  </div>
+  <div class="desk col">
+    <div class="cols3">
+      <div class="glass row"><span class="grow">● Laptop<div class="small dim">CPU 34% · đĩa 92%</div></span><button class="act">⋯</button></div>
+      <div class="glass row"><span class="grow">● Home Server<div class="small dim">pin 80% · PostgreSQL</div></span><button class="act">⋯</button></div>
+      <div class="glass row"><span class="grow">● Redmi A5<div class="small dim">pin 64% · 38 GB trống</div></span><button class="act">⋯</button></div>
+    </div>
+    <div class="cols2">
+      <div class="glass"><div class="row"><span class="grow big">Laptop</span><span class="small dim">~/Documents</span></div>
+        <div class="line">📁<span class="grow">Anh-2026</span><span class="small dim">1,2 GB</span></div><div class="line">🎞<span class="grow">video-nhom.mp4</span><span class="small dim">2,4 GB</span></div><div class="line">📄<span class="grow">bao-cao.pdf</span><span class="small dim">820 KB</span></div></div>
+      <div class="glass"><div class="row"><span class="grow big">Home Server</span><span class="small dim">~/storage</span></div>
+        <div class="line">📁<span class="grow">Sao-luu</span></div><div class="line">📁<span class="grow">Phim</span></div><div class="line dim">Kéo tệp từ cột trái thả vào đây</div></div>
+    </div>
+    <div class="a plum col"><div class="row"><span class="grow">Hàng đợi</span><span class="pill">4,2 MB/s</span></div><div><div class="row small"><span class="grow">video-nhom.mp4 · Laptop → Home Server</span>62%</div><div class="bar"><i style="width:62%"></i></div></div><div class="row small"><span class="grow">Anh-2026/ · chờ</span><button class="act ghost">Hủy</button></div></div>
+  </div>
+</section>
+
+<script>
+const why = document.querySelector('#why')
+function go(id) {
+  document.querySelectorAll('.stage').forEach(s => s.classList.toggle('on', s.id === id))
+  document.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('on', b.dataset.go === id))
+  why.textContent = document.getElementById(id).dataset.why
+}
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go))
+document.querySelector('#theme').onclick = () => document.documentElement.classList.toggle('dark')
+go(location.hash.slice(1) || 'a')
+addEventListener('hashchange', () => go(location.hash.slice(1) || 'a'))
+</script>
+</body>
+</html>
