@@ -1,0 +1,105 @@
+/* The page of the network: a model of it, the machines, one folder, and the files on their way. */
+[data-net] .board { grid-template-columns: clamp(340px, 31vw, 540px) minmax(0, 1fr) clamp(270px, 21vw, 350px); }
+
+/* The model on top and, under it, the machine that is chosen on it. */
+.board .panel.map { padding: 18px 28px 22px; display: flex; flex-direction: column; font-size: 13px; }
+.board .panel.map > .between > h2 { padding: 0; }
+.map > .between .circle { width: 36px; height: 36px; margin-right: -8px; }
+.map > .between .circle svg { width: 17px; height: 17px; }
+.scene { display: block; flex: none; width: 100%; height: clamp(240px, 45vh, 440px); overflow: visible; touch-action: pan-y; cursor: grab; user-select: none; }
+.scene.turning { cursor: grabbing; }
+.scene .device { cursor: pointer; outline: none; }
+.scene text { font: 400 13px 'Lexend'; fill: #fff; text-anchor: middle; paint-order: stroke; stroke: #22344db3; stroke-width: 3px; stroke-linejoin: round; }
+[data-theme='dark'] .scene text { stroke: #0e1012e6; }
+.scene .device:focus-visible > polygon:nth-last-of-type(1) { stroke: #fff; stroke-width: 2; }
+.detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.detail::before { content: ''; border-top: 1px solid #ffffff33; }
+.detail h2 { font-size: 15px; font-weight: 400; }
+.detail h3 { margin: 0; flex: none; font-size: 13px; font-weight: 400; color: #fff; }
+.detail small { font-size: 12.5px; white-space: pre; }
+.detail .who > small { display: block; margin-top: 2px; }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 26px; }
+.facts .meter { height: 4px; margin: 5px 0 0; }
+.keys { padding-top: 10px; border-top: 1px solid #ffffff33; }
+.board .panel.map .item { padding-inline: 0; min-height: 34px; }
+.board .panel.map .item small { max-width: none; flex: none; }
+.map .line > .circle { width: 32px; height: 32px; margin-right: -8px; }
+.map .line > .circle svg { width: 15px; height: 15px; }
+
+/* Machine cards, two in a row: what is worth a glance, and no more. */
+[data-net] .column > .grid {
+  position: relative;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(clamp(100px, calc((100dvh - 106px) * .56 / var(--rows) - 16px), 152px), auto);
+}
+[data-net] .column .blob, [data-net] .column .add { min-height: 0; }
+[data-net] .column .blob .hit { padding: 20px 26px; justify-content: space-between; }
+[data-rows='3'] .blob .hit { padding-block: 17px !important; }
+[data-rows='4'] .blob .hit, [data-rows='5'] .blob .hit { padding-block: 13px 15px !important; }
+.blob .hit > .between { width: 100%; }
+[data-net] .column .blob .name { display: block; padding: 0; font-size: 17px; }
+.blob .hit > .between .quiet { flex: none; font-size: 13px; }
+.stats { display: grid; width: 100%; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: clamp(9px, 1vw, 18px); }
+.stat > small { font-size: 12px; white-space: nowrap; }
+.stat .value { display: flex; align-items: baseline; gap: 3px; white-space: nowrap; }
+.stat b { font-size: clamp(20px, 1.5vw, 25px); text-shadow: 0 3px 6px #ffffff4d; }
+.stat .value small { font-size: 12px; }
+.blob .meter { height: 4px; margin: 7px 0 0; }
+.blob.away { filter: saturate(.35) brightness(.92); }
+.blob.over { filter: brightness(1.18); }
+.ring { position: absolute; top: 0; left: 0; border: 1.5px solid #ffffffd9; border-radius: 60px; corner-shape: squircle; pointer-events: none !important; }
+
+/* The tray, the queue and the backups */
+.side .panel > .between { padding: 0 4px 0 12px; min-height: 30px; }
+.side .panel > .between h2 { padding: 0; }
+.side .panel > .between > .circle { width: 30px; height: 30px; }
+.side .panel > .between > .circle svg { width: 15px; height: 15px; }
+.side .panel > h2 { margin-bottom: 4px; }
+.side .item svg { width: 17px; height: 17px; flex: none; }
+.side :is(.tray, .queue, .backups) .line > .circle { width: 32px; height: 32px; }
+.side :is(.tray, .queue, .backups) .line > .circle svg { width: 15px; height: 15px; }
+.side .panel .none { line-height: 1.5; }
+.tray .entries { max-height: 190px; overflow: hidden auto; scrollbar-width: none; }
+.tray .none { display: grid; justify-items: center; gap: 8px; margin: 10px 8px 4px; border: 1.5px dashed #ffffff73; border-radius: 26px; text-align: center; }
+.tray > .foot { margin-top: 6px; }
+.tray .solid { gap: 6px; min-height: 34px; padding: 0 14px 0 11px; border-radius: 17px; background: #fcfdfd; color: #14181a; font-size: 13px; }
+.tray .solid svg { width: 15px; height: 15px; }
+.tray.over { filter: brightness(1.12); }
+.tray.over::after { content: ''; position: absolute; inset: 7px; border: 1.5px dashed #fff; border-radius: 50px; corner-shape: squircle; pointer-events: none; }
+.tray.over .none { border-color: transparent; }
+.side .tray > .brief { display: none; }
+.tray .brief .clip { display: block; }
+.queue .use small.high::after { display: none; }
+.queue :is(.entries, .none) + h2 { margin-top: 12px; }
+.queue .use:not([style])::after, .tray .use::after, .backups .use::after { display: none; }
+
+/* Dragging and copying */
+.lifted { position: fixed; top: -400px; left: 0; width: max-content; padding: 4px; text-align: center; }
+.lifted svg { display: block; width: 80px; height: 70px; stroke-width: 0; margin: 0 auto 2px; }
+.lifted span { display: block; max-width: 160px; padding: 4px 12px; border-radius: 13px; background: #22344d; color: #fff; font-size: 12.5px; }
+.lifted b { position: absolute; top: 0; left: calc(50% + 14px); min-width: 22px; padding: 0 6px; border-radius: 11px; background: #fcfdfd; color: #14181a; font-size: 12px; font-weight: 400; line-height: 22px; text-align: center; box-shadow: 0 0 0 2px #22344d; }
+.hop { position: fixed; z-index: 8; pointer-events: none; }
+.hop svg { display: block; width: 44px; height: 38px; stroke-width: 0; filter: drop-shadow(0 5px 8px #0b152659); }
+
+@media (min-width: 1180px) and (min-height: 720px) {
+  /* The panel fills the screen: the facts sit at its foot, the model in the middle of what is left. */
+  .overview .map { flex: 1; min-height: 0; }
+  .map .scene { flex: 1 1 0; height: auto; min-height: 210px; }
+  .detail { flex: 0 1 auto; min-height: 0; margin-inline: -12px; padding-inline: 12px; overflow: hidden auto; scrollbar-width: none; }
+  [data-net] .column > .grid { max-height: 72%; }
+  .side > .queue { flex: 1 1 0; min-height: 120px; overflow: hidden auto; scrollbar-width: none; }
+}
+@media (max-width: 1179px) { [data-net] .board { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  [data-net] .board { grid-template-columns: minmax(0, 1fr); }
+  [data-net] .side { display: flex; }
+  .scene { height: 290px; }
+  /* In a narrow window the tray is always in reach: a bar at the bottom. */
+  .side .tray[data-count='0'] { display: none; }
+  .side .tray { position: fixed; z-index: 3; left: 12px; right: 12px; bottom: 12px; padding: 12px 12px 12px 18px; border-radius: 34px; }
+  .tray > :not(.brief) { display: none; }
+  .side .tray > .brief { display: flex; align-items: center; gap: 8px; }
+  .tray .brief .solid { flex: none; min-height: 44px; padding: 0 22px; }
+  [data-net]:has(.tray:not([data-count='0'])) { padding-bottom: 110px; }
+  [data-net] .hello .spare, .folder .head .spare { display: none; }
+}

@@ -1,11 +1,14 @@
 const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, screen } = require('electron')
 const fs = require('node:fs')
 const net = require('node:net')
+const os = require('node:os')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
 const { StringDecoder } = require('node:string_decoder')
 const { pipeline } = require('node:stream/promises')
 const { Connections, identity, pair, receive, request, upload } = require('./connection.cjs')
+const { Queue } = require('./queue.cjs')
+const { copy, discard } = require('./transfer.cjs')
 
 app.setName('Connector')
 const directory = process.env.CONNECTOR_DESKTOP_DATA_DIR || app.getPath('userData')
@@ -17,6 +20,9 @@ let keys
 const terminals = new Map()
 const tunnels = new Map()
 const connections = new Connections(() => getKeys().privateKey)
+// Copies travel on connections of their own, so that a terminal stays quick beside them.
+const carriers = new Connections(() => getKeys().privateKey)
+let queue
 
 function getKeys() {
   return keys ||= identity(directory)
@@ -32,8 +38,10 @@ function profile(id) {
   return host
 }
 
+const isHere = host => Object.values(os.networkInterfaces()).flat().some(item => item.address === host.ip)
+
 function list() {
-  return profiles.map(({ key, user, ...host }) => host)
+  return profiles.map(({ key, user, ...host }) => ({ ...host, here: isHere(host) }))
 }
 
 function save(next) {
@@ -49,9 +57,10 @@ function dimensions(cols, rows) {
     Number.isInteger(rows) && rows >= 2 && rows <= 300
 }
 
-function terminalEvent(frame) {
-  if (window && !window.isDestroyed()) window.webContents.send('connector:terminal', frame)
+function send(channel, frame) {
+  if (window && !window.isDestroyed()) window.webContents.send('connector:' + channel, frame)
 }
+const terminalEvent = frame => send('terminal', frame)
 
 function closeTerminal(id) {
   const terminal = terminals.get(id)
@@ -121,11 +130,27 @@ async function download(host, remotePath) {
   }
 }
 
+/** The folder on a machine that takes the backups of others. */
+async function backupFolder(host) {
+  const { directory: home } = await request(connections, host, { op: 'browse', path: '~' })
+  const folder = path.posix.join(home.path, 'Connector backups')
+  await request(connections, host, { op: 'mkdir', path: home.path, name: 'Connector backups' }).catch(() => {})
+  await request(connections, host, { op: 'browse', path: folder })
+  return folder
+}
+
+const absolute = value => typeof value === 'string' && value.startsWith('/') && value.length <= 4096
+const checkCopy = ({ from, to, path: source, folder, name }) => {
+  profile(from)
+  profile(to)
+  if (!absolute(source) || !absolute(folder) || typeof name !== 'string') throw new Error('Choose a file and a folder.')
+}
+
 const simple = new Set([
   'status', 'browse', 'launch', 'rename', 'kill', 'newWindow', 'capture',
   'mkdir', 'renameItem', 'moveItem', 'trash', 'untrash',
   'database', 'databaseStart', 'databaseBackup',
-  'usage', 'stopProgram', 'ports', 'stopPort',
+  'usage', 'stopProgram', 'ports', 'stopPort', 'access', 'revoke',
 ])
 const operations = {
   machines: () => list(),
@@ -135,6 +160,7 @@ const operations = {
     const host = await pair(code, getKeys().publicKey)
     closeTunnel(host.id)
     connections.close(host.id)
+    carriers.close(host.id)
     host.label = label.trim() || host.host || host.ip
     return { id: host.id, machines: save([...profiles.filter(item => item.id !== host.id), host]) }
   },
@@ -142,7 +168,9 @@ const operations = {
     profile(id)
     for (const [key, terminal] of terminals) if (terminal.host === id) closeTerminal(key)
     closeTunnel(id)
+    queue.forget(id)
     connections.close(id)
+    carriers.close(id)
     return save(profiles.filter(item => item.id !== id))
   },
   request: ({ id, body }) => {
@@ -173,6 +201,13 @@ const operations = {
     const host = profile(id)
     const selection = await dialog.showOpenDialog(window, { properties: ['openFile', 'multiSelections'] })
     if (selection.canceled) return []
+    // Between paired machines a file may have any size, and its copy can be seen, paused and resumed.
+    const here = profiles.find(isHere)
+    if (here && folder !== undefined) {
+      queue.add(selection.filePaths.map(filename =>
+        ({ from: here.id, to: id, path: filename, folder, name: path.basename(filename) })))
+      return { queued: selection.filePaths.length }
+    }
     const files = []
     for (const filename of selection.filePaths) {
       const handle = await fs.promises.open(filename, 'r')
@@ -187,27 +222,30 @@ const operations = {
     return files
   },
   download: ({ id, path: filename }) => download(profile(id), filename),
-  transfer: async ({ id, to, path: filename, folder }) => {
-    if (id === to) throw new Error('Choose a different destination machine.')
-    const destination = profile(to)
-    if (folder !== undefined) {
-      const { directory } = await request(connections, destination, { op: 'browse', path: folder })
-      if (!directory.uploadHere) throw new Error('Update Connector on the destination before choosing a folder.')
-      folder = directory.path
-    }
-    const { file, stream, close } = await receive(connections, profile(id), filename)
-    try {
-      return await upload(connections, destination, file, stream, folder)
-    } finally {
-      close()
-    }
+  latency: ({ id }) => connections.latency(profile(id)),
+  transfers: () => queue.list(),
+  paste: ({ items }) => {
+    if (!Array.isArray(items) || !items.length || items.length > 500) throw new Error('Choose what to copy first.')
+    items.forEach(checkCopy)
+    return queue.add(items.map(({ from, to, path, folder, name, cut, directory }) => ({ from, to, path, folder, name, cut, directory })))
   },
+  pauseTransfer: ({ id }) => queue.pause(id),
+  resumeTransfer: ({ id }) => queue.resume(id),
+  cancelTransfer: ({ id }) => queue.cancel(id),
+  addBackup: ({ from, to, path: source, name }) => {
+    if (from === to) throw new Error('Choose a different machine for the backup.')
+    checkCopy({ from, to, path: source, folder: '/', name })
+    queue.addBackup({ from, to, path: source, name })
+  },
+  removeBackup: ({ id }) => queue.removeBackup(id),
+  runBackup: ({ id }) => queue.runBackup(id),
   openDatabase: ({ id }) => openDatabase(profile(id)),
   closeDatabase: ({ id }) => { closeTunnel(id) },
   copy: ({ text }) => {
-    if (typeof text !== 'string' || text.length > 4096) throw new Error('The clipboard text is invalid.')
+    if (typeof text !== 'string' || text.length > 4e6) throw new Error('This text is too long for the clipboard.')
     clipboard.writeText(text)
   },
+  clipboard: () => clipboard.readText(),
 }
 
 function startWindow() {
@@ -242,6 +280,17 @@ else {
         return
       }
     }
+    try {
+      queue = new Queue({
+        file: path.join(directory, 'transfers.json'), copy, discard, connections: carriers,
+        host: profile, prepare: backupFolder, onChange: list => send('transfers', list),
+      })
+    } catch (error) {
+      dialog.showErrorBox('Connector', 'The list of copies could not be read. ' + error.message)
+      app.quit()
+      return
+    }
+    queue.sweep()
     Menu.setApplicationMenu(null)
     ipcMain.handle('connector:call', async (event, operation, args = {}) => {
       if (!own(event) || !Object.hasOwn(operations, operation)) throw new Error('Invalid Connector action.')
@@ -259,7 +308,8 @@ else {
 
 app.on('window-all-closed', () => app.quit())
 app.on('before-quit', () => {
+  queue?.close()
   for (const id of terminals.keys()) closeTerminal(id)
   for (const id of tunnels.keys()) closeTunnel(id)
-  for (const id of connections.links.keys()) connections.close(id)
+  for (const all of [connections, carriers]) for (const id of all.links.keys()) all.close(id)
 })

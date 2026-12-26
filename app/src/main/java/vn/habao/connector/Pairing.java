@@ -20,7 +20,8 @@ final class Pairing {
             "(?:CONNECTOR:)?(100\\.(\\d{1,3})\\.\\d{1,3}\\.\\d{1,3}):(\\d{1,5})/([A-Z0-9-]{16,24})");
     private volatile Socket socket;
 
-    JSONObject run(String text, String key) throws IOException, JSONException {
+    /** `name` is how the other side will call this phone. */
+    JSONObject run(String text, String key, String name) throws IOException, JSONException {
         Matcher code = CODE.matcher(text.replaceAll("\\s", "").toUpperCase(Locale.ROOT));
         if (!code.matches() || Integer.parseInt(code.group(3)) > 65535)
             throw new IOException("This is not a Connector code.");
@@ -32,7 +33,7 @@ final class Pairing {
             socket = link;
             link.connect(new InetSocketAddress(ip, Integer.parseInt(code.group(3))), 9000);
             link.setSoTimeout(180000); // Someone has to answer on the computer.
-            link.getOutputStream().write((new JSONObject().put("key", key)
+            link.getOutputStream().write((new JSONObject().put("key", key).put("name", name)
                     .put("mac", seal(secret, "phone", key)) + "\n").getBytes(UTF_8));
             line = new BufferedReader(new InputStreamReader(link.getInputStream(), UTF_8)).readLine();
         } catch (IOException ex) {
@@ -55,7 +56,7 @@ final class Pairing {
         if (link != null) try { link.close(); } catch (IOException ignored) {}
     }
 
-    private static String seal(String secret, String... parts) throws IOException {
+    static String seal(String secret, String... parts) throws IOException {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(secret.getBytes(UTF_8), "HmacSHA256"));

@@ -34,13 +34,15 @@ public final class MainActivity extends Activity {
     private volatile JSONObject host; // the paired computer, or null
     private AppLock lock;
     private Files files;
+    private Hub hub;
+    private final java.util.function.BiConsumer<String, String> emitter = this::emit;
     private WebPanel web;
     private String wanted; // session chosen on the home screen, until the page takes it
     private android.net.ConnectivityManager.NetworkCallback network;
     private JSONArray arrived; // picked or shared files the page has not taken yet
     private final ExecutorService disk = Executors.newSingleThreadExecutor();
     private static final int PICK = 8;
-    private final List<String> held = new ArrayList<>(); // requests made while locked
+    private final List<String> held = new ArrayList<>(), waiting = new ArrayList<>(); // requests made while locked, and wishes
     private PermissionRequest camera;
     private boolean destroyed;
     private volatile String bars = "[0,0]";
@@ -51,6 +53,7 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         store = getPreferences(MODE_PRIVATE);
+        hub = Hub.of(this);
         try { host = new JSONObject(store.getString("host", "")); }
         catch (JSONException notPaired) { host = null; }
         startScreen();
@@ -80,7 +83,9 @@ public final class MainActivity extends Activity {
             });
         }
         setContentView(root);
-        connection = new SshConnection(host, this::remember, id -> machines().optJSONObject(id), this::emit, files);
+        connection = new SshConnection(host, this::remember, id -> hub.machines().optJSONObject(id), this::emit, files, hub);
+        hub.show(emitter);
+        hub.keep();
         WebSettings settings = view.getSettings();
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
@@ -148,7 +153,7 @@ public final class MainActivity extends Activity {
         String session = Home.wanted(intent);
         if (session != null) {
             String machine = intent.getData().getFragment();
-            if (machine == null ? machines().length() > 1 : !machine.equals(machineId(host))) session = null;
+            if (machine == null ? hub.machines().length() > 1 : !machine.equals(machineId(host))) session = null;
         }
         if (session == null) shared(intent);
         else {
@@ -184,6 +189,20 @@ public final class MainActivity extends Activity {
         });
     }
 
+    @SuppressLint("BatteryLife") // Without it Android closes the door as soon as the phone lies still.
+    private void askFor(String what) {
+        Uri own = Uri.fromParts("package", getPackageName(), null);
+        try {
+            if (what.equals("notices")) requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 2);
+            else if (what.equals("steady")) startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, own));
+            else if (android.os.Build.VERSION.SDK_INT < 30)
+                requestPermissions(new String[] {Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE}, 2);
+            else startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, own));
+        } catch (android.content.ActivityNotFoundException ex) {
+            startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, own));
+        }
+    }
+
     private void useCamera(boolean allowed) {
         if (camera == null) return;
         if (allowed) camera.grant(new String[] {PermissionRequest.RESOURCE_VIDEO_CAPTURE});
@@ -192,7 +211,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onRequestPermissionsResult(int id, String[] names, int[] results) {
-        useCamera(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
+        if (id == 1) useCamera(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -240,6 +259,8 @@ public final class MainActivity extends Activity {
         synchronized (held) {
             held.forEach(connection::request);
             held.clear();
+            waiting.forEach(hub::call);
+            waiting.clear();
         }
         emit("resume", "");
     }
@@ -248,24 +269,16 @@ public final class MainActivity extends Activity {
         return profile == null ? "" : profile.optString("ip") + ":" + profile.optInt("port", 22);
     }
 
-    private JSONObject machines() {
-        JSONObject known;
-        try { known = new JSONObject(store.getString("machines", "{}")); }
-        catch (JSONException ex) { known = new JSONObject(); }
-        JSONObject current = host;
-        if (current != null) try { known.put(machineId(current), current); }
-        catch (JSONException ignored) {}
-        return known;
-    }
-
     private void remember(JSONObject paired) {
-        JSONObject known = machines();
-        if (paired == null) known.remove(machineId(host));
-        else try { known.put(machineId(paired), paired); }
+        JSONObject known = hub.machines();
+        String id = machineId(paired == null ? host : paired);
+        if (paired == null) known.remove(id);
+        else try { known.put(id, paired); }
         catch (JSONException ignored) {}
         host = paired;
         SharedPreferences.Editor edit = store.edit().putString("machines", known.toString());
         (paired == null ? edit.remove("host") : edit.putString("host", paired.toString())).apply();
+        hub.changed(id, paired == null);
         synchronized (files) { wanted = null; }
         runOnUiThread(() -> web.close());
         Home.remember(this, "[]"); // Those of another computer.
@@ -293,6 +306,9 @@ public final class MainActivity extends Activity {
                 Home.refresh(MainActivity.this);
             });
         }
+        /** Small things the page wants to know again next time. */
+        @JavascriptInterface public String note(String name) { return store.getString("note-" + name, ""); }
+        @JavascriptInterface public void keepNote(String name, String text) { store.edit().putString("note-" + name, text).apply(); }
         /** Matches the system bar icons to what the page draws behind them. */
         @JavascriptInterface public void look(boolean dark, String background) {
             runOnUiThread(() -> barIcons(dark, android.graphics.Color.parseColor(background)));
@@ -313,7 +329,6 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP));
         }
         @JavascriptInterface public String config() { return host == null ? "{}" : host.toString(); }
-        @JavascriptInterface public String machines() { return MainActivity.this.machines().toString(); }
         @JavascriptInterface public boolean canLock() { return AppLock.available(MainActivity.this); }
         @JavascriptInterface public void request(String data) {
             synchronized (held) {
@@ -321,6 +336,15 @@ public final class MainActivity extends Activity {
                 else connection.request(data);
             }
         }
+        /** A wish for Hub, which has every machine at hand. The event `answer` follows. */
+        @JavascriptInterface public void call(String wish) {
+            synchronized (held) {
+                if (lock.isLocked()) waiting.add(wish);
+                else hub.call(wish);
+            }
+        }
+        /** Shows the page of Android where the person gives this app what it needs. */
+        @JavascriptInterface public void allow(String what) { runOnUiThread(() -> askFor(what)); }
         @JavascriptInterface public void cancelPairing() { connection.cancelPairing(); }
         @JavascriptInterface public void send(String data) { if (!lock.isLocked()) connection.send(data); }
         @JavascriptInterface public void resize(int cols, int rows) { connection.resize(cols, rows); }
@@ -453,6 +477,7 @@ public final class MainActivity extends Activity {
         getSystemService(android.net.ConnectivityManager.class).unregisterNetworkCallback(network);
         web.close();
         disk.shutdownNow();
+        hub.hide(emitter);
         connection.close();
         view.destroy();
         super.onDestroy();

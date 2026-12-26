@@ -1,172 +1,46 @@
 import './renderer.css'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import { AppWindow, ArrowLeft, ArrowUp, ChevronRight, Copy, Database, Download, Ellipsis, File, Folder,
-  FolderInput, House, FolderPlus, HardDriveDownload, History, Laptop, Network, Pencil, Play, Plug, Plus,
-  RefreshCw, Send, Settings2, Smartphone, SquareTerminal, Trash2, Upload, X } from 'lucide'
+import { AppWindow, ArrowLeft, ChevronRight, ClipboardPaste, Copy, Database, Ellipsis, Folder, HardDriveDownload, History, Network, Pencil, Plug, Plus,
+  RefreshCw, Settings2, SquareTerminal, Trash2, X } from 'lucide'
 import { loadCurve } from '../ui/load-curve.js'
-import { box, element, fact, icon } from './dom.js'
-import { bytes, machineCard, portPanel, programPanel, record, uptime } from './monitor.js'
+import { $, api, button, call, changeDialog, clean, count, dialog, form, go, hasTerminals, iconButton, itemRow, leave, machine,
+  message, onMenu, openSheet, platformName, record, request, run, size, state, uptime } from './app.js'
+import { box, element, fact, icon } from '../ui/nodes.js'
+import { bindClipboard, clipboardKey, paste as pasteText } from './clipboard.js'
+import { createFolder, forgetPlaces } from '../ui/folder-panel.js'
+import { machineCard, portPanel, programPanel } from './monitor.js'
+import { arrange, enter, lens, runMeters, still } from '../ui/motion.js'
+import { createNetwork } from '../ui/network.js'
+import { on, paste, readTransfers, setTray, transfers, tray } from '../ui/tray.js'
 
-const api = window.connectorDesktop
-const $ = selector => document.querySelector(selector)
-const call = (operation, args) => api.call(operation, args)
 const dash = $('#dashboard')
-let machines = []
-let selected = ''
-let section = 'sessions'
 let returnTo = 'sessions'
+let settingsFrom = 'sessions'
 let databaseFrom = 'sessions'
 let revision = 0
 let shown = ''
-let directory
-let transfer
+let opened = false
 let activeTab
 let sessionHost
-let applyChange
 const tabs = new Map()
 const tunnels = new Map()
 const backupPages = new Map()
-const lastTrashed = new Map()
-const machineStates = new Map()
 const lastSessions = new Map()
-const readings = new Map()
 let board
 let programOrder = 'cpu'
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 let theme = localStorage.getItem('theme') || 'auto'
 function updateTheme() {
   document.documentElement.dataset.theme = theme === 'auto' ? (systemDark.matches ? 'dark' : 'light') : theme
+  network?.redrawModel()
 }
+let network
 systemDark.addEventListener('change', updateTheme)
 updateTheme()
 
-function button(label, action, className) {
-  const item = element('button', className, label)
-  item.type = 'button'
-  item.addEventListener('click', () => run(action, item))
-  return item
-}
-
-function iconButton(symbol, label, action, className = 'circle') {
-  const item = button('', action, className)
-  item.setAttribute('aria-label', label)
-  item.title = label
-  item.append(icon(symbol))
-  return item
-}
-
-/** A row of a panel or a sheet, the same as on the phone. */
-function itemRow(symbol, label, action, note = '', className = '') {
-  const item = button('', action, ('item ' + className).trim())
-  item.append(icon(symbol), element('span', 'grow', label))
-  if (note) item.append(element('small', 'clip', note))
-  return item
-}
-
-/** Right click does what the three dots do. */
-function onMenu(target, action) {
-  target.addEventListener('contextmenu', event => {
-    event.preventDefault()
-    run(action)
-  })
-}
-
-const clean = text => text.replace(/^Error invoking remote method '[^']+': Error: /, '')
-
-let toastTimer
-function message(text = '', error = false) {
-  const item = $('#toast')
-  clearTimeout(toastTimer)
-  if (!text) return item.classList.remove('on')
-  item.textContent = clean(text)
-  item.classList.toggle('error', error)
-  item.setAttribute('role', error ? 'alert' : 'status')
-  item.classList.add('on')
-  // Work that is still going on stays until its result replaces it.
-  if (!text.endsWith('…')) toastTimer = setTimeout(() => item.classList.remove('on'), error ? 8000 : 4000)
-}
-
-async function run(action, control, errorBox) {
-  if (control) control.disabled = true
-  if (errorBox) errorBox.hidden = true
-  try {
-    return await action()
-  } catch (error) {
-    if (errorBox) {
-      errorBox.textContent = clean(error.message)
-      errorBox.hidden = false
-    } else {
-      message(error.message, true)
-    }
-  } finally {
-    if (control) control.disabled = false
-  }
-}
-
-function form(id, action) {
-  const target = $(id)
-  const submit = target.querySelector('[type=submit]')
-  target.addEventListener('submit', event => {
-    event.preventDefault()
-    if (submit.disabled) return
-    const data = Object.fromEntries(new FormData(target))
-    run(() => action(data, target), submit, target.querySelector('.inline-error'))
-  })
-}
-
-function dialog(selector) {
-  const item = $(selector)
-  item.querySelector('.inline-error').hidden = true
-  if (!item.open) item.showModal()
-}
-
-const machine = () => machines.find(host => host.id === selected)
-const request = (id, op, fields) => call('request', { id, body: { ...fields, op } })
-const showing = (host, view) => selected === host.id && section === view
-const platformName = host => host.platform === 'termux' ? 'Termux' : 'Linux'
-const platformIcon = host => host.platform === 'termux' ? Smartphone : Laptop
+const showing = (host, view) => state.selected === host.id && state.section === view
 const hue = session => 'h' + (Number(session.id?.slice(1)) % 5 || 0)
-
-function changeDialog(title, description, submit, action, field, danger = false) {
-  $('#item-dialog').close()
-  $('#change-title').textContent = title
-  $('#change-description').textContent = description
-  const label = $('#change-label')
-  const input = label.querySelector('input')
-  label.hidden = input.disabled = !field
-  if (field) {
-    label.firstElementChild.textContent = field.label
-    input.value = field.value ?? ''
-    input.maxLength = field.maxLength ?? 4096
-    input.required = true
-  }
-  const send = $('#change [type=submit]')
-  send.textContent = submit
-  send.className = danger ? 'danger' : 'solid'
-  applyChange = action
-  dialog('#change-dialog')
-  if (field) {
-    input.focus()
-    input.select()
-  }
-}
-
-function itemDialog(title, location, ...rows) {
-  $('#item-title').textContent = title
-  $('#item-location').textContent = location
-  $('#item-location').hidden = !location
-  $('#item-actions').replaceChildren(...rows.filter(Boolean))
-  dialog('#item-dialog')
-}
-
-/** A row that leaves the sheet before it does its work. */
-function leave(symbol, label, action, className) {
-  return itemRow(symbol, label, () => {
-    $('#item-dialog').close()
-    return action()
-  }, '', className)
-}
 
 function startSession(host, path = '~') {
   sessionHost = host
@@ -188,31 +62,20 @@ function nameFor(path, sessions) {
 }
 
 function choose(id) {
-  selected = id
-  section = 'sessions'
-  directory = undefined
+  state.selected = id
+  state.section = 'sessions'
   message()
-  paint()
+  return paint()
 }
 
 function show(next) {
+  const { section } = state
   if (next === 'terminal' && section !== 'terminal') returnTo = section
+  if (next === 'settings' && section !== 'terminal') settingsFrom = section === 'network' ? 'network' : 'sessions'
   if (next === 'database' && section !== 'terminal') databaseFrom = section
-  section = next
+  state.section = next
   message()
-  paint()
-}
-
-function machineSheet() {
-  const notes = { connected: 'Connected', unavailable: 'Could not connect' }
-  itemDialog('Machines', '', ...machines.map(host => {
-    const current = host.id === selected
-    const line = leave(platformIcon(host), host.label, () => { if (!current) choose(host.id) }, current ? 'strong' : '')
-    line.append(element('small', 'clip', current ? 'Current machine' : notes[machineStates.get(host.id)] || host.ip))
-    line.title = host.ip + ':' + host.port
-    if (current) line.setAttribute('aria-current', 'true')
-    return line
-  }), leave(Plus, 'Add a machine', () => dialog('#pair-dialog')))
+  return paint()
 }
 
 /* Pages */
@@ -221,7 +84,7 @@ function bar(back, title, note, ...actions) {
   const heading = box('div', 'grow', element('h1', 'clip', title), note ? element('small', '', note) : null)
   return box('header', 'bar', back, heading, actions.length ? box('div', 'actions', ...actions) : element('span', 'circle ghost'))
 }
-const backHome = () => iconButton(ArrowLeft, 'Back', () => show('sessions'))
+const backHome = () => iconButton(ArrowLeft, 'Back', () => show(settingsFrom))
 const backDatabase = () => iconButton(ArrowLeft, 'Back', () => show(databaseFrom))
 const refreshButton = () => iconButton(RefreshCw, 'Refresh', () => paint())
 
@@ -240,15 +103,31 @@ function terminalsButton() {
   return item
 }
 
+/** The way to the network. It counts the copies that are on their way. */
+function networkButton() {
+  const item = iconButton(Network, 'Network and transfers', () => show('network'), 'circle terminals')
+  const badge = element('b')
+  item.append(badge)
+  drawBadge = () => {
+    const active = transfers.jobs.length
+    badge.textContent = active
+    badge.hidden = !active
+  }
+  drawBadge()
+  return item
+}
+let drawBadge = () => {}
+on('transfers', () => drawBadge())
+
 function hello(host) {
   const logo = element('img', 'logo')
   logo.src = 'logo.webp'
   logo.alt = ''
   return box('header', 'hello', logo,
-    box('div', 'grow', element('span', 'about', about(host, readings.get(host.id))), element('h1', 'clip', host.label)),
+    box('div', 'grow', element('span', 'about', about(host, state.readings.get(host.id))), element('h1', 'clip', host.label)),
     box('div', 'actions',
       tabs.size ? terminalsButton() : null,
-      iconButton(Network, 'Machines', machineSheet),
+      networkButton(),
       refreshButton(),
       iconButton(Settings2, 'Connection and settings', () => show('settings'))))
 }
@@ -275,11 +154,11 @@ function appearance() {
     input.name = 'appearance'
     input.value = value
     input.checked = theme === value
-    input.addEventListener('change', () => {
+    input.addEventListener('change', () => lens(input.parentElement, () => {
       theme = value
       localStorage.setItem('theme', theme)
       updateTheme()
-    })
+    }))
     group.append(box('label', '', input, element('span', '', label)))
   }
   return group
@@ -315,7 +194,7 @@ function settingsPage(host) {
       fact('System', platformName(host)),
       fact('SSH', host.ip + ':' + host.port),
       fact('Network', 'Tailscale'),
-      itemRow(Database, 'Database', () => show('database'))),
+      hasTerminals(host) ? itemRow(Database, 'Database', () => show('database')) : null),
     box('section', 'panel aura plum',
       itemRow(Plus, 'Add a machine', () => dialog('#pair-dialog')),
       itemRow(Trash2, 'Forget this computer', () => changeDialog('Forget ' + host.label + '?',
@@ -327,29 +206,54 @@ function settingsPage(host) {
 async function forget(host) {
   const ids = [...tabs].filter(([, tab]) => tab.host.id === host.id).map(([id]) => id)
   for (const id of ids) await closeTab(id)
-  machines = await call('remove', { id: host.id })
-  for (const map of [tunnels, backupPages, lastTrashed, lastSessions, machineStates, readings]) map.delete(host.id)
+  state.machines = await call('remove', { id: host.id })
+  for (const map of [tunnels, backupPages, lastSessions, state.readings]) map.delete(host.id)
+  forgetPlaces(host.id)
+  network?.added(host.id)
+  setTray(tray.filter(item => item.from !== host.id))
   $('#change-dialog').close()
-  choose(machines[0]?.id || '')
+  await choose(first())
 }
+
+/** The machine to begin with: this computer's own terminals are not why it was opened. */
+const first = () => (state.machines.find(hasTerminals) || state.machines[0])?.id || ''
 
 async function paint() {
   const version = ++revision
   const host = machine()
+  if (host && !hasTerminals(host) && state.section === 'sessions') state.section = 'network'
+  const { section } = state
   const terminal = section === 'terminal'
   document.body.dataset.view = section
-  $('#terminal-view').hidden = !terminal
+  const terminalView = $('#terminal-view')
+  const wasTerminal = !terminalView.hidden
+  terminalView.hidden = !terminal
   dash.hidden = terminal
-  if (terminal) return drawTerminal()
+  if (section !== 'network') network?.close()
+  if (terminal) {
+    if (!wasTerminal) arrange([terminalView])
+    return drawTerminal()
+  }
 
   const view = (host?.id || '') + ':' + section
+  // Coming back from a terminal counts as another page, a second reading of this one does not.
   const moved = view !== shown
   shown = view
-  dash.classList.toggle('narrow', !!host && section !== 'sessions')
-  dash.toggleAttribute('data-board', !!host && section === 'sessions')
+  dash.classList.toggle('narrow', !!host && (section === 'settings' || section === 'database'))
+  dash.toggleAttribute('data-board', !!host && (section === 'sessions' || section === 'network'))
+  dash.toggleAttribute('data-net', !!host && section === 'network')
   if (moved) scrollTo(0, 0)
   if (!host) return dash.replaceChildren(welcome())
-  if (section === 'settings') return dash.replaceChildren(...settingsPage(host))
+  if (section === 'settings') {
+    dash.replaceChildren(...settingsPage(host))
+    return arrange([...dash.children])
+  }
+  if (section === 'network') {
+    network ||= createNetwork()
+    dash.removeAttribute('aria-busy')
+    dash.replaceChildren(...network.open(tabs.size ? terminalsButton() : null))
+    return network.shown()
+  }
 
   const heading = () => section === 'sessions' ? hello(host) : bar(backDatabase(), 'Database', '', refreshButton())
   // A page that is already there stays while it is read again, so nothing jumps.
@@ -359,12 +263,14 @@ async function paint() {
     const pages = { sessions, database }
     const draw = await pages[section](host)
     if (version !== revision) return
-    if (section === 'sessions') machineStates.set(host.id, 'connected')
     dash.replaceChildren(...draw)
+    if (moved) {
+      arrange(section === 'sessions' ? [board.overview, ...board.grid.children, folder.node, ...dash.querySelector('.side').children] : [...dash.children], { slow: !opened })
+      opened = true
+    }
     if (section === 'sessions') watch(version, host)
   } catch (error) {
     if (version !== revision) return
-    if (section === 'sessions') machineStates.set(host.id, 'unavailable')
     shown = ''
     dash.replaceChildren(heading(), offline(host, 'error', clean(error.message)))
   }
@@ -437,11 +343,12 @@ function sessionCard(host, session, now) {
 
 /* The first page: what the computer is doing, and its sessions. */
 
+const folder = createFolder({ sessions: true })
+
 async function sessions(host) {
   const data = await request(host.id, 'status')
   const header = hello(host)
   const overview = element('div', 'overview')
-  const folder = element('section', 'panel folder aura steel')
   const store = element('section', 'panel store aura plum')
   const grid = element('section', 'grid')
   grid.setAttribute('aria-label', 'tmux sessions')
@@ -452,14 +359,13 @@ async function sessions(host) {
   })
   const ports = portPanel({ onStop: port => askStopPort(host, port) })
   board = { host: host.id, header, overview, grid, programs, ports, drawn: '',
-    loadFiles: fill(folder, () => folderPanel(host), 'Reading the folder…'),
     loadDatabase: fill(store, () => databasePanel(host), 'Checking PostgreSQL…') }
   showStatus(host, data)
   showReading(host)
-  board.loadFiles()
+  run(folder.load)
   board.loadDatabase()
   return [header, box('div', 'board', overview,
-    box('div', 'column', grid, folder),
+    box('div', 'column', grid, folder.node),
     box('aside', 'side', programs.node, ports.node, store))]
 }
 
@@ -472,7 +378,10 @@ function fill(panel, read, waiting) {
     panel.setAttribute('aria-busy', 'true')
     try {
       const content = await read()
-      if (mine === asked) panel.replaceChildren(...content)
+      if (mine !== asked) return
+      const first = panel.children.length === 1 && panel.firstChild.classList.contains('none')
+      panel.replaceChildren(...content)
+      if (first && !still()) content.forEach((part, i) => enter(part, { y: 8, delay: i * 25, duration: 220 }))
     } catch (error) {
       if (mine === asked) panel.replaceChildren(element('p', 'none', clean(error.message)), button('Try again', load, 'outline'))
     }
@@ -499,12 +408,12 @@ function showStatus(host, data) {
 
 /** The parts when the computer sends them. Until then, or with an older Connector there, its health. */
 function showReading(host) {
-  const reading = readings.get(host.id)
+  const reading = state.readings.get(host.id)
   board.header.querySelector('.about').textContent = about(host, reading)
   if (reading?.programs) board.programs.update(reading.programs)
   if (reading?.machine) {
     const scrolled = board.overview.firstElementChild?.scrollTop || 0
-    board.overview.replaceChildren(machineCard(reading, board.system?.load))
+    runMeters(board.overview, () => board.overview.replaceChildren(machineCard(reading, board.system?.load)))
     board.overview.firstElementChild.scrollTop = scrolled
     return
   }
@@ -534,10 +443,10 @@ function watch(version, host) {
         round++
         const result = await request(host.id, 'usage').catch(() => null)
         if (version !== revision) return
-        if (result?.programs) readings.set(host.id, record(readings.get(host.id), result))
+        if (result?.programs) state.readings.set(host.id, record(state.readings.get(host.id), result))
         else {
           wait = 15000
-          if (!readings.has(host.id)) readings.set(host.id, { load: [] })
+          if (!state.readings.has(host.id)) state.readings.set(host.id, { load: [] })
         }
         showReading(host)
       } catch (error) {
@@ -557,8 +466,8 @@ function askStop(host, program, force) {
       : 'This program ends on ' + host.label + ', with everything it was doing.',
     force ? 'Stop it now' : 'Stop', async () => {
       const result = await request(host.id, 'stopProgram', { pid: program.pid, start: program.start, force })
-      if (result.programs && readings.has(host.id)) {
-        readings.get(host.id).programs = result.programs
+      if (result.programs && state.readings.has(host.id)) {
+        state.readings.get(host.id).programs = result.programs
         if (board.host === host.id) board.programs.update(result.programs)
       }
       if (result.stopped) message('Stopped ' + program.name)
@@ -580,10 +489,10 @@ function askStopPort(host, port) {
 function manageSession(host, session) {
   const tab = () => [...tabs.values()].find(entry => entry.host.id === host.id && entry.token === session.token)
   const cwd = session.windows.find(win => win.active)?.panes.find(item => item.active)?.cwd
-  itemDialog(session.name, host.label + ' · tmux',
+  openSheet(session.name, host.label + ' · tmux',
     leave(SquareTerminal, 'Open terminal', () => openTerminal(host, session), 'strong'),
     cwd && leave(Folder, 'Show folder', async () => {
-      await moveTo(cwd, 0, false)
+      await folder.open(cwd, 0, false)
       $('.folder').scrollIntoView({ block: 'nearest' })
     }),
     itemRow(AppWindow, 'New tmux window', async () => {
@@ -611,159 +520,9 @@ function manageSession(host, session) {
       }, undefined, true), '', 'red'))
 }
 
-/* Folders */
-
-const size = count => (typeof count === 'number' ? bytes(count) : '')
-
-function moveTo(path, offset = 0, hidden = directory?.hidden || false) {
-  directory = { path, offset, hidden }
-  return board.loadFiles()
-}
-
-function refreshFolder(host, folder) {
-  if (!showing(host, 'sessions') || (directory?.path && directory.path !== folder.path)) return
-  directory = { path: folder.path, offset: 0, hidden: folder.hidden }
-  return board.loadFiles()
-}
-
 async function download(host, path, done = 'Saved to ') {
   const saved = await call('download', { id: host.id, path })
   if (saved) message(done + saved)
-}
-
-function sendTo(host, file, path) {
-  transfer = { id: host.id, path }
-  $('#transfer').reset()
-  $('#transfer-file').textContent = file.name
-  $('#destinations').replaceChildren(...machines.filter(item => item.id !== host.id).map((item, index) => {
-    const input = element('input')
-    input.type = 'radio'
-    input.name = 'machine'
-    input.value = item.id
-    input.required = true
-    input.checked = index === 0
-    return box('label', 'item', icon(platformIcon(item)), element('span', 'grow', item.label), input)
-  }))
-  dialog('#transfer-dialog')
-}
-
-function manageFile(host, folder, file, path) {
-  const modify = async (op, fields, label) => {
-    const result = await request(host.id, op, { path, ...fields })
-    if (op === 'trash') lastTrashed.set(host.id, { name: file.name, path: result.trashed })
-    await refreshFolder(host, folder)
-    message(label)
-  }
-  itemDialog(file.name, host.label + ' · ' + folder.path,
-    file.directory && leave(Folder, 'Open folder', () => moveTo(path), 'strong'),
-    file.directory && leave(Play, 'Start a session here', () => startSession(host, path)),
-    !file.directory && leave(Download, 'Download', () => download(host, path), 'strong'),
-    !file.directory && machines.length > 1 && leave(Send, 'Send to another machine', () => sendTo(host, file, path)),
-    itemRow(Pencil, 'Rename', () => changeDialog('Rename item', file.name, 'Save name',
-      name => modify('renameItem', { name }, 'Renamed ' + file.name), { label: 'Name', value: file.name })),
-    itemRow(FolderInput, 'Move', () => changeDialog('Move item', file.name + ' on ' + host.label, 'Move item',
-      to => modify('moveItem', { to }, 'Moved ' + file.name), { label: 'Destination folder', value: folder.path })),
-    itemRow(Trash2, 'Move to the trash', () => changeDialog('Move to trash?', file.name + ' on ' + host.label, 'Move to trash',
-      () => modify('trash', {}, 'Moved to trash: ' + file.name), undefined, true), '', 'red'))
-}
-
-function folderMenu(host, info, upload) {
-  itemDialog('This folder', info.path,
-    itemRow(FolderPlus, 'New folder', () => changeDialog('New folder', host.label + ' · ' + info.path, 'Create folder', async name => {
-      await request(host.id, 'mkdir', { path: info.path, name, hidden: info.hidden })
-      await refreshFolder(host, info)
-      message('Created ' + name + ' on ' + host.label)
-    }, { label: 'Folder name' })),
-    leave(File, info.hidden ? 'Hide dotfiles' : 'Show dotfiles', () => moveTo(info.path, 0, !info.hidden)),
-    leave(Upload, info.uploadHere ? 'Upload files here' : 'Send local files', upload),
-    leave(Copy, 'Copy the path', async () => {
-      await call('copy', { text: info.path })
-      message('Path copied')
-    }))
-}
-
-async function readFolder(host) {
-  const asked = directory?.path || '~'
-  const { directory: info } = await request(host.id, 'browse', {
-    path: asked, offset: directory?.offset || 0, hidden: directory?.hidden || false,
-  })
-  if (selected === host.id) directory = { path: info.path, offset: info.offset, hidden: info.hidden }
-  return info
-}
-
-function uploader(host, info) {
-  return async () => {
-    message('Sending files…')
-    try {
-      const sent = await call('upload', { id: host.id, folder: info.uploadHere ? info.path : undefined })
-      message(sent.length ? sent.length + ' saved. Last file: ' + sent.at(-1).saved : '')
-    } catch (error) {
-      message()
-      throw error
-    } finally {
-      if (info.uploadHere) await refreshFolder(host, info)
-    }
-  }
-}
-
-function crumbPath(info) {
-  const parts = info.path.split('/').filter(Boolean)
-  const crumbs = element('nav', 'crumbs')
-  crumbs.setAttribute('aria-label', 'Path')
-  crumbs.append(button('/', () => moveTo('/'), 'crumb'))
-  parts.forEach((name, index) => {
-    crumbs.append(icon(ChevronRight), button(name, () => moveTo('/' + parts.slice(0, index + 1).join('/')), 'crumb'))
-  })
-  return crumbs
-}
-
-function folderEntries(host, info) {
-  const lines = info.entries.map(file => {
-    const path = info.path.replace(/\/$/, '') + '/' + file.name
-    const manage = () => manageFile(host, info, file, path)
-    const entry = button('', () => file.directory ? moveTo(path) : manage(), file.directory ? 'entry grow' : 'entry file')
-    entry.append(icon(file.directory ? Folder : File), element('span', 'grow', file.name))
-    if (!file.directory) entry.append(element('small', '', size(file.size)))
-    const line = box('div', 'line', entry, file.directory
-      ? iconButton(Ellipsis, 'Manage ' + file.name, manage)
-      : iconButton(Download, 'Download ' + file.name, () => download(host, path)))
-    onMenu(line, manage)
-    return line
-  })
-  if (!lines.length) lines.push(element('p', 'none', 'This folder is empty.'))
-  const pager = element('div', 'pager')
-  if (info.offset) pager.append(button('Previous', () => moveTo(info.path, info.offset - 100), 'outline'))
-  if (info.folders + info.files > info.offset + 100) pager.append(button('Next', () => moveTo(info.path, info.offset + 100), 'outline'))
-  return [...lines, pager]
-}
-
-/** The folder on the first page: where it is, what can be done there, and what is in it. */
-async function folderPanel(host) {
-  const info = await readFolder(host)
-  const parts = info.path.split('/').filter(Boolean)
-  const up = iconButton(ArrowUp, 'Up one folder', () => moveTo(info.path.slice(0, info.path.lastIndexOf('/')) || '/'))
-  up.disabled = info.path === '/'
-  const counts = info.folders + (info.folders === 1 ? ' folder · ' : ' folders · ') + info.files + (info.files === 1 ? ' file' : ' files')
-  const upload = uploader(host, info)
-  const trashed = lastTrashed.get(host.id)
-  let undo = null
-  if (trashed) {
-    undo = button('Undo trash', async () => {
-      await request(host.id, 'untrash', { path: trashed.path })
-      if (lastTrashed.get(host.id) === trashed) lastTrashed.delete(host.id)
-      await refreshFolder(host, info)
-      message('Restored ' + trashed.name)
-    }, 'chip')
-    undo.title = 'Restore ' + trashed.name
-  }
-  const head = box('div', 'head', up,
-    box('div', 'grow', element('h2', 'clip', parts.at(-1) || '/'), element('small', '', counts)),
-    undo,
-    iconButton(SquareTerminal, 'Start a session here', () => startSession(host, info.path)),
-    iconButton(House, 'Home folder', () => moveTo('~')),
-    iconButton(Upload, info.uploadHere ? 'Upload files here' : 'Send local files', upload),
-    iconButton(Ellipsis, 'Folder actions', () => folderMenu(host, info, upload)))
-  return [head, crumbPath(info), box('div', 'entries', ...folderEntries(host, info))]
 }
 
 /* Database */
@@ -781,9 +540,9 @@ async function readDatabase(host) {
 }
 
 function refreshDatabase(host) {
-  if (selected !== host.id) return
-  if (section === 'database') return paint()
-  if (section === 'sessions') return board.loadDatabase()
+  if (state.selected !== host.id) return
+  if (state.section === 'database') return paint()
+  if (state.section === 'sessions') return board.loadDatabase()
 }
 
 const endpointDetails = endpoint =>
@@ -887,10 +646,12 @@ async function databasePanel(host) {
 /* Terminals */
 
 function fitTerminal(tab) {
-  if (section !== 'terminal' || activeTab !== tab.id) return
+  if (state.section !== 'terminal' || activeTab !== tab.id) return
   tab.fit.fit()
   api.resize(tab.id, tab.term.cols, tab.term.rows)
 }
+
+const INPUT = 32768
 
 async function openTerminal(host, session) {
   const already = [...tabs.values()].find(tab => tab.host.id === host.id && tab.token === session.token && !tab.closed)
@@ -914,7 +675,20 @@ async function openTerminal(host, session) {
   pane.hidden = false
   $('#terminal-view').hidden = false
   term.open(pane)
-  term.onData(data => api.input(id, data))
+  term.onData(data => {
+    // A long paste goes in pieces, because the main process takes no more at once.
+    for (let at = 0; at < data.length; at += INPUT) api.input(id, data.slice(at, at + INPUT))
+  })
+  bindClipboard(tab, {
+    isActive: () => state.section === 'terminal' && activeTab === id,
+    others: () => [...tabs.values()].filter(other => other !== tab && !other.closed),
+    activate(target) {
+      if (target.history) closeHistory(target)
+      if (activeTab === target.id) return
+      activeTab = target.id
+      drawTerminal()
+    },
+  })
   show('terminal')
   try {
     await call('attach', { id: host.id, token: session.token, tab: id, cols: term.cols, rows: term.rows })
@@ -969,6 +743,22 @@ async function toggleHistory() {
 }
 
 historyToggle.addEventListener('click', toggleHistory)
+async function pasteHere() {
+  const tab = tabs.get(activeTab)
+  if (tab?.history) closeHistory(tab)
+  await pasteText(tab)
+}
+const pasteButton = $('#terminal-paste')
+pasteButton.prepend(icon(ClipboardPaste))
+pasteButton.addEventListener('click', () => run(pasteHere))
+$('#terminal-view').addEventListener('keydown', event => {
+  const tab = tabs.get(activeTab)
+  if (tab && clipboardKey(event, tab, pasteHere)) {
+    // The browser and xterm would paste a second time.
+    event.preventDefault()
+    event.stopPropagation()
+  }
+}, true)
 $('#terminal-view').addEventListener('keydown', event => {
   const tab = tabs.get(activeTab)
   if (event.key === 'Escape' && tab?.history) {
@@ -1011,7 +801,7 @@ async function closeTab(id) {
   tab.pane.remove()
   tabs.delete(id)
   if (activeTab === id) activeTab = [...tabs.keys()].at(-1)
-  if (!tabs.size && section === 'terminal') section = returnTo
+  if (!tabs.size && state.section === 'terminal') state.section = returnTo
   await paint()
 }
 
@@ -1034,11 +824,23 @@ $('#terminal-back').addEventListener('click', () => show(returnTo))
 
 // F5 reads the page again. In a terminal every key belongs to the program there.
 document.addEventListener('keydown', event => {
-  if (section === 'terminal' || document.querySelector('dialog[open]')) return
+  if (state.section === 'terminal' || document.querySelector('dialog[open]') || event.target.matches?.('input, textarea')) return
+  const files = state.section === 'network' ? network.folder : state.section === 'sessions' ? folder : null
   if (event.key === 'F5' || (event.ctrlKey && event.key === 'r')) {
     event.preventDefault()
     paint()
-  }
+  } else if (files?.key(event)) event.preventDefault()
+})
+
+Object.assign(go, {
+  show, startSession, download,
+  pair: () => dialog('#pair-dialog'),
+  /** Pastes the tray and tells where to look for it, unless that is in view anyway. */
+  async paste({ id, path }) {
+    const items = tray.length
+    await paste(id, path)
+    if (state.section !== 'network') message('Copying ' + count(items, 'item') + '. The network page shows how far it is.')
+  },
 })
 
 for (const sheet of document.querySelectorAll('dialog')) {
@@ -1053,10 +855,13 @@ for (const close of document.querySelectorAll('[data-close]')) {
 }
 form('#pair', async (data, target) => {
   const result = await call('pair', data)
-  machines = result.machines
+  state.machines = result.machines
   target.closest('dialog').close()
   target.reset()
-  choose(result.id)
+  network?.added(result.id)
+  if (state.section !== 'network') return choose(result.id)
+  state.selected = result.id
+  return paint()
 })
 form('#new-session', async (data, target) => {
   const host = sessionHost
@@ -1066,24 +871,9 @@ form('#new-session', async (data, target) => {
   target.closest('dialog').close()
   await openTerminal(host, result.sessions.find(entry => entry.token === result.opened))
 })
-form('#change', async ({ value }, target) => {
-  const action = applyChange
-  await action(value)
-  if (applyChange === action) target.closest('dialog').close()
-})
-form('#transfer', async (data, target) => {
-  message('Sending file…')
-  try {
-    const result = await call('transfer', { ...transfer, to: data.machine, folder: data.folder || undefined })
-    target.closest('dialog').close()
-    message('Saved to ' + result.saved)
-  } catch (error) {
-    message()
-    throw error
-  }
-})
 
 run(async () => {
-  machines = await call('machines')
-  choose(machines[0]?.id || '')
+  state.machines = await call('machines')
+  state.selected = first()
+  await Promise.all([paint(), readTransfers()])
 })

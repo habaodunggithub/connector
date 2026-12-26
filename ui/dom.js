@@ -1,5 +1,6 @@
 import { createElement } from 'lucide'
 import { locale, speak, t } from './i18n.js'
+export { bytes } from './nodes.js'
 
 export const $ = (sel) => document.querySelector(sel)
 /** The paired computer: user, ip, host, port, home. Empty before pairing. */
@@ -28,10 +29,6 @@ export const basename = (path) => path.split('/').pop() || '/'
 /** Lets a long path wrap after a slash instead of in the middle of a name. */
 export const wrapPath = (path) => esc(path).replaceAll('/', '/<wbr>')
 
-export const bytes = (n) => {
-  const i = Math.min(4, Math.floor(Math.log(Math.max(1, n)) / Math.log(1024)))
-  return (n / 1024 ** i).toFixed(i ? 1 : 0) + ' ' + ['B', 'KB', 'MB', 'GB', 'TB'][i]
-}
 export const when = (timestamp) =>
   new Date(timestamp * 1000).toLocaleString(locale(), {
     hour: '2-digit',

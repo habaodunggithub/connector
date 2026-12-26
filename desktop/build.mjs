@@ -5,6 +5,7 @@ await mkdir('desktop/dist', { recursive: true })
 await build({
   entryPoints: ['desktop/renderer.js'],
   bundle: true,
+  alias: { shell: './desktop/app.js' },
   outdir: 'desktop/dist',
   loader: { '.woff': 'file', '.woff2': 'file', '.png': 'dataurl' },
   assetNames: '[name]',

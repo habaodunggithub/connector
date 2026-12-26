@@ -1,4 +1,7 @@
 import './main.css'
+import './network.css'
+import './panels.css'
+import './network-phone.css'
 import {
   ALargeSmall,
   AppWindow,
@@ -9,13 +12,15 @@ import {
   Globe,
   HardDriveDownload,
   ImageUp,
+  Keyboard,
   LayoutGrid,
-  Monitor,
   Maximize,
+  Network,
   Pencil,
   Plus,
   Power,
   Rows2,
+  ScanLine,
   SquareTerminal,
   Terminal,
   Trash2,
@@ -49,8 +54,14 @@ import { speak, t } from './i18n.js'
 import { onComputer } from './links.js'
 import { pairing, welcome } from './pair.js'
 import { cpuLoad, machineBar, machinePage } from './machine.js'
+import { createNetwork } from './network.js'
+import { go as steps, state as shared } from './parts.js'
+import { askGuest, refreshSharing, showCode, showSharing } from './sharing.js'
+import { call, heard, stored } from './shell.js'
 import { ask, hide, isOpen, show } from './sheet.js'
 import { terminalScreen } from './terminal.js'
+import { homeOf } from './folder-panel.js'
+import { paste, readTransfers, send } from './tray.js'
 import { databasePage, home, hue, languages, link, offline } from './views.js'
 
 const dash = $('#dashboard'),
@@ -138,9 +149,55 @@ function bars(value) {
   document.documentElement.style.setProperty('--bottom', bottom + 'px')
 }
 
+/* The page of the network draws itself. It is about all machines, whichever one the app shows. */
+
+let network = null
+const idOf = (machine) => machine.ip + ':' + (machine.port || 22)
+async function openNetwork() {
+  hide()
+  shared.machines = await call('machines')
+  if (!shared.machines.some((m) => m.id === shared.selected))
+    shared.selected = (shared.machines.find((m) => host.ip && m.id === idOf(host)) || shared.machines[0]).id
+  network ||= createNetwork()
+  await readTransfers()
+  go('network')
+}
+function drawNetwork() {
+  if (drawn === 'network') return
+  drawn = 'network'
+  dash.dataset.net = ''
+  dash.replaceChildren(...network.open())
+  network.shown()
+}
+function leaveNetwork() {
+  network.close()
+  delete dash.dataset.net
+}
+/** Machines may have joined, and Android may allow more than before. */
+async function lookAgain() {
+  shared.machines = await call('machines')
+  if (page === 'network') network.refresh()
+}
+const complain = (problem) => toast(t(problem.message))
+Object.assign(steps, {
+  show: (next) => go(next === 'settings' ? 'link' : next),
+  pair: addMachine,
+  share: showSharing,
+  isHome: (machine) => machine.id === idOf(host),
+  visit: (machine) => action(steps.isHome(machine) ? 'home' : 'switchMachine:' + machine.id),
+  paste: ({ id, path }) => paste(id, path),
+  /** What is saved on this phone goes where its browser puts things, too. */
+  async download(machine, path) {
+    const here = shared.machines.find((m) => m.here)
+    await send([{ from: machine.id, path, name: basename(path), directory: false }], here.id, (await homeOf(here)) + '/Download')
+    toast(t('It goes to the Download folder of this phone.'))
+  },
+})
+
 function render() {
   if (terminal.isOpen) return
   drawDock()
+  if (page === 'network') return drawNetwork()
   if (page === 'folders' && state === 'ready') {
     if (folders.patch()) {
       drawn = ''
@@ -148,8 +205,7 @@ function render() {
     }
   }
   const html = !host.ip
-    ? welcome(languages()) + (Object.keys(pairedMachines()).length
-      ? '<section class="panel">' + row('machines', Monitor, t('Machines')) + '</section>' : '')
+    ? welcome(languages()) + '<section class="panel">' + row('network', Network, t('My network')) + '</section>'
     : page === 'link'
       ? link({ state, error, net })
       : page === 'database'
@@ -174,7 +230,7 @@ function render() {
 /** Two places and, between them, the terminal: the one thing this app is for. */
 function drawDock() {
   const ready = state === 'ready' && !!host.ip
-  dock.hidden = page === 'link' || page === 'machine' || page === 'database' || !ready
+  dock.hidden = page === 'network' || page === 'link' || page === 'machine' || page === 'database' || !ready
   if (!ready) return
   const last = latest()
   // It wears the colour of the session it opens.
@@ -197,24 +253,20 @@ function go(next) {
     scrollTo({ top: 0, behavior: 'smooth' })
     return
   }
+  if (page === 'network') leaveNetwork()
   page = next
   drawn = ''
   render()
   scrollTo(0, 0)
-  animate(dash, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 200)
+  if (page !== 'network') animate(dash, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], 200)
 }
 
 /* Sheets */
 
-const pairedMachines = () => JSON.parse(Connector.machines?.() || '{}')
-
-function machinePicker() {
-  const activeId = host.ip + ':' + (host.port || 22)
-  show(t('Machines'), Object.entries(pairedMachines()).map(([id, entry]) =>
-    row('switchMachine:' + id, Monitor, entry.host || entry.ip,
-      id === activeId ? t('Current machine') : entry.ip, id === activeId ? 'strong' : '')).join('') +
-    row('scan', Plus, t('Add a machine')) +
-    row('type', Copy, t('Type the code')))
+function addMachine() {
+  show(t('Add a machine'), `<p>${t('Run {command} on a computer. On a phone, let other machines in.', { command: '<code>connector pair</code>' })}</p>` +
+    row('scan', ScanLine, t('Scan the code'), '', 'strong') +
+    row('type', Keyboard, t('Type the code')))
 }
 
 function create() {
@@ -499,7 +551,7 @@ function lose(asked, why) {
   if (terminal.isOpen) terminal.pause()
   else if (!editor.isOpen) {
     state = 'error'
-    hide()
+    if (page !== 'network') hide()
     render()
   }
   clearTimeout(attempt)
@@ -598,6 +650,7 @@ function openTerminal(token, text) {
     return
   }
   hide()
+  if (page === 'network') go('home')
   if (terminal.isOpen) {
     if (terminal.token === token) return
     closeTerminal()
@@ -644,6 +697,12 @@ function action(act) {
     case 'link':
       hide()
       go(op)
+      break
+    case 'network':
+      openNetwork().catch(complain)
+      break
+    case 'share':
+      showSharing().catch(complain)
       break
     case 'databasePage':
       hide()
@@ -734,7 +793,8 @@ function action(act) {
       go('folders')
       break
     case 'refresh':
-      if (page === 'folders' && state === 'ready') folders.refresh()
+      if (page === 'network') lookAgain().then(pull.done, complain)
+      else if (page === 'folders' && state === 'ready') folders.refresh()
       else if (page === 'database' && state === 'ready') databaseRequest('database')
       else refresh()
       break
@@ -756,9 +816,6 @@ function action(act) {
     case 'scan':
       hide()
       pair.scan()
-      break
-    case 'machines':
-      machinePicker()
       break
     case 'switchMachine':
       hide()
@@ -986,6 +1043,7 @@ function answered({ op, token, path, port, pid }, result) {
   // Everything here belongs to one computer, so start over with the new one, or with none.
   if (op === 'pair' || op === 'forget' || op === 'switchMachine') {
     if (result.error) return toast(result.error)
+    if (op === 'pair' && page === 'network') stored.set('page', page)
     return location.reload()
   }
   if (op === 'scrollEnd') {
@@ -1104,6 +1162,7 @@ function answered({ op, token, path, port, pid }, result) {
 const words = (message) => message.split('\n').map((line) => t(line)).join(' ')
 
 window.receive = (event, value) => {
+  if (heard(event, value)) return
   switch (event) {
     // Events the phone sends on its own
     case 'output':
@@ -1115,17 +1174,26 @@ window.receive = (event, value) => {
       else if (editor.isOpen) editor.run('leave')
       else if (terminal.isOpen) action('detach')
       else if (page === 'folders' && state === 'ready' && folders.back()) return
+      else if (page === 'network' && network.folder.key({ key: 'Escape' })) return
       else if (page === 'database') go('link')
       else if (page !== 'home') go('home')
       else Connector.leave()
       return
     case 'resume':
       look()
+      refreshSharing()?.catch(complain)
+      if (page === 'network' && !terminal.isOpen) lookAgain().catch(complain)
       if (gone) return retry()
       if (terminal.isAttached && !flight.length) request('windows') // Is it still there?
       if (terminal.isOpen || editor.isOpen || state === 'off') return
       if (page === 'database' && state === 'ready') databaseRequest('database')
       else if (state === 'error' || page !== 'folders') refresh()
+      return
+    case 'guestCode':
+      showCode(value)
+      return
+    case 'guestAsks':
+      askGuest(JSON.parse(value))
       return
     case 'network':
       tries = 0
@@ -1210,9 +1278,12 @@ render()
 arrived(true)
 wish = Connector.wanted?.() || ''
 refresh()
+// Pairing starts the page anew. Who added a machine from the network wants to see it there.
+if (stored.get('page') === 'network') openNetwork().catch(complain)
+stored.set('page', '')
 setInterval(() => {
   if (document.hidden || gone || flight.length || state !== 'ready') return
   if (Date.now() - lastUpdate < 12000) return watch()
   if (terminal.isAttached) request('windows')
-  else if (page !== 'folders') refresh()
+  else if (page !== 'folders' && page !== 'network') refresh()
 }, 3000)

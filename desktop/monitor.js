@@ -1,9 +1,9 @@
 // What the computer is doing: its parts, its programs and its web servers.
 // The cards follow the page about the computer on the phone (ui/machine.js).
 import { Power } from 'lucide'
-import { box, element, icon } from './dom.js'
-
-const ROOM = 60 // measurements in a curve
+import { box, element, icon, meter } from '../ui/nodes.js'
+import { keyed as withKey, rearrange } from '../ui/motion.js'
+import { bytes, uptime } from '../ui/parts.js'
 
 const share = (part, whole) => (whole ? Math.min(1, Math.max(0, part / whole)) : 0)
 const percent = part => Math.round(100 * part)
@@ -11,32 +11,10 @@ const degrees = n => (n == null ? '' : Math.round(n) + ' °C')
 const list = (...parts) => parts.filter(Boolean).join(' · ')
 const mean = values => (values.length ? values.reduce((a, b) => a + b) / values.length : 0)
 
-export function bytes(n) {
-  const i = Math.min(4, Math.floor(Math.log(Math.max(1, n)) / Math.log(1024)))
-  return (n / 1024 ** i).toFixed(i ? 1 : 0) + ' ' + ['B', 'KB', 'MB', 'GB', 'TB'][i]
-}
 const speed = n => bytes(n) + '/s'
 const outOf = (used, total) => bytes(used).replace('.0 ', ' ') + ' of ' + bytes(total).replace('.0 ', ' ')
 /** Disks and memory are sold in round numbers. */
 const sold = n => (n >= 1e12 ? (n / 1e12).toFixed(1).replace('.0', '') + ' TB' : Math.round(n / 1e9) + ' GB')
-
-export function uptime(seconds) {
-  if (!seconds) return ''
-  const [amount, unit] = seconds < 3600 ? [seconds / 60, 'min']
-    : seconds < 86400 ? [seconds / 3600, 'hour'] : [seconds / 86400, 'day']
-  const whole = Math.floor(amount)
-  return 'up ' + whole + ' ' + unit + (whole > 1 && unit !== 'min' ? 's' : '')
-}
-
-/** A new reading of the parts, added to the curves of the ones before. */
-export function record(reading, result) {
-  const machine = result.machine
-  return {
-    machine,
-    programs: result.programs || reading?.programs,
-    load: machine ? [...(reading?.load || []), Math.round(mean(machine.cpu?.threads || []))].slice(-ROOM) : [],
-  }
-}
 
 /** The values since the page was opened, newest at the right. Only numbers go into this markup. */
 function trace(values, most) {
@@ -47,12 +25,6 @@ function trace(values, most) {
   const holder = element('template')
   holder.innerHTML = `<svg class="trace" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="M${points[0].split(' ')[0]} 100L${points.join('L')}V100Z"/><path class="line" d="M${points.join('L')}"/></svg>`
   return holder.content.firstChild
-}
-
-function meter(part) {
-  const fill = element('i')
-  fill.style.setProperty('--part', part.toFixed(3))
-  return box('div', 'meter', fill)
 }
 
 const between = (...children) => box('div', 'between', ...children)
@@ -146,13 +118,17 @@ export function machineCard(reading, averages) {
   return card
 }
 
-/** Keeps one line per key, so a button stays the same button while its numbers change. */
-function keyed(holder, lines, items, key, create, fill) {
+/** Keeps one line per key, so a button stays the same button while its numbers change. Lines that change places glide. */
+const keyed = (holder, ...rest) => rearrange(holder, () => place(holder, ...rest))
+function place(holder, lines, items, key, create, fill) {
   const seen = new Set()
   items.forEach((item, index) => {
     const id = key(item)
     seen.add(id)
-    if (!lines.has(id)) lines.set(id, create(item))
+    if (!lines.has(id)) {
+      lines.set(id, create(item))
+      withKey(lines.get(id).node, id)
+    }
     const line = lines.get(id)
     fill(line, item)
     if (holder.children[index] !== line.node) holder.insertBefore(line.node, holder.children[index] || null)

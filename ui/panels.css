@@ -1,0 +1,85 @@
+/* The panes of both apps on which lists stand: folders, the tray, what is on its way. */
+
+/* Two more fields, deep enough for long lists in white. */
+.steel {
+  --glow: #3a6f86;
+  --field: radial-gradient(60% 45% at 100% 100%, #7a5f86, transparent), radial-gradient(70% 45% at 0 100%, #2f6b72, transparent),
+    linear-gradient(#2c3553, #304b68 55%, #355a69);
+}
+.plum {
+  --glow: #7a58a0;
+  --field: radial-gradient(70% 50% at 100% 0, #7b5575, transparent), linear-gradient(160deg, #353464, #4d3b6c 55%, #5b4a7c);
+}
+:where(.panel.aura) .entries { position: relative; }
+:where(.panel.aura) .use::after { width: calc(100% - 24px); transform: scaleX(var(--part, 0)); transform-origin: 0 50%; transition: transform .4s linear; }
+/* A file that just arrived: its row gets one sweep of light. */
+:where(.panel.aura) .line.landed { overflow: clip; border-radius: 12px; }
+:where(.panel.aura) .line.landed::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, #ffffff66 50%, transparent 70%); transform: translateX(-100%); animation: sweep .9s .2s cubic-bezier(.77, 0, .175, 1) both; pointer-events: none; }
+@keyframes sweep { to { transform: translateX(100%); } }
+.board {
+  display: grid;
+  grid-template-columns: clamp(300px, 26vw, 420px) minmax(0, 1fr) clamp(280px, 22vw, 370px);
+  align-items: start;
+  gap: 22px;
+}
+.overview, .column, .side { min-width: 0; }
+.column, .side { display: flex; flex-direction: column; gap: 18px; }
+/* Panels are panes of the same glass, with white on them. */
+.panel.aura {
+  --ink: #fff;
+  --dim: #ffffffe0;
+  --accent: #fff;
+  --hair: #ffffff40;
+  --press: #ffffff21;
+  --glass: #ffffff1f;
+  --rim: #ffffff47;
+  --red: #ffbdb7;
+  border: 0;
+  border-radius: 44px;
+  color: #fff;
+}
+@supports (corner-shape: squircle) { .panel.aura { border-radius: 58px; } }
+[data-theme='dark'] .panel.aura { background: #0e1012; }
+.board .panel { margin: 0; min-width: 0; padding: 20px 16px; }
+.board .panel > h2, .board .panel h2 { font-size: 15px; font-weight: 400; letter-spacing: 0; }
+.board .panel > h2, .programs > .between > h2 { padding-inline: 12px; }
+.board .panel .item { min-height: 38px; padding: 3px 12px; gap: 10px; border-radius: 19px; font-size: 14px; }
+.board .panel .none { padding: 14px 12px; font-size: 13px; }
+.board .panel > .outline { margin: 0 12px 6px; min-height: 40px; }
+.head { display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; }
+.head .grow { min-width: 0; }
+.head .grow small { display: block; }
+.head .circle { width: 36px; height: 36px; }
+.head .circle svg { width: 17px; height: 17px; }
+.head .circle:first-child { margin-left: -8px; }
+.head .chip { min-height: 36px; padding: 0 12px; font-size: 12px; }
+.head .live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--accent); }
+.head .live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.folder[aria-busy='true'] .entries { opacity: .55; transition: opacity .15s .12s; }
+.folder .crumbs { margin-inline: 8px; overflow-x: auto; scrollbar-width: none; }
+.folder .crumb { min-height: 34px; }
+.folder .entry { min-height: 38px; padding-block: 3px; font-size: 14px; }
+.folder .line > .circle { width: 34px; height: 34px; }
+.folder .pager:empty { display: none; }
+.side .use .grow { min-width: 0; line-height: 1.3; }
+.side .use .grow span { display: block; font-size: 13.5px; }
+.side .use .grow small { font-size: 11px; }
+.side .use .grow small:empty { display: none; }
+.side .use b { font-size: 12.5px; }
+.side .use::after { height: 2px; bottom: 1px; }
+.side .line > .circle { width: 30px; height: 30px; }
+.side .line > .circle svg { width: 14px; height: 14px; }
+/* Rows of files */
+:where(.panel.aura) .line .entry { flex: 1; min-width: 0; }
+:where(.panel.aura) .line.picked .pick { background: #fcfdfd; }
+:where(.panel.aura) .line.picked .pick svg { color: #14181a; fill: none; width: 14px; height: 14px; stroke-width: 2.4; }
+:where(.panel.aura) .line.leaving, :where(.panel.aura) .line.held { opacity: .5; }
+:where(.panel.aura) .entry .pick { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; }
+:where(.panel.aura) .entry.file .pick { width: 24px; }
+.panel .entries { margin: -7px -10px; padding: 7px 10px; }  /* room for the light, which a scrolling list would cut off */
+:where(.panel.aura) .entry small { flex: none; }
+:where(.panel.aura) .entry > .grow { min-width: 0; }
+:where(.panel.aura) .line > .circle { width: 40px; height: 40px; }
+:where(.panel.aura) .pager { display: flex; gap: 8px; margin-top: 14px; }
+:where(.panel.aura) .pager .outline { min-height: 44px; }
+@media (prefers-reduced-motion: reduce) { .line.landed::after { display: none; } }

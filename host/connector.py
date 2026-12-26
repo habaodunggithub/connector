@@ -6,6 +6,7 @@ import base64
 import ctypes
 import errno
 import glob
+import hashlib
 import json
 import mimetypes
 import os
@@ -224,6 +225,7 @@ def usage():
 
 
 SYS, PROC, UDEV = "/sys", "/proc", "/run/udev/data"
+ANDROID = hasattr(sys, "getandroidapilevel")  # Termux, where the system hides most of itself.
 
 
 def read(path):
@@ -430,7 +432,19 @@ def memory(chips):
                  swapped=size("SwapTotal") - size("SwapFree"), sticks=sticks, slots=len(slots) if sticks else None)
 
 
+def home_room():
+    """The room where this account keeps its files, which is what copying needs to know."""
+    try:
+        use = shutil.disk_usage(os.path.expanduser("~"))
+    except OSError:
+        return None
+    return dict(used=use.used, free=use.free)
+
+
 def storage(system_name, chips):
+    room = home_room()
+    if ANDROID and room:  # Its other partitions hold the system, and are always full.
+        return dict(places=[dict(name="Storage", **room)])
     disks = real_disks()
     mounts = {}
     for line in read(PROC + "/self/mounts").splitlines():
@@ -485,8 +499,14 @@ def battery():
                  health=min(100, round(100 * room["full"] / room["full_design"])) if whole else None)
 
 
+def android(name):
+    return run("/system/bin/getprop", name).stdout.strip()
+
+
 def model_name():
     """What the maker calls this computer, or "" when nobody filled it in."""
+    if ANDROID:
+        return android("ro.product.marketname") or f'{android("ro.product.brand").capitalize()} {android("ro.product.model")}'.strip()
     dmi = SYS + "/class/dmi/id/"
     # Lenovo puts a number where others put the name.
     name = read(dmi + ("product_version" if read(dmi + "sys_vendor").upper() == "LENOVO" else "product_name"))
@@ -504,11 +524,15 @@ def machine(before):
     spent = max(0.01, after["at"] - before["at"])
     reading, writing, down, up = (max(0, b - a) / spent for a, b in zip(before["moved"], after["moved"]))
     system_name = dict(re.findall(r"""^(\w+)=["']?([^"'\n]*)""", read("/etc/os-release"), re.M)).get("PRETTY_NAME") or "Linux"
+    up = float((read(PROC + "/uptime").split() or [0])[0])
+    if ANDROID:
+        system_name = "Android " + android("ro.build.version.release")
+        up = time.clock_gettime(time.CLOCK_BOOTTIME)
     links = [path for path in real_links() if read(path + "/operstate") in ("up", "unknown")]
     fans = [number(path) or 0 for _, chip in chips for path in sorted(glob.glob(chip + "/fan*_input"))]
-    return known(model=model_name(), os=system_name, up=float((read(PROC + "/uptime").split() or [0])[0]),
+    return known(model=model_name(), os=system_name, up=up,
                  cpu=processor(before, after, chips), gpus=graphics(), memory=memory(chips),
-                 disks=dict(storage(system_name, chips), read=reading, write=writing),
+                 disks=dict(storage(system_name, chips), read=reading, write=writing, **known(home=home_room())),
                  battery=battery(), fans=[f for f in fans if f] or fans[:1],
                  net=dict(wifi=any(os.path.exists(f"{path}/{kind}") for path in links for kind in ("wireless", "phy80211")),
                           down=down, up=up) if links else None)
@@ -1032,6 +1056,251 @@ def get(req, sink):
         sink.flush()
 
 
+# Copying between machines. The app carries the bytes from one to the other: a file of any size in
+# pieces, so that a lost network costs nothing, and whole folders. All of it gathers in a hidden
+# folder next to where it goes, and appears there only once every byte has been checked.
+MANY = 20000
+
+
+def tree(req):
+    """What a file or folder holds, each path starting with its own name."""
+    path = absolute(req.get("path")).rstrip("/")
+    name = os.path.basename(path)
+    if name in ("", ".", ".."):
+        raise ValueError("Choose a file or a folder.")
+    entries, skipped = [], []
+
+    def add(full, relative):
+        if len(entries) + len(skipped) >= MANY:
+            raise ValueError("There are too many files. Copy a smaller folder.")
+        try:
+            info = os.lstat(full)
+        except OSError:
+            skipped.append(relative)
+            return
+        if stat.S_ISREG(info.st_mode) and os.access(full, os.R_OK):
+            entries.append(dict(path=relative, size=info.st_size))
+        elif stat.S_ISDIR(info.st_mode):
+            try:
+                names = sorted(os.listdir(full))
+            except OSError:
+                skipped.append(relative)
+                return
+            entries.append(dict(path=relative, directory=True))
+            for child in names:
+                add(os.path.join(full, child), relative + "/" + child)
+        else:
+            skipped.append(relative)  # A link could lead anywhere, a pipe never ends.
+
+    if not os.path.lexists(path):
+        raise ValueError("It is no longer there. Refresh the list.")
+    add(path, name)
+    return dict(tree=dict(name=name, entries=entries, skipped=skipped))
+
+
+def regular(raw):
+    try:
+        fd = os.open(absolute(raw), os.O_RDONLY | os.O_NONBLOCK)
+    except PermissionError:
+        raise ValueError("You may not read this file.") from None
+    except OSError:
+        raise ValueError("This file could not be opened.") from None
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        os.close(fd)
+        raise ValueError("Only regular files can be shown.")
+    return os.fdopen(fd, "rb")
+
+
+def sha256(f):
+    total = hashlib.sha256()
+    while data := f.read(1 << 20):
+        total.update(data)
+    return total.hexdigest()
+
+
+def digest(req):
+    with regular(req.get("path")) as f:
+        size = os.fstat(f.fileno()).st_size
+        return dict(size=size, sha256=sha256(f))
+
+
+def fetch(req, sink):
+    """One line with the size, then the file from the offset on."""
+    offset = req.get("offset", 0)
+    with regular(req.get("path")) as f:
+        size = os.fstat(f.fileno()).st_size
+        if type(offset) is not int or not 0 <= offset <= size:
+            raise ValueError("The file has changed. Start the copy again.")
+        sink.write(json.dumps(dict(file=dict(size=size))).encode() + b"\n")
+        f.seek(offset)
+        left = size - offset
+        while left and (data := f.read(min(left, 1 << 16))):
+            sink.write(data)
+            left -= len(data)
+        sink.flush()
+
+
+def stage_path(req):
+    number = req.get("id")
+    if not isinstance(number, str) or not re.fullmatch(r"[0-9a-f]{16,32}", number):
+        raise ValueError("Invalid request.")
+    return os.path.join(directory_path(req.get("directory")), ".connector-" + number)
+
+
+def inside(stage, relative):
+    """A path below the staging folder, which can lead nowhere else."""
+    parts = relative.split("/") if isinstance(relative, str) else []
+    if not parts or any(part in ("", ".", "..") or "\0" in part for part in parts):
+        raise ValueError("Invalid request.")
+    folder = stage
+    for part in parts[:-1]:
+        folder = os.path.join(folder, part)
+        try:
+            os.mkdir(folder, 0o700)
+        except FileExistsError:
+            if not stat.S_ISDIR(os.lstat(folder).st_mode):
+                raise ValueError("Invalid request.") from None
+    return os.path.join(folder, parts[-1])
+
+
+def stage(req):
+    """Makes the staging folder, or says how much of each file it already holds."""
+    path = stage_path(req)
+    try:
+        os.mkdir(path, 0o700)
+    except FileExistsError:
+        if not stat.S_ISDIR(os.lstat(path).st_mode):
+            raise ValueError("Invalid request.") from None
+    except PermissionError:
+        raise ValueError("You may not change this.") from None
+    have = {}
+    for folder, _, names in os.walk(path):
+        for name in names:
+            full = os.path.join(folder, name)
+            have[os.path.relpath(full, path)] = os.lstat(full).st_size
+    return dict(have=have, free=shutil.disk_usage(path).free)
+
+
+def deposit(req, source):
+    """Adds a piece to the end of a staged file. What arrived stays, also when the rest did not."""
+    path = stage_path(req)
+    offset, length = req.get("offset"), req.get("length")
+    if type(offset) is not int or type(length) is not int or offset < 0 or length < 0:
+        raise ValueError("Invalid request.")
+    if not os.path.isdir(path):
+        raise ValueError("The copy was discarded. Start it again.")
+    try:
+        fd = os.open(inside(path, req.get("path")), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            if os.fstat(fd).st_size != offset:
+                raise ValueError("The partial copy has changed. Resume it again.")
+            f.seek(offset)
+            left = length
+            while left:
+                data = source.read(min(left, 1 << 16))
+                if not data:
+                    raise ValueError("The file did not arrive in one piece. Send it again.")
+                f.write(data)
+                left -= len(data)
+    except OSError as err:
+        full = err.errno in (errno.ENOSPC, errno.EDQUOT)
+        raise ValueError("The disk is full." if full else "The file could not be saved on the computer.") from None
+    return dict(size=offset + length)
+
+
+def commit(req, source):
+    """Checks every staged file against what was sent, then puts the whole in place."""
+    path = stage_path(req)
+    length = req.get("length")
+    if type(length) is not int or not 0 < length <= 8 << 20:
+        raise ValueError("Invalid request.")
+    manifest = json.loads(source.read(length))
+    name = manifest["name"]
+    if not isinstance(name, str) or "/" in name or name in ("", ".", ".."):
+        raise ValueError("Invalid request.")
+    if not os.path.isdir(path):
+        raise ValueError("The copy was discarded. Start it again.")
+    folders, files = manifest["directories"], manifest["files"]
+    for relative in [*folders, *(f["path"] for f in files)]:
+        if relative != name and not relative.startswith(name + "/"):
+            raise ValueError("Invalid request.")
+    for relative in folders:
+        full = inside(path, relative)
+        os.makedirs(full, mode=0o700, exist_ok=True)
+    expected = set()
+    for item in files:
+        full = inside(path, item["path"])
+        expected.add(full)
+        try:
+            with open(full, "rb") as f:
+                good = os.fstat(f.fileno()).st_size == item["size"] and sha256(f) == item["sha256"]
+        except OSError:
+            good = False
+        if not good:
+            if os.path.isfile(full):
+                os.unlink(full)  # So that the next try sends it whole.
+            raise ValueError("A file did not arrive as it was sent. Resume the copy.")
+    for folder, _, names in os.walk(path):
+        for entry in names:  # Left from an earlier try, and since gone at the source.
+            if os.path.join(folder, entry) not in expected:
+                os.unlink(os.path.join(folder, entry))
+    arrived = os.path.join(path, name)
+    stem, ending = (name, "") if os.path.isdir(arrived) else os.path.splitext(name)
+    for i in range(1, 10000):
+        final = os.path.join(os.path.dirname(path), stem + (f" ({i})" if i > 1 else "") + ending)
+        try:
+            rename_new(arrived, final)
+            break
+        except FileExistsError:
+            continue
+        except OSError:
+            raise ValueError("The file could not be saved on the computer.") from None
+    else:
+        raise ValueError("This name is already taken in the folder.")
+    shutil.rmtree(path, ignore_errors=True)
+    return dict(saved=final)
+
+
+def discard(req):
+    path = stage_path(req)
+    if os.path.isdir(path) and not os.path.islink(path):
+        shutil.rmtree(path)
+    return dict(discarded=True)
+
+
+# Who may open this computer. `connector pair` writes the rules, and only `connector unpair` takes them away.
+
+PAIRED = re.compile(rb'from="([\d.]+)",restrict,pty,command="[^"]*connector\.py" ssh-rsa \S+ connector-android *(.*)')
+
+
+def caller():
+    return os.environ.get("SSH_CONNECTION", "").split(" ")[0]
+
+
+def access():
+    """The devices that hold a key to this computer, one per address."""
+    try:
+        with open(os.path.expanduser("~/.ssh/authorized_keys"), "rb") as f:
+            rules = [PAIRED.fullmatch(line.strip()) for line in f]
+    except FileNotFoundError:
+        rules = []
+    found = {m[1].decode(): m[2].decode("utf-8", "replace") for m in rules if m}
+    return dict(allowed=[dict(ip=ip, name=name, current=ip == caller()) for ip, name in found.items()])
+
+
+def revoke(req):
+    ip = req.get("ip")
+    if ip not in [device["ip"] for device in access()["allowed"]]:
+        raise ValueError("This device has no access any more.")
+    if ip == caller():
+        raise ValueError("This is the device you are using now.")
+    # Its open connections end too. Those of other devices end with them and come back by themselves.
+    done = run(sys.executable, os.path.expanduser("~/.local/bin/connector"), "unpair", ip)
+    if done.returncode:
+        raise ValueError(done.stderr.strip() or "The access could not be removed.")
+    return access()
+
+
 # Web pages that run on this computer, such as a development server.
 
 def listening():
@@ -1296,6 +1565,22 @@ def handle(req):
         return put(req, sys.stdin.buffer)
     if action == "write":
         return write_file(req, sys.stdin.buffer)
+    if action == "tree":
+        return tree(req)
+    if action == "digest":
+        return digest(req)
+    if action == "stage":
+        return stage(req)
+    if action == "deposit":
+        return deposit(req, sys.stdin.buffer)
+    if action == "commit":
+        return commit(req, sys.stdin.buffer)
+    if action == "discard":
+        return discard(req)
+    if action == "access":
+        return access()
+    if action == "revoke":
+        return revoke(req)
     if action in ("renameItem", "moveItem", "trash"):
         return change(action, req)
     if action == "untrash":
@@ -1400,8 +1685,10 @@ def main():
             return tunnel(req)
         if req.get("op") == "get":
             return get(req, sys.stdout.buffer)
+        if req.get("op") == "fetch":
+            return fetch(req, sys.stdout.buffer)
         result = handle(req)
-    except (ValueError, AttributeError, OSError, TypeError, subprocess.TimeoutExpired) as err:
+    except (ValueError, KeyError, AttributeError, OSError, TypeError, subprocess.TimeoutExpired) as err:
         result = {"error": str(err)[:240]}
     print(json.dumps(result, ensure_ascii=True))
 

@@ -14,6 +14,7 @@
     <div class="terminal-toolbar">
       <button id="terminal-back" class="circle" type="button" aria-label="Back" title="Back"></button>
       <nav id="tabs" aria-label="Terminal tabs"></nav>
+      <button id="terminal-paste" type="button" title="Paste (Ctrl+Shift+V)"><span>Paste</span></button>
       <button id="terminal-history" type="button" aria-pressed="false"><span>History</span></button>
     </div>
     <div id="terminal-deck"></div>
@@ -22,7 +23,7 @@
   <dialog id="pair-dialog" aria-labelledby="pair-title">
     <div class="grab"><h2 id="pair-title">Add a machine</h2><button class="circle" type="button" data-close aria-label="Close"></button></div>
     <form id="pair" class="body">
-      <p>Run <code>connector pair</code> on the machine, then paste the code here.</p>
+      <p>Run <code>connector pair</code> on the machine, then paste the code here. On a phone, Connector shows the code under Settings, Let other machines in.</p>
       <label>Machine name <input name="label" maxlength="64" placeholder="Home Server"></label>
       <label>Pairing code <input name="code" maxlength="128" autocomplete="off" spellcheck="false" required></label>
       <p class="inline-error" role="alert" hidden></p>
@@ -37,19 +38,6 @@
       <label>Start in <input name="path" value="~" autocomplete="off" spellcheck="false" required></label>
       <p class="inline-error" role="alert" hidden></p>
       <button class="solid" type="submit">Start session</button>
-    </form>
-  </dialog>
-  <dialog id="transfer-dialog" aria-labelledby="transfer-title">
-    <div class="grab"><h2 id="transfer-title">Send to a machine</h2><button class="circle" type="button" data-close aria-label="Close"></button></div>
-    <form id="transfer" class="body">
-      <p id="transfer-file"></p>
-      <fieldset class="transfer-destinations">
-        <legend>Destination</legend>
-        <div id="destinations"></div>
-      </fieldset>
-      <label>Destination folder <input name="folder" placeholder="Connector downloads folder" autocomplete="off" spellcheck="false"></label>
-      <p class="inline-error" role="alert" hidden></p>
-      <button class="solid" type="submit">Send file</button>
     </form>
   </dialog>
   <dialog id="item-dialog" aria-labelledby="item-title">

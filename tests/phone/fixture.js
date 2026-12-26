@@ -161,13 +161,96 @@ async function history(r) {
   const answer = window.program ? { program: true, cmd: 'claude', ...place } : { program: false, mode: false, ...place, data }
   event('result', JSON.stringify({ history: answer, token: r.token }), 0)
 }
+/* An invented network: this phone, a laptop, an old phone as a server, and one that is off. */
+const NAME = new URLSearchParams(location.search).get('name') || 'Redmi A5' // ?name=… tries a longer one
+const PHONE = '/storage/emulated/0'
+Object.assign(tree, { [PHONE]: ['DCIM/', 'Download/', 'Movies/', 'Music/', 'notes.txt', 'Video of the mountains.mp4'], [PHONE + '/Download']: ['ticket.pdf'], [PHONE + '/DCIM']: ['Camera/'] })
+const sharing = { on: false, address: '100.64.0.2', open: true, problem: '', files: true, notices: false, steady: false, trash: 734003200,
+  allowed: [{ ip: '100.64.0.1', name: 'linux-test' }] }
+const network = () => [
+  { id: 'here', label: NAME, host: NAME, ip: '100.64.0.2', platform: 'android', here: true },
+  ...(unpaired() ? [] : [{ id: '100.64.0.1:22', label: 'linux-test', ip: '100.64.0.1' }, { id: '100.64.0.5:8022', label: 'home-server', ip: '100.64.0.5', platform: 'termux' },
+    { id: '100.64.0.3:8823', label: 'tablet', ip: '100.64.0.3', platform: 'android' }]),
+]
+const moving = { jobs: [], finished: [], backups: [] }
+const told = () => window.receive('transfers', JSON.stringify(moving))
+setInterval(() => {
+  const job = moving.jobs.find((job) => job.state === 'running')
+  if (!job) return
+  job.done = Math.min(job.total, job.done + job.rate)
+  if (job.done === job.total) {
+    moving.jobs.splice(moving.jobs.indexOf(job), 1)
+    moving.finished.unshift({ ...job, time: Date.now(), saved: job.folder + '/' + job.name })
+    if (!tree[job.folder]?.includes(job.name)) tree[job.folder]?.push(job.name)
+  }
+  told()
+}, 1000)
+function hub(op, args) {
+  const host = network().find((item) => item.id === args.id)
+  if (host?.label === 'tablet') throw new Error('The machine could not be reached. Check Tailscale on both devices.')
+  const job = moving.jobs.find((job) => job.id === args.id)
+  switch (op) {
+    case 'machines': return network()
+    case 'latency': return host.here ? 0 : host.platform ? 9 : 14
+    case 'transfers': return moving
+    case 'paste':
+      for (const item of args.items) moving.jobs.push({ ...item, id: 'job' + ++serial, state: 'running', done: 0, total: 5e7, rate: 6e6 })
+      return told()
+    case 'pauseTransfer': job.state = 'paused'; return told()
+    case 'resumeTransfer': job.state = 'running'; return told()
+    case 'cancelTransfer': moving.jobs.splice(moving.jobs.indexOf(job), 1); return told()
+    case 'addBackup': moving.backups.push({ ...args, id: 'backup' + ++serial, last: 0 }); return told()
+    case 'sharing': return sharing
+    case 'share': return Object.assign(sharing, args)
+    case 'emptyTrash': return Object.assign(sharing, { trash: 0 })
+    case 'letIn': event('guestCode', '100.64.0.2:41234/BCGH-KLMN-PQTV-3479'); return false
+    case 'request': return ask(host, args.body)
+  }
+}
+function ask(host, r) {
+  if (host.here && !sharing.files && !['usage', 'access'].includes(r.op)) throw new Error('Connector may not see the files of this phone yet.')
+  if (host.here && r.path?.startsWith('~')) r.path = PHONE + r.path.slice(1)
+  switch (r.op) {
+    case 'browse': return { directory: browse(r) }
+    case 'mkdir': tree[r.path].unshift(r.name + '/'); tree[r.path + '/' + r.name] = []; return { directory: browse(r) }
+    case 'renameItem': return put(r.path, r.path.replace(/[^/]+$/, r.name))
+    case 'moveItem': return put(r.path, r.to + '/' + r.path.split('/').pop())
+    case 'trash': put(r.path, null); return { old: r.path, trashed: '/trash/files' + r.path }
+    case 'untrash': put(null, r.path.slice(12)); return { path: r.path.slice(12) }
+    case 'access': return { allowed: host.here ? sharing.allowed : [{ ip: '100.64.0.2', name: 'Redmi A5', current: true }, ...(host.platform ? [{ ip: '100.64.0.1', name: 'linux-test' }] : [{ ip: '100.64.0.9', name: 'old tablet' }])] }
+    case 'revoke': sharing.allowed = sharing.allowed.filter((item) => item.ip !== r.ip); return { allowed: sharing.allowed }
+    case 'status': return { net }
+    case 'usage': {
+      if (!host.platform) return { programs, machine: machine() }
+      const { memory, net } = machine()
+      return { programs: [], machine: { model: host.here ? 'Redmi A5' : 'Galaxy A23', os: host.here ? 'Android 15' : 'Termux', up: 520000, net, battery: { level: host.here ? 64 : 80, charging: !host.here },
+        memory: { total: memory.total / 4, used: memory.used / 4 }, disks: { home: { name: 'Storage', used: 48e9, free: 71e9 } }, ...(host.here ? {} : { cpu: { threads: [9, 4, 12, 5, 3, 8, 6, 11], temp: 34 } }) } }
+    }
+  }
+  return {}
+}
 const api = {
   // Open the page with #new to see it before a computer is paired.
   config: () =>
     unpaired()
       ? '{}'
       : JSON.stringify(profile()),
-  machines: () => JSON.stringify(unpaired() ? {} : profiles),
+  // Hub.java: the page of the network, every machine at once.
+  call(raw) {
+    const { n, op, args } = JSON.parse(raw)
+    ;(window.calls ??= []).push({ op, ...args })
+    setTimeout(() => {
+      let answer
+      try { answer = { n, result: hub(op, args) } } catch (error) { answer = { n, error: error.message } }
+      window.receive('answer', JSON.stringify(answer))
+    }, op === 'latency' ? 40 : 90)
+  },
+  allow(what) {
+    sharing[what] = true
+    event('resume', '', 60)
+  },
+  note: (name) => (native ? native.note(name) : sessionStorage.getItem('note-' + name) || ''),
+  keepNote: (name, text) => (native ? native.keepNote(name, text) : sessionStorage.setItem('note-' + name, text)),
   canLock: () => true,
   cancelPairing: () => window.pairing?.({ error: 'The computer stopped pairing. Run connector pair again.' }),
   folders: () => JSON.stringify([CODE]),

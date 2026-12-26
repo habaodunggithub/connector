@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Copy,
   Database,
+  DoorOpen,
   Ellipsis,
   ExternalLink,
   Globe,
@@ -81,7 +82,7 @@ function sessionBlob(s, now) {
 
 export function home({ state, error, sessions, net, system, now }) {
   return `<header class="hello"><img class="logo" src="${logo}" alt="" /><div class="grow"><span>${esc(host.user)}</span><h1 class="clip">${esc(net?.host || host.host)}</h1></div>
-    ${btn('machines', Network, '', 'circle', t('Machines'))}
+    ${btn('network', Network, '', 'circle', t('My network'))}
     ${btn('link', Settings2, '', 'circle', t('Connection and settings'))}</header>
     ${
       state === 'ready'
@@ -150,7 +151,7 @@ export function link({ state, error, net }) {
     ${ready ? devices(net) : ''}
     <h3>${t('Computer')}</h3>
     <section class="panel">${fact('SSH', `${host.user}@${host.ip}:${host.port}`)}${fact(t('Login key'), 'Android Keystore')}${fact(t('Host key'), 'ECDSA P-256')}${ready ? row('databasePage', Database, t('Database')) : ''}</section>
-    <section class="panel">${row('tailscale', ExternalLink, t('Open Tailscale'))}${row('termux', SquareTerminal, t('Open Termux'))}${ready ? row('disconnect', Unplug, t('Disconnect'), t('Sessions keep running')) : ''}${row('forget', Trash2, t('Forget this computer'), '', 'red')}</section>`
+    <section class="panel">${row('share', DoorOpen, t('Let other machines in'))}${row('tailscale', ExternalLink, t('Open Tailscale'))}${row('termux', SquareTerminal, t('Open Termux'))}${ready ? row('disconnect', Unplug, t('Disconnect'), t('Sessions keep running')) : ''}${row('forget', Trash2, t('Forget this computer'), '', 'red')}</section>`
 }
 
 export function databasePage({ state, error, data, localPort, backup, pending, problem }) {

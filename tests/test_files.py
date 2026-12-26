@@ -15,13 +15,15 @@ HELPER = Path(__file__).resolve().parent.parent / "host/connector.py"
 class Helper(unittest.TestCase):
     """Runs the helper the way sshd does, because these requests carry bytes besides JSON."""
 
+    client = ""  # SSH_CONNECTION as sshd sets it
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name).resolve()
 
     def ask(self, data=b"", **req):
-        env = dict(PATH=os.environ["PATH"], HOME=str(self.home), LC_ALL="C.UTF-8",
+        env = dict(PATH=os.environ["PATH"], HOME=str(self.home), LC_ALL="C.UTF-8", SSH_CONNECTION=self.client,
                    SSH_ORIGINAL_COMMAND="connector " + base64.urlsafe_b64encode(json.dumps(req).encode()).decode())
         return subprocess.run([sys.executable, "-I", HELPER], input=data, env=env, capture_output=True, timeout=20).stdout
 

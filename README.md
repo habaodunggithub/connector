@@ -112,8 +112,9 @@ npm run desktop:install    # add Connector to the application menu
 
 Update each host with `./host/install.sh`. Open **Add machine** in Desktop, run
 `connector pair` on the host, paste the code, and approve it on that host.
-Desktop uses its own key and saves each machine separately. Mobile can add and
-switch paired hosts using **Machines** beside Settings.
+Desktop uses its own key and saves each machine separately. On the phone, the
+network button beside Settings opens **My network**, where you add machines and
+switch between them.
 
 Desktop can open multiple tmux sessions in tabs. Closing a tab detaches the
 terminal. **Manage** on a session lets you rename it, open a new tmux window,
@@ -122,6 +123,16 @@ moving an item to the trash, and start a tmux session in the open folder.
 **Upload here** sends local files to the open folder. **Send to…** sends a file
 to another paired machine with an optional destination path. Leave that field
 empty to use the destination's Connector downloads folder.
+
+To copy text from one machine to another, open a terminal on each:
+
+| To                                  | Do this                                                                              |
+| ----------------------------------- | ------------------------------------------------------------------------------------ |
+| Copy                                | Drag over the text. It is copied when you let go                                     |
+| Copy from a program that uses the mouse | Hold **Shift** while you drag                                                        |
+| Copy earlier output                 | Open **History** and drag over the text                                              |
+| Paste                               | **Ctrl+Shift+V**, or **Paste** at the top. A shell waits for you to press Enter       |
+| Paste into another machine at once  | Right-click the marked text and choose the terminal it goes to                       |
 
 ### Termux Home Server and PostgreSQL
 
@@ -240,7 +251,7 @@ SSH, Tailscale and your tmux sessions stay as they are.
 
 ## Turn it off and on
 
-Connector runs nothing in the background itself. What waits for the phone is the computer's SSH server, and you can stop it whenever you like:
+On the computer, Connector runs nothing in the background itself. On the phone it does so only while files are copied or other machines are let in. What waits for the phone is the computer's SSH server, and you can stop it whenever you like:
 
 | Command               | What it does                                                                                       |
 | --------------------- | -------------------------------------------------------------------------------------------------- |
@@ -276,6 +287,7 @@ The bar at the bottom holds two places, **Sessions** and **Folders**. The large 
 | Read earlier output          | Swipe down. Tap **Latest** or start typing to return                                     |
 | Copy                         | Hold the terminal, or **… → Copy**, for its text. In the history, hold a word            |
 | Copy from inside a program   | Copy in tmux, or with the program's own command, while the terminal is open on the phone |
+| Paste                        | Tap **Paste** in the row of keys. It works between machines too                          |
 | Change window                | Swipe sideways, or tap its name at the top                                               |
 | Open or close a window       | Tap **+** beside the tabs, or **×** on the tab in front. The last window has no **×**    |
 | Open a link or a file        | Tap it, except on the row you are typing on                                              |
@@ -331,6 +343,15 @@ To notice a bell while the session is also open on the computer, Connector adds 
 - **Editing** is for texts up to 64 KB. If the file changed on the computer in the meantime, the app does not save over it.
 - **Deleted items** go to the trash of the computer's desktop, on the same disk. **Undo** shows for a few seconds; later, restore them from the trash there.
 - **Renaming and moving** never replace something that has the same name.
+
+### My network
+
+Both apps have a page with every machine on it: a map, what each one has free, who may open it, one folder, and the copies on their way.
+
+- **Copy between any two machines.** Pick files or folders, **Copy** or **Cut**, open the folder on the other machine and **Paste**. In Desktop you can also drag them. There is no limit on the size. After a lost network a copy goes on where it stopped, and each file is checked when it has arrived. Nothing is ever replaced: a second file of the same name gets a number.
+- **Open the phone from other machines.** On the phone, **Settings → Let other machines in**, turn it on and allow what it asks for. **Pair a machine** shows a code; enter it in Connector on the other machine, then allow that machine on the phone. It can then see and change the files of the phone, only through Tailscale and only with its own key. A phone has no terminals to open. Android keeps apps out of `Android/data`.
+- **Take access away** with the × beside a name under **Allowed in**.
+- **Back up a folder** from its menu. Each backup is a copy of its own, made when you ask for it.
 
 ### The computer and its programs
 

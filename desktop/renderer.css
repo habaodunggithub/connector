@@ -1,6 +1,8 @@
 /* The phone's look is the base. Below is only what a window, a mouse and a keyboard need. */
 @import '../ui/main.css';
 @import '@fontsource/fira-code/400.css';
+@import '../ui/network.css';
+@import '../ui/panels.css';
 
 /* Softer glass than on the phone: a wide edge that melts into the page, and a veil of mist inside.
    The blur is large and the spread small, so the haze bleeds far without covering the words. */
@@ -21,17 +23,6 @@
   box-shadow: inset 0 0 70px 8px var(--glow), inset 0 0 16px 1px var(--glow),
     0 0 42px -4px color-mix(in srgb, var(--glow) 55%, transparent);
 }
-/* The fields of the desktop's own panels: deep enough for long lists in white. */
-.steel {
-  --glow: #3a6f86;
-  --field: radial-gradient(60% 45% at 100% 100%, #7a5f86, transparent), radial-gradient(70% 45% at 0 100%, #2f6b72, transparent),
-    linear-gradient(#2c3553, #304b68 55%, #355a69);
-}
-.plum {
-  --glow: #7a58a0;
-  --field: radial-gradient(70% 50% at 100% 0, #7b5575, transparent), linear-gradient(160deg, #353464, #4d3b6c 55%, #5b4a7c);
-}
-
 body { min-height: 100vh; }
 .dot { font-variation-settings: 'ROND' 100; }
 code, .mono { font-family: var(--mono); overflow-wrap: anywhere; }
@@ -43,11 +34,46 @@ button:disabled { opacity: .45; cursor: default; }
 button:disabled:active { transform: none; }
 /* Buttons that are only a picture: no disc or ring around it, just light gathering under the pointer. */
 .circle { border: 0; border-radius: 12px; background: transparent; }
-.circle:hover:not(:disabled), .circle:focus-visible { background-color: var(--halo); box-shadow: 0 0 10px 3px var(--halo); }
-:root { --halo: #fff; }
-:root[data-theme='dark'] { --halo: #ffffff2e; }
-.chip:not(.on):hover, .outline:hover, .segment label:hover span { background-color: var(--solid); color: #14181a; }
-.item:hover:not(.strong), button.fact:hover, .crumb:hover { background-color: var(--press); }
+.chip:not(.on):hover, .outline:hover { background-color: var(--solid); color: #14181a; }
+
+/* Light under the pointer, as under the open tab of a terminal: a rounded rectangle with its edges blurred
+   away. No pane is laid over what it is on. A row lights up whole, with its buttons. */
+:root { --light: #fff; }
+:root[data-theme='dark'] { --light: #ffffff30; }
+.aura { --light: #d3eef74a; }
+dialog { --light: var(--press); }
+:where(.line, .item:not(.line > *), .crumb, .circle, .segment button, .segment label, .blob .hit) { position: relative; isolation: isolate; }
+:is(.line, .item:not(.line > *), .crumb, .circle, .segment button, .segment label, .blob .hit)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 3px 8px;
+  border-radius: 8px;
+  background: var(--light);
+  filter: blur(8px);
+  opacity: 0;
+  transition: opacity .18s ease-out;
+  pointer-events: none;
+}
+:is(.circle, .crumb, .segment button, .segment label)::before { inset: 5px; filter: blur(6px); }
+.crumb::before { inset: 7px 1px; }
+.blob .hit::before { inset: 16px 14px; border-radius: 22px; filter: blur(16px); }
+:is(button.item:not(.line > *), label.item, .crumb, .circle:not(:disabled), .segment button:not([aria-pressed='true']), .segment label:not(:has(:checked)), .blob .hit):is(:hover, :focus-visible)::before,
+.line:is(:hover, :has(:focus-visible), .picked)::before { opacity: 1; }
+.line.picked { --light: #d3eef770; }
+/* Inside a lit row a button only turns brighter; it adds no second patch of light. */
+.line .circle::before { display: none; }
+.line .circle svg { opacity: .72; transition: opacity .16s, scale .16s ease-out; }
+.line .circle:is(:hover, :focus-visible) svg { opacity: 1; scale: 1.18; }
+:is(.entry, .item, .crumb, .circle, .segment button, .blob .hit):is(:hover, :focus-visible, :active) { outline: none; }
+:is(.entry, button.item:not(.strong), .crumb, .circle):is(:hover, :focus-visible, :active):not(:disabled) { background-color: transparent; }
+
+/* Motion */
+.meter { display: block; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+@media (prefers-reduced-motion: reduce) {
+  .meter i, .threads i::before, .use::after { transition: none; }
+}
 .solid:not(:disabled):hover { filter: brightness(1.12); }
 
 /* Page */
@@ -68,14 +94,7 @@ button:disabled:active { transform: none; }
 /* Everything on one screen: the computer, then its sessions and a folder, then what runs on it. */
 #dashboard[data-board] { max-width: 1760px; padding-inline: clamp(16px, 2.2vw, 36px); }
 [data-board] .hello { padding-block: 4px 14px; }
-.board {
-  display: grid;
-  grid-template-columns: clamp(300px, 26vw, 420px) minmax(0, 1fr) clamp(280px, 22vw, 370px);
-  align-items: start;
-  gap: 22px;
-}
-.overview, .column, .side { min-width: 0; }
-.column, .side { display: flex; flex-direction: column; gap: 18px; }
+#dashboard:not([data-board]) .panel.aura { padding: 18px 16px; }
 
 /* The computer, all on one card */
 .machine { display: flex; flex-direction: column; padding: 26px 30px 28px; font-size: 13px; }
@@ -104,52 +123,11 @@ button:disabled:active { transform: none; }
 .column .idle b { font-size: 30px; }
 .column .blob:has(.news) .hit { padding-bottom: 6px; }
 .column .news { min-height: 36px; padding: 0 16px 10px; font-size: 12px; }
-.blob .hit:hover { background: #ffffff12; }
-[data-theme='dark'] .blob .hit:hover { background: #ffffff0a; }
-.blob .circle { --halo: #ffffff59; }
 .add:hover { filter: brightness(.97); }
 [data-theme='light'] .add { background: #ffffffa3; box-shadow: var(--feather); }
 [data-theme='dark'] .add:hover { filter: none; background: #ffffff1f; }
 .add { flex-direction: column; font-size: 13px; }
 
-/* Panels are panes of the same glass, with white on them. */
-.panel.aura {
-  --ink: #fff;
-  --dim: #ffffffe0;
-  --accent: #fff;
-  --hair: #ffffff40;
-  --press: #ffffff21;
-  --glass: #ffffff1f;
-  --rim: #ffffff47;
-  --halo: #ffffff4d;
-  border: 0;
-  border-radius: 44px;
-  color: #fff;
-}
-@supports (corner-shape: squircle) { .panel.aura { border-radius: 58px; } }
-[data-theme='dark'] .panel.aura { background: #0e1012; }
-#dashboard:not([data-board]) .panel.aura { padding: 18px 16px; }
-.board .panel { margin: 0; min-width: 0; padding: 20px 16px; }
-.board .panel > h2, .board .panel h2 { font-size: 15px; font-weight: 400; letter-spacing: 0; }
-.board .panel > h2, .programs > .between > h2 { padding-inline: 12px; }
-.board .panel .item { min-height: 38px; padding: 3px 12px; gap: 10px; border-radius: 19px; font-size: 14px; }
-.board .panel .none { padding: 14px 12px; font-size: 13px; }
-.board .panel > .outline { margin: 0 12px 6px; min-height: 40px; }
-.head { display: flex; align-items: center; gap: 8px; padding: 0 4px 0 12px; }
-.head .grow { min-width: 0; }
-.head .grow small { display: block; }
-.head .circle { width: 36px; height: 36px; }
-.head .circle svg { width: 17px; height: 17px; }
-.head .circle:first-child { margin-left: -8px; }
-.head .chip { min-height: 36px; padding: 0 12px; font-size: 12px; }
-.head .live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--accent); }
-.head .live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.folder[aria-busy='true'] .entries { opacity: .55; transition: opacity .15s .12s; }
-.folder .crumbs { margin-inline: 8px; overflow-x: auto; scrollbar-width: none; }
-.folder .crumb { min-height: 34px; }
-.folder .entry { min-height: 38px; padding-block: 3px; font-size: 14px; }
-.folder .line > .circle { width: 34px; height: 34px; }
-.folder .pager:empty { display: none; }
 .store .fact { padding: 5px 12px; font-size: 12.5px; }
 .store .item small { flex: none; }
 .store .item .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -160,16 +138,7 @@ button:disabled:active { transform: none; }
 .side .segment { flex: none; padding: 3px; }
 .side .segment button { min-height: 28px; padding: 0 12px; font-size: 12px; }
 .board .side .use { min-height: 36px; padding: 1px 12px 5px; }
-.side .use:hover { background: none; }
-.side .use .grow { min-width: 0; line-height: 1.3; }
-.side .use .grow span { display: block; font-size: 13.5px; }
-.side .use .grow small { font-size: 11px; }
-.side .use .grow small:empty { display: none; }
-.side .use b { font-size: 12.5px; }
-.side .use::after { height: 2px; bottom: 1px; }
-.side .line > .circle { width: 30px; height: 30px; }
-.side .line > .circle svg { width: 14px; height: 14px; }
-
+#item-actions { max-height: min(560px, 62dvh); overflow: hidden auto; scrollbar-width: none; }
 /* On a laptop screen the page does not scroll: each part scrolls inside itself when it has to. */
 @media (min-width: 1180px) and (min-height: 720px) {
   #dashboard[data-board] { display: flex; flex-direction: column; height: 100dvh; padding-bottom: 18px; }
@@ -209,15 +178,6 @@ button:disabled:active { transform: none; }
   .board { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* The folder panel and the database page */
-.line .entry { flex: 1; min-width: 0; }
-.entry:hover { background: var(--press); }
-.entry small { flex: none; }
-.entry > .grow { min-width: 0; }
-.line > .circle { width: 40px; height: 40px; }
-.pager { display: flex; gap: 8px; margin-top: 14px; }
-.pager .outline { min-height: 44px; }
-
 /* Before a computer is paired, and while there is nothing to show */
 .first { max-width: 560px; margin-inline: auto; }
 .first .welcome { padding-top: 6px; }
@@ -252,13 +212,6 @@ dialog { transition: translate .22s cubic-bezier(.2, .85, .25, 1), opacity .18s,
 .body input[type='text'], .body input:not([type]) { border: 1px solid var(--hair); }
 .body input[name='code'] { font-family: var(--mono); }
 .body .inline-error { margin: 0 10px 12px; color: var(--red); }
-.transfer-destinations { min-width: 0; margin: 0 0 12px; padding: 0; border: 0; }
-.transfer-destinations legend { margin: 0 10px 6px; padding: 0; font-size: 13px; color: var(--dim); }
-#destinations { display: grid; gap: 4px; max-height: 200px; overflow: auto; }
-#destinations .item { margin: 0; color: var(--ink); font-size: 15px; cursor: pointer; }
-#destinations .item:has(input:checked) { background: var(--press); }
-#destinations input { width: auto; height: auto; margin: 0; padding: 0; accent-color: var(--accent); }
-
 #toast { max-width: min(520px, 86%); }
 #toast.on { pointer-events: auto; }
 #toast.error { color: #b3312c; }
@@ -320,7 +273,7 @@ dialog { transition: translate .22s cubic-bezier(.2, .85, .25, 1), opacity .18s,
   color: var(--terminal-muted);
   transition: color .16s, background-color .16s, box-shadow .16s, transform .16s ease-out;
 }
-.terminal-toolbar { --halo: #ffffff24; }
+.terminal-toolbar .circle::before { display: none; }
 .terminal-toolbar button:hover { --bloom: #ffffff1f; color: var(--terminal-text); }
 .terminal-toolbar .circle { width: 44px; height: 44px; }
 .terminal-tab {
@@ -354,9 +307,9 @@ dialog { transition: translate .22s cubic-bezier(.2, .85, .25, 1), opacity .18s,
 .terminal-tab-host { max-width: 100px; font-size: 11px; opacity: .65; }
 .terminal-tab-close { width: 40px; flex: none; margin-right: 6px; }
 .terminal-tab-close svg { width: 15px; height: 15px; }
-.terminal-toolbar #terminal-history { min-height: 44px; padding: 0 22px; font-size: 13px; }
+.terminal-toolbar :is(#terminal-history, #terminal-paste) { min-height: 44px; padding: 0 22px; font-size: 13px; }
 .terminal-toolbar #terminal-history[aria-pressed='true'] { --bloom: #bfe4f033; color: #fff; }
-#terminal-history svg { width: 16px; height: 16px; }
+:is(#terminal-history, #terminal-paste) svg { width: 16px; height: 16px; }
 #terminal-deck { flex: 1; position: relative; }
 .terminal-pane { position: absolute; inset: 12px 22px 22px; }
 .terminal-pane .xterm { padding: 0; }

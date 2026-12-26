@@ -20,40 +20,40 @@ final class SshConnection {
     private final Function<String, JSONObject> machine;
     private final BiConsumer<String, String> emit;
     private final Files files;
+    private final Hub hub;
     private volatile Tunnel tunnel;
     private Tunnel databaseTunnel; // Managed on the control executor.
     private int databasePort;
     private final ExecutorService control = Executors.newSingleThreadExecutor();
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private Session session;
-    private DeviceIdentity identity;
     private volatile ChannelExec terminal;
     private volatile OutputStream input;
     private volatile boolean closed;
 
     /** `remember` stores the paired computer, or forgets it when given null. */
     SshConnection(JSONObject host, Consumer<JSONObject> remember, Function<String, JSONObject> machine,
-                  BiConsumer<String, String> emit, Files files) {
+                  BiConsumer<String, String> emit, Files files, Hub hub) {
         this.host = host;
         this.remember = remember;
         this.machine = machine;
         this.emit = emit;
         this.files = files;
-    }
-
-    private DeviceIdentity identity() throws Exception {
-        if (identity == null) identity = new DeviceIdentity();
-        return identity;
+        this.hub = hub;
     }
 
     /** Talks to `connector pair` on the computer. A failure leaves the present computer in place. */
     private JSONObject pair(String code) throws Exception {
         JSONObject answer = new JSONObject();
         try {
-            JSONObject found = pairing.run(code, identity().publicKey());
-            disconnect();
-            host = found;
-            remember.accept(found);
+            JSONObject found = pairing.run(code, hub.identity().publicKey(), hub.name());
+            // The app itself is about a machine with terminals. Another phone only joins the network page.
+            if (found.optString("platform").equals("android")) hub.add(found);
+            else {
+                disconnect();
+                host = found;
+                remember.accept(found);
+            }
             return answer.put("paired", true);
         } catch (IOException | org.json.JSONException ex) {
             return answer.put("error", ex.getMessage());
@@ -68,24 +68,7 @@ final class SshConnection {
 
     private Session dial() throws Exception { return dial(host); }
 
-    private Session dial(JSONObject paired) throws Exception {
-        JSch client = new JSch();
-        client.addIdentity(identity(), null);
-        String ip = paired.getString("ip");
-        int port = paired.getInt("port");
-        String knownHost = (port == 22 ? ip : "[" + ip + "]:" + port) + " " + paired.getString("key") + "\n";
-        client.setKnownHosts(new ByteArrayInputStream(knownHost.getBytes(UTF_8)));
-        Session next = client.getSession(paired.getString("user"), ip, port);
-        next.setConfig("StrictHostKeyChecking", "yes");
-        next.setConfig("server_host_key", "ecdsa-sha2-nistp256");
-        next.setConfig("kex", "ecdh-sha2-nistp256");
-        next.setConfig("PreferredAuthentications", "publickey");
-        next.setConfig("PubkeyAcceptedAlgorithms", "rsa-sha2-512,rsa-sha2-256");
-        next.setServerAliveInterval(12000);
-        next.setServerAliveCountMax(2);
-        next.connect(9000);
-        return next;
-    }
+    private Session dial(JSONObject paired) throws Exception { return Links.dial(hub.identity(), paired); }
 
     /** Makes a web page of the computer reachable on this phone and tells the port it got here. */
     private JSONObject web(JSONObject request) throws Exception {

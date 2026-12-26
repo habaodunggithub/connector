@@ -2,6 +2,7 @@ const { spawnSync } = require('node:child_process')
 const { createHmac, timingSafeEqual } = require('node:crypto')
 const fs = require('node:fs')
 const net = require('node:net')
+const { hostname } = require('node:os')
 const path = require('node:path')
 const { Readable, Transform } = require('node:stream')
 const { pipeline } = require('node:stream/promises')
@@ -40,7 +41,8 @@ async function pair(text, key) {
       socket.setTimeout(9000)
       socket.once('connect', () => {
         socket.setTimeout(180000)
-        socket.write(JSON.stringify({ key, mac: seal(secret, 'phone', key) }) + '\n')
+        // A computer looks the name up in Tailscale. The app on a phone cannot, so it is told.
+        socket.write(JSON.stringify({ key, name: hostname(), mac: seal(secret, 'phone', key) }) + '\n')
       })
       socket.once('timeout', () => reject(new Error('Pairing timed out. Check Tailscale and request a new code.')))
       socket.once('error', reject)
@@ -78,7 +80,10 @@ class Connections {
     if (this.links.has(host.id)) return this.links.get(host.id).ready
     const client = new Client()
     const ready = new Promise((resolve, reject) => {
-      client.once('ready', () => resolve(client))
+      client.once('ready', () => {
+        client.setNoDelay(true)  // Small requests go out at once instead of waiting to be joined.
+        resolve(client)
+      })
       client.on('error', reject)
       client.once('close', () => {
         if (this.links.get(host.id)?.client === client) this.links.delete(host.id)
@@ -113,6 +118,19 @@ class Connections {
           stream.stderr.resume()
           resolve(stream)
         }
+      })
+    })
+  }
+
+  /** Milliseconds to the SSH server and back. It has to answer this, if only to say there is no such forward. */
+  async latency(host) {
+    const client = await this.connect(host)
+    const start = performance.now()
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('The machine did not answer in time.')), 8000)
+      client.unforwardIn('127.0.0.1', 1, () => {
+        clearTimeout(timer)
+        resolve(performance.now() - start)
       })
     })
   }
@@ -213,4 +231,4 @@ async function upload(connections, host, file, source, folder) {
   }
 }
 
-module.exports = { Connections, identity, isTailnet, pair, receive, request, upload }
+module.exports = { Connections, identity, isTailnet, pair, receive, request, response, upload }

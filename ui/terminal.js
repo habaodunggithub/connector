@@ -16,6 +16,7 @@ import { t } from './i18n.js'
 import { historyReader } from './history.js'
 import { linkAt } from './links.js'
 import { mobileKeyboard } from './keyboard.js'
+import { pasteable } from './nodes.js'
 import { touchScroll } from './scroll.js'
 
 const KEYS = [
@@ -69,7 +70,7 @@ export function terminalScreen({ request, step, hold, follow }) {
   function paste(text) {
     setCtrl(false)
     pasting = true
-    term?.paste(text)
+    term?.paste(pasteable(text))
     pasting = false
   }
 
