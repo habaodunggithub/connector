@@ -131,6 +131,10 @@ After an Android restart, start SSH and PostgreSQL again in Termux once
 Tailscale is connected. Run `~/.local/bin/connector-db start` if PostgreSQL
 is stopped.
 
+On Termux, `connector off` ends every SSH server of the Termux account and leaves
+`~/.local/share/connector/stopped.json`. A boot script that starts `sshd` should
+skip it while that file exists; `connector on`, run on the phone, removes it.
+
 ### What you need
 
 | Where              | What                                                                                                                                  |

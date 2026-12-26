@@ -2,6 +2,7 @@ import contextlib
 import io
 import ipaddress
 import json
+import os
 import shutil
 import socket
 import subprocess
@@ -138,6 +139,31 @@ class ManageTest(unittest.TestCase):
             m.on(None)
             self.assertEqual((units["sshd.service"], units["tailscaled.service"]), ("enabled", "enabled"))
             self.assertEqual(units["sshd.socket"], "disabled")
+            self.assertFalse(m.STOPPED.exists())
+
+    def test_off_and_on_on_termux(self):
+        proc, own = self.root / "proc", os.getpid()
+        def process(pid, parent, *command):
+            (proc / str(pid)).mkdir(parents=True)
+            (proc / str(pid) / "stat").write_text(f"{pid} (linker64) S {parent} 0")
+            (proc / str(pid) / "cmdline").write_text("\0".join(command) + "\0")
+        server, session = "/termux/usr/bin/sshd", "/termux/usr/libexec/sshd-session"
+        process(own, 200, "python3", "connector")
+        process(200, 300, session, session, "-R")  # The connection this command came through.
+        process(300, 1, server, server, "-f", "my_config")  # Not started by `connector on`.
+        process(400, 300, session, session, "-R")  # Somebody else's connection.
+        process(500, 1, "/termux/usr/bin/postgres", "-D", "sshd")
+        ended, started = [], []
+        with patch.multiple(m, TERMUX=True, PROC=proc, TERMUX_PID=self.root / "state/sshd.pid",
+                            TERMUX_HOST=self.root / "state/address", ssh_ready=lambda *_: False,
+                            status=lambda _: None), \
+             patch.object(m.os, "kill", lambda pid, _: ended.append(pid)), \
+             patch.object(m.subprocess, "run", lambda command, **_: started.append(command[0])):
+            m.off(types.SimpleNamespace(all=False))
+            self.assertEqual(sorted(ended), [300, 400])
+            self.assertTrue(m.STOPPED.exists())
+            m.on(types.SimpleNamespace(ip="100.64.0.1"))
+            self.assertEqual(started, ["ssh-keygen", "sshd"])
             self.assertFalse(m.STOPPED.exists())
 
     @unittest.skipUnless(shutil.which("zbarimg"), "needs zbarimg to read the codes back")

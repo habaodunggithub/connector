@@ -16,7 +16,7 @@ case "${1:-status}" in
       printf '{"state":"missing"}\n'
     elif [[ ! -f "$data/PG_VERSION" ]]; then
       printf '{"state":"uninitialized"}\n'
-    elif control status >/dev/null 2>&1 && pg_isready -q -h "$socket" -p "$port"; then
+    elif control status >/dev/null 2>&1 && pg_isready -q -h "$socket" -p "$port" -d postgres; then
       printf '{"state":"ready","port":5432,"database":"personal","user":"connector_user"}\n'
     else
       printf '{"state":"stopped"}\n'

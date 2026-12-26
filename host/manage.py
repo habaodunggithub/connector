@@ -25,6 +25,7 @@ TERMUX = str(PREFIX).endswith("/com.termux/files/usr")
 HOST_KEY = (PREFIX if TERMUX else Path("/")) / "etc/ssh/ssh_host_ecdsa_key.pub"
 TERMUX_HOST = STATE / "termux-address"
 TERMUX_PID = STATE / "sshd.pid"
+PROC = Path("/proc")
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 SSH = ["sshd.service", "ssh.service", "sshd.socket", "ssh.socket"]
 TAILSCALE = ["tailscaled.service"]
@@ -77,26 +78,35 @@ def stopped():
         return []
 
 
+def processes():
+    """This account's processes, each with its command line."""
+    for entry in PROC.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            if entry.stat().st_uid == os.getuid():
+                yield int(entry.name), (entry / "cmdline").read_text(errors="replace")
+        except OSError:
+            continue
+
+
+def program(command):
+    """Android keeps a command line as it was started, so its first word names the program."""
+    return command.partition("\0")[0].rpartition("/")[2]
+
+
 def connections():
     """Processes of open SSH connections to this account, apart from the one this command runs in."""
     mine, pid = set(), os.getpid()
     while pid > 1:
         mine.add(pid)
         try:
-            pid = int(Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[1])
+            pid = int((PROC / f"{pid}/stat").read_text().rpartition(")")[2].split()[1])
         except (OSError, ValueError, IndexError):
             break
     title = re.compile(r"sshd(-session)?: " + re.escape(getpass.getuser()) + r"(@|\s|\0|$)")
-    found = []
-    for entry in Path("/proc").iterdir():
-        if not entry.name.isdigit() or int(entry.name) in mine:
-            continue
-        try:
-            if entry.stat().st_uid == os.getuid() and title.match((entry / "cmdline").read_text()):
-                found.append(int(entry.name))
-        except OSError:
-            continue
-    return found
+    return [pid for pid, command in processes() if pid not in mine
+            and (program(command) == "sshd-session" if TERMUX else title.match(command))]
 
 
 def disconnect():
@@ -113,13 +123,22 @@ def off(args):
     if TERMUX:
         if args.all:
             raise SystemExit("Turn off Tailscale from its Android app.")
-        try:
-            pid = int(TERMUX_PID.read_text())
-            if pid > 1 and f"PidFile={TERMUX_PID}" in Path(f"/proc/{pid}/cmdline").read_text():
-                os.kill(pid, 15)
-        except (OSError, ValueError):
-            pass
+        # Written first, so that a boot script which restarts SSH sees it.
+        STOPPED.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        STOPPED.write_text("[]")
+        # Android has no services: every SSH server of this account ends, whoever started it.
+        # That includes the one this command may have come through.
+        for pid, command in list(processes()):
+            if program(command) == "sshd":
+                try:
+                    os.kill(pid, 15)
+                except OSError:
+                    pass
         TERMUX_PID.unlink(missing_ok=True)
+        closed = disconnect()
+        print("Off. No phone can connect until you run, on this phone: connector on")
+        if closed:
+            print(f"Closed {closed} SSH connection process{'es' * (closed > 1)}.")
         return
     units = running(SSH + (TAILSCALE if args.all else []))
     if units:
@@ -146,6 +165,7 @@ def on(args):
         if TERMUX_PID.exists() and address() != ip:
             raise SystemExit("Run connector off before changing the Termux address.")
         STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+        STOPPED.unlink(missing_ok=True)
         if not ssh_ready(ip, 8022):
             subprocess.run(["ssh-keygen", "-A"], check=True)
             subprocess.run(["sshd", "-p", "8022", "-o", f"ListenAddress={ip}",
