@@ -51,6 +51,41 @@ class FilesTest(Helper):
             self.assertIn("200 MB", self.put(b"", "a.png", size=size)["error"])
         self.assertEqual([p for p in self.home.rglob("*") if p.is_file()], [])  # Nothing half done stays.
 
+    def test_put_in_folder(self):
+        folder = self.home / "Project Files"
+        folder.mkdir()
+        existing = folder / "notes.txt"
+        existing.write_bytes(b"original")
+        request = dict(op="putInFolder", directory="~/Project Files", name="notes.txt")
+        saved = json.loads(self.ask(b"incoming", size=8, **request))["saved"]
+        self.assertEqual(Path(saved), folder / "notes-2.txt")
+        self.assertEqual(Path(saved).read_bytes(), b"incoming")
+        self.assertEqual(existing.read_bytes(), b"original")
+        self.assertIn("one piece", json.loads(self.ask(b"short", size=30, **request))["error"])
+        request["directory"] = "~/missing"
+        self.assertIn("no longer exists", json.loads(self.ask(b"incoming", size=8, **request))["error"])
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["notes-2.txt", "notes.txt"])
+        self.assertFalse((self.home / "Downloads").exists())
+
+    def test_database_backup_catalog(self):
+        folder = self.home / ".local/share/connector/postgresql/backups"
+        folder.mkdir(parents=True)
+        for entry in range(22):
+            path = folder / f"personal-20261226-1200{entry:02d}-ABC123.dump"
+            path.write_bytes(b"PGDMP")
+            os.utime(path, (1000 + entry, 1000 + entry))
+        (folder / ".personal-20261226-120100-INPROG").touch()
+        (folder / "personal-20261226-120200-BAD123.dump").symlink_to(path)
+        (folder / "personal-20261226-120300-DIR123.dump").mkdir()
+        (folder / "manual.txt").touch()
+        newest = json.loads(self.ask(op="database"))["database"]["backups"]
+        older = json.loads(self.ask(op="database", backupOffset=newest["next"]))["database"]["backups"]
+        self.assertEqual((len(newest["entries"]), len(older["entries"])), (20, 2))
+        self.assertEqual(newest["entries"][0], dict(name=path.name, path=str(path), size=5, modified=1021, downloadable=True))
+        self.assertEqual(older["previous"], 0)
+        self.assertIsNone(older["next"])
+        self.assertIn("Invalid position", json.loads(self.ask(op="database", backupOffset=-1))["error"])
+
     def test_get(self):
         data = b"\n\0" + os.urandom(200000)
         (self.home / "Ảnh.png").write_bytes(data)

@@ -24,6 +24,7 @@ import unicodedata
 import urllib.parse
 import zlib
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 # -u: sshd may start this without a UTF-8 locale, and tmux would then replace tabs and accents.
 TMUX = [shutil.which("tmux") or "/usr/bin/tmux", "-u"]
@@ -715,7 +716,8 @@ def browse(req):
         entries.append(dict(name=name, directory=not file_like, link=entry.is_symlink(),
                             size=size, modified=modified))
     return dict(path=path, entries=entries, folders=folders, files=len(items)-folders,
-                offset=offset, hidden=hidden, query=req.get("query", ""), sort="new" if newest else "name")
+                offset=offset, hidden=hidden, query=req.get("query", ""), sort="new" if newest else "name",
+                uploadHere=True)
 
 
 def make_folder(req):
@@ -965,7 +967,7 @@ def inbox():
 
 
 def put(req, source):
-    """Saves a file from the phone under a new name. It never replaces another file."""
+    """Saves a file in the selected folder or Connector's inbox without replacing another file."""
     size, name = req.get("size"), req.get("name")
     if type(size) is not int or not 0 <= size <= LARGEST:
         raise ValueError("Files can be up to 200 MB.")
@@ -976,7 +978,7 @@ def put(req, source):
     stem, ending = stem[:60], ending[:12]
     draft = None
     try:
-        folder = inbox()
+        folder = directory_path(req.get("directory")) if req.get("op") == "putInFolder" else inbox()
         fd, draft = tempfile.mkstemp(prefix=".arriving-", dir=folder)
         with os.fdopen(fd, "wb") as f:
             left = size
@@ -1230,15 +1232,67 @@ def check_name(name):
         raise ValueError("Use letters, digits, spaces, _ or -. Start with a letter, a digit or _.")
 
 
+def database_backups(offset):
+    if type(offset) is not int or offset < 0:
+        raise ValueError("Invalid position.")
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    folder = data / "connector/postgresql/backups"
+    entries = []
+    try:
+        with os.scandir(folder) as listing:
+            for item in listing:
+                if not re.fullmatch(r"personal-\d{8}-\d{6}-[A-Za-z0-9]{6}\.dump", item.name):
+                    continue
+                try:
+                    info = item.stat(follow_symlinks=False)
+                except FileNotFoundError:
+                    continue
+                if stat.S_ISREG(info.st_mode):
+                    entries.append((info.st_mtime_ns, item.name, info.st_size))
+    except FileNotFoundError:
+        pass
+    entries.sort(reverse=True)
+    limit = 20
+    offset = min(offset, max(0, (len(entries) - 1) // limit * limit))
+    page = [dict(name=name, path=str(folder / name), size=size, modified=timestamp // 10**9,
+                 downloadable=size <= LARGEST)
+            for timestamp, name, size in entries[offset:offset + limit]]
+    return dict(entries=page, offset=offset, previous=max(0, offset - limit) if offset else None,
+                next=offset + limit if offset + limit < len(entries) else None)
+
+
+def database(action, offset=0):
+    executable = Path.home() / ".local/bin/connector-db"
+    if not executable.is_file():
+        if action == "status":
+            return dict(database=dict(state="missing", backups=database_backups(offset)))
+        raise ValueError("Install the Connector database helper on this machine.")
+    result = subprocess.run([executable, action], capture_output=True, text=True,
+                            timeout={"backup": 120, "start": 75}.get(action, 12))
+    if result.returncode:
+        raise ValueError((result.stderr.strip() or "PostgreSQL did not respond.")[:240])
+    if action == "backup":
+        return dict(saved=result.stdout.strip())
+    if action == "start":
+        return database("status")
+    return dict(database=dict(json.loads(result.stdout), backups=database_backups(offset)))
+
+
 def handle(req):
     action = req.get("op")
+    if action == "database":
+        return database("status", req.get("backupOffset", 0))
+    if action == "databaseStart":
+        return database("start")
+    if action == "databaseBackup":
+        return database("backup")
     if action == "browse":
         return dict(directory=browse(req))
     if action == "mkdir":
         return dict(directory=make_folder(req))
     if action == "read":
         return dict(file=read_file(req))
-    if action == "put":
+    if action in ("put", "putInFolder"):
         return put(req, sys.stdin.buffer)
     if action == "write":
         return write_file(req, sys.stdin.buffer)

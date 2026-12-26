@@ -55,6 +55,10 @@ const tree = {
 }
 // The window's name outlives a reload, also in a WebView without storage.
 const unpaired = () => (window.name ? window.name === 'new' : location.hash === '#new')
+const laptop = { host: net.host, user: 'test', ip: net.ip, port: 22, home: HOME }
+const homeServer = { host: 'home-server', user: 'test', ip: '100.64.0.5', port: 8022, home: HOME }
+const profiles = { '100.64.0.1:22': laptop, '100.64.0.5:8022': homeServer }
+const profile = () => window.name === 'home-server' ? homeServer : laptop
 const event = (name, value = '', wait = 120) => setTimeout(() => window.receive(name, value), wait)
 const reply = (value) => event('result', JSON.stringify(value))
 function browse({ path, hidden = false, query = '' }) {
@@ -162,7 +166,8 @@ const api = {
   config: () =>
     unpaired()
       ? '{}'
-      : JSON.stringify({ host: net.host, user: 'test', ip: net.ip, port: 22, home: HOME }),
+      : JSON.stringify(profile()),
+  machines: () => JSON.stringify(unpaired() ? {} : profiles),
   canLock: () => true,
   cancelPairing: () => window.pairing?.({ error: 'The computer stopped pairing. Run connector pair again.' }),
   folders: () => JSON.stringify([CODE]),
@@ -194,8 +199,43 @@ const api = {
       window.name = 'new'
       return reply({})
     }
+    if (r.op === 'switchMachine') {
+      if (!profiles[r.id]) return reply({ error: 'This machine is no longer paired.' })
+      window.name = profiles[r.id].host
+      return reply({})
+    }
     const select = (i) => s.windows.forEach((v, k) => (v.active = k === i))
     switch (r.op) {
+      case 'database':
+      case 'databaseStart':
+      case 'databaseTunnel': {
+        if (r.op === 'databaseStart') window.databaseState = 'ready'
+        if (r.op === 'databaseTunnel') window.databasePort = 15432
+        const state = window.databaseState || 'stopped'
+        const backups = {
+          entries: window.databaseBackups || [],
+          offset: 0,
+          previous: null,
+          next: null,
+        }
+        const database = state === 'ready'
+          ? { state, port: 5432, database: 'personal', user: 'connector_user', backups }
+          : { state, backups }
+        return reply({ database, localPort: window.databasePort || 0 })
+      }
+      case 'closeDatabaseTunnel':
+        window.databasePort = 0
+        return reply({ localPort: 0 })
+      case 'databaseBackup': {
+        const name = 'personal-example.dump'
+        const path = '/home/test/.local/share/connector/postgresql/backups/' + name
+        const previous = (window.databaseBackups || []).filter(item => item.path !== path)
+        window.databaseBackups = [{ name, path, size: 4096, modified: 1704000000, downloadable: true }, ...previous]
+        return reply({ saved: path })
+      }
+      case 'saveDatabaseBackup':
+        return reply((window.databaseBackups || []).some(item => item.path === r.path)
+          ? { saved: true } : { error: 'This file could not be opened.' })
       case 'browse':
         return reply({ directory: browse(r) })
       case 'mkdir':
@@ -311,7 +351,7 @@ const api = {
       r.op === 'status'
         ? {
             sessions,
-            net,
+            net: { ...net, host: profile().host, ip: profile().ip },
             system: { now, load: [34, 58, 21], memory: 57, disk: 92, battery: 80, charging: true },
           }
         : { sessions },

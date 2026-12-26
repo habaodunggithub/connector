@@ -18,8 +18,13 @@ import time
 
 HELPER = Path.home() / ".local/lib/connector/connector.py"
 AUTH = Path.home() / ".ssh/authorized_keys"
-STOPPED = Path.home() / ".local/share/connector/stopped.json"  # what `off` switched off
-HOST_KEY = Path("/etc/ssh/ssh_host_ecdsa_key.pub")
+STATE = Path.home() / ".local/share/connector"
+STOPPED = STATE / "stopped.json"  # what `off` switched off
+PREFIX = Path(os.environ.get("PREFIX", "/usr"))
+TERMUX = str(PREFIX).endswith("/com.termux/files/usr")
+HOST_KEY = (PREFIX if TERMUX else Path("/")) / "etc/ssh/ssh_host_ecdsa_key.pub"
+TERMUX_HOST = STATE / "termux-address"
+TERMUX_PID = STATE / "sshd.pid"
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 SSH = ["sshd.service", "ssh.service", "sshd.socket", "ssh.socket"]
 TAILSCALE = ["tailscaled.service"]
@@ -105,6 +110,17 @@ def disconnect():
 
 
 def off(args):
+    if TERMUX:
+        if args.all:
+            raise SystemExit("Turn off Tailscale from its Android app.")
+        try:
+            pid = int(TERMUX_PID.read_text())
+            if pid > 1 and f"PidFile={TERMUX_PID}" in Path(f"/proc/{pid}/cmdline").read_text():
+                os.kill(pid, 15)
+        except (OSError, ValueError):
+            pass
+        TERMUX_PID.unlink(missing_ok=True)
+        return
     units = running(SSH + (TAILSCALE if args.all else []))
     if units:
         before = stopped()
@@ -123,6 +139,21 @@ def off(args):
 
 
 def on(args):
+    if TERMUX:
+        ip = args.ip or address()
+        if not tailnet(ip):
+            raise SystemExit("Open Tailscale and run connector on --ip with its IPv4 address.")
+        if TERMUX_PID.exists() and address() != ip:
+            raise SystemExit("Run connector off before changing the Termux address.")
+        STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not ssh_ready(ip, 8022):
+            subprocess.run(["ssh-keygen", "-A"], check=True)
+            subprocess.run(["sshd", "-p", "8022", "-o", f"ListenAddress={ip}",
+                            "-o", f"PidFile={TERMUX_PID}", "-o", "PasswordAuthentication=no",
+                            "-o", "KbdInteractiveAuthentication=no"], check=True)
+        TERMUX_HOST.write_text(ip + "\n")
+        status(args)
+        return
     units = stopped() or installed(["sshd.service", "ssh.service"])[:1]
     units += [u for u in installed(TAILSCALE) if u not in units]
     if not units:
@@ -133,7 +164,8 @@ def on(args):
 
 
 def status(_):
-    ssh, tailnet = running(SSH), address()
+    tailnet = address()
+    ssh = ssh_ready(tailnet, 8022) if TERMUX else running(SSH)
     print("SSH        " + ("on" if ssh else "off   → connector on"))
     print("Tailscale  " + (tailnet or "off or signed out   → connector on, then: sudo tailscale up"))
     if not shutil.which("tmux"):
@@ -171,7 +203,7 @@ def allow(key, ip, name):
     kept = []
     for line in lines():
         m = PHONE.fullmatch(line.strip())
-        if m and (m[2] == key or m[1].decode() == ip):
+        if m and m[2] == key:
             continue  # The same phone, paired before.
         if not m and key in line:
             raise SystemExit(f"{AUTH} has another rule for this key. Remove it first.")
@@ -212,9 +244,32 @@ def unpair(args):
 
 # Pairing
 
+def tailnet(ip):
+    try:
+        return ipaddress.ip_address(ip) in TAILNET
+    except ValueError:
+        return False
+
+
 def address():
-    ip = output("tailscale", "ip", "-4").split("\n")[0]
-    return ip if ip and ipaddress.ip_address(ip) in TAILNET else ""
+    if TERMUX:
+        try:
+            ip = TERMUX_HOST.read_text().strip()
+        except FileNotFoundError:
+            return ""
+    else:
+        ip = output("tailscale", "ip", "-4").split("\n")[0]
+    return ip if tailnet(ip) else ""
+
+
+def ssh_ready(ip, port):
+    if not ip:
+        return False
+    try:
+        socket.create_connection((ip, port), 3).close()
+        return True
+    except OSError:
+        return False
 
 
 def device(ip):
@@ -271,14 +326,13 @@ def pair(args):
     ip = address()
     if not ip:
         raise SystemExit("Tailscale is off or signed out. Run: connector on, then: sudo tailscale up")
-    try:
-        socket.create_connection((ip, args.port), 3).close()
-    except OSError:
-        raise SystemExit(f"SSH does not answer on port {args.port}. Run: connector on") from None
+    if not ssh_ready(ip, args.port):
+        raise SystemExit(f"SSH does not answer on port {args.port}. Run: connector on")
     if not HOST_KEY.exists():
         raise SystemExit("SSH has no ECDSA host key. Create it with: sudo ssh-keygen -A")
     host = dict(user=getpass.getuser(), ip=ip, port=args.port, host=socket.gethostname(),
-                home=str(Path.home()), key=" ".join(HOST_KEY.read_text().split()[:2]))
+                home=str(Path.home()), key=" ".join(HOST_KEY.read_text().split()[:2]),
+                platform="termux" if TERMUX else "linux")
     secret = "".join(secrets.choice(LETTERS) for _ in range(16))
 
     def approve(key, phone):
@@ -292,7 +346,7 @@ def pair(args):
 
     with socket.create_server((ip, 0)) as server:  # Only reachable through Tailscale.
         code = f"{ip}:{server.getsockname()[1]}/" + "-".join(re.findall("....", secret))
-        print("\nOpen Connector on the phone and scan this code:\n")
+        print("\nOpen Connector and scan or type this code:\n")
         print(draw(qr(("connector:" + code).encode())))
         print(f"\nOr type it:  {code}\n")
         print(f"The code works once, for {MINUTES} minutes. Ctrl+C stops.")
@@ -379,13 +433,15 @@ def main():
     commands = parser.add_subparsers(metavar="command")
     add = lambda run, text: (p := commands.add_parser(run.__name__, help=text, description=text),
                              p.set_defaults(run=run))[0]
-    add(pair, "show a code for the phone to scan").add_argument(
-        "--port", type=int, default=22, help="the port of your SSH server (22)")
+    add(pair, "show a code for a Connector client").add_argument(
+        "--port", type=int, default=8022 if TERMUX else 22, help="the port of your SSH server")
     add(unpair, "remove a phone").add_argument("phone", nargs="?", help="its name or Tailscale address")
     add(status, "show what is on and which phones are paired")
     add(off, "stop SSH, so that nothing waits for phones in the background").add_argument(
         "--all", action="store_true", help="stop Tailscale too")
-    add(on, "start SSH and Tailscale again")
+    start = add(on, "start SSH and Tailscale again")
+    if TERMUX:
+        start.add_argument("--ip", help="the IPv4 address shown by the Tailscale Android app")
     args = parser.parse_args()
     sys.stdout.reconfigure(line_buffering=True)  # Show the code at once, also through a pipe.
     if not hasattr(args, "run"):

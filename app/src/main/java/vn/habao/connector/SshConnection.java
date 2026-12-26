@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.concurrent.*;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -16,9 +17,12 @@ final class SshConnection {
     private volatile JSONObject host; // null until paired
     private final Pairing pairing = new Pairing();
     private final Consumer<JSONObject> remember;
+    private final Function<String, JSONObject> machine;
     private final BiConsumer<String, String> emit;
     private final Files files;
     private volatile Tunnel tunnel;
+    private Tunnel databaseTunnel; // Managed on the control executor.
+    private int databasePort;
     private final ExecutorService control = Executors.newSingleThreadExecutor();
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     private Session session;
@@ -28,10 +32,11 @@ final class SshConnection {
     private volatile boolean closed;
 
     /** `remember` stores the paired computer, or forgets it when given null. */
-    SshConnection(JSONObject host, Consumer<JSONObject> remember, BiConsumer<String, String> emit,
-                  Files files) {
+    SshConnection(JSONObject host, Consumer<JSONObject> remember, Function<String, JSONObject> machine,
+                  BiConsumer<String, String> emit, Files files) {
         this.host = host;
         this.remember = remember;
+        this.machine = machine;
         this.emit = emit;
         this.files = files;
     }
@@ -61,14 +66,16 @@ final class SshConnection {
         if (session == null || !session.isConnected()) session = dial();
     }
 
-    private Session dial() throws Exception {
+    private Session dial() throws Exception { return dial(host); }
+
+    private Session dial(JSONObject paired) throws Exception {
         JSch client = new JSch();
         client.addIdentity(identity(), null);
-        String ip = host.getString("ip");
-        int port = host.getInt("port");
-        String knownHost = (port == 22 ? ip : "[" + ip + "]:" + port) + " " + host.getString("key") + "\n";
+        String ip = paired.getString("ip");
+        int port = paired.getInt("port");
+        String knownHost = (port == 22 ? ip : "[" + ip + "]:" + port) + " " + paired.getString("key") + "\n";
         client.setKnownHosts(new ByteArrayInputStream(knownHost.getBytes(UTF_8)));
-        Session next = client.getSession(host.getString("user"), ip, port);
+        Session next = client.getSession(paired.getString("user"), ip, port);
         next.setConfig("StrictHostKeyChecking", "yes");
         next.setConfig("server_host_key", "ecdsa-sha2-nistp256");
         next.setConfig("kex", "ecdh-sha2-nistp256");
@@ -95,6 +102,42 @@ final class SshConnection {
         Tunnel old = tunnel;
         tunnel = null;
         if (old != null) old.close();
+    }
+
+    private int openDatabaseTunnel() throws Exception {
+        if (databaseTunnel != null) return databasePort;
+        JSONObject paired = host;
+        Tunnel next = new Tunnel(() -> dial(paired));
+        try {
+            databasePort = next.openLocal(5432);
+            databaseTunnel = next;
+            return databasePort;
+        } catch (Exception ex) {
+            next.close();
+            throw ex;
+        }
+    }
+
+    private void closeDatabaseTunnel() {
+        if (databaseTunnel != null) databaseTunnel.close();
+        databaseTunnel = null;
+        databasePort = 0;
+    }
+
+    /** Check the paired host before opening a local listener for its PostgreSQL port. */
+    private JSONObject databaseResult(String op, JSONObject result) throws Exception {
+        if (result.has("error")) return result;
+        JSONObject database = result.getJSONObject("database");
+        boolean ready = database.optString("state").equals("ready") && database.optInt("port") == 5432;
+        if (!ready) closeDatabaseTunnel();
+        if (op.equals("databaseTunnel")) {
+            if (!ready) return new JSONObject().put("error", "PostgreSQL is not ready on this machine.");
+            try { openDatabaseTunnel(); }
+            catch (Exception ex) {
+                return new JSONObject().put("error", "Could not open the local database tunnel.");
+            }
+        }
+        return result.put("localPort", databasePort);
     }
 
     /** Sends the bytes of a file after its request. The computer answers when it has them all. */
@@ -150,6 +193,18 @@ final class SshConnection {
                     emit.accept("result", pair(request.getString("code")).toString());
                     return;
                 }
+                if (op.equals("switchMachine")) {
+                    JSONObject selected = machine.apply(request.getString("id"));
+                    if (selected == null) {
+                        emit.accept("result", new JSONObject().put("error", "This machine is no longer paired.").toString());
+                        return;
+                    }
+                    disconnect();
+                    host = selected;
+                    remember.accept(selected);
+                    emit.accept("result", "{}");
+                    return;
+                }
                 if (op.equals("forget")) {
                     disconnect();
                     host = null;
@@ -161,6 +216,13 @@ final class SshConnection {
                     emit.accept("result", web(request).toString());
                     return;
                 }
+                if (op.equals("closeDatabaseTunnel")) {
+                    closeDatabaseTunnel();
+                    emit.accept("result", "{\"localPort\":0}");
+                    return;
+                }
+                if (op.equals("databaseTunnel")) request.put("op", "database");
+                if (op.equals("saveDatabaseBackup")) request.put("op", "get");
                 byte[] text = null;
                 if (op.equals("write")) { // Too long for the command line of a request.
                     text = request.getString("text").getBytes(UTF_8);
@@ -186,9 +248,21 @@ final class SshConnection {
                     final ChannelExec active = channel;
                     new Thread(() -> readTerminal(active, output), "tmux-output").start();
                     channel = null;
-                } else if (op.equals("get")) {
+                } else if (op.equals("get") || op.equals("saveDatabaseBackup")) {
                     channel.connect(7000);
-                    emit.accept("result", download(output).toString());
+                    JSONObject result = download(output);
+                    if (op.equals("saveDatabaseBackup") && result.has("file")) {
+                        String id = result.getJSONObject("file").getString("id");
+                        try {
+                            files.save(id);
+                            result = new JSONObject().put("saved", true);
+                        } catch (IOException ex) {
+                            result = new JSONObject().put("error", ex.getMessage());
+                        } finally {
+                            files.forget(id);
+                        }
+                    }
+                    emit.accept("result", result.toString());
                 } else {
                     OutputStream sink = sending == null && text == null ? null : channel.getOutputStream();
                     channel.connect(7000);
@@ -196,10 +270,18 @@ final class SshConnection {
                     if (text != null) try (OutputStream all = sink) { all.write(text); }
                     catch (IOException refused) {} // The answer says why.
                     // What was written may still be on its way over a slow network, and another disk takes its time.
-                    String result = readResponse(output, channel, op.equals("moveItem") ? 300000 : sink != null ? 90000
-                            : op.equals("windows") ? 8000 : 15000);
+                    long patience = switch (op) {
+                        case "moveItem" -> 300000;
+                        case "databaseBackup" -> 130000;
+                        case "databaseStart" -> 85000;
+                        case "windows" -> 8000;
+                        default -> sink != null ? 90000 : 15000;
+                    };
+                    JSONObject result = new JSONObject(readResponse(output, channel, patience));
+                    if (op.equals("database") || op.equals("databaseStart") || op.equals("databaseTunnel"))
+                        result = databaseResult(op, result);
                     if (sending != null) files.forget(request.getString("id"));
-                    emit.accept("result", new JSONObject(result).toString());
+                    emit.accept("result", result.toString());
                 }
             } catch (Exception ex) {
                 hangUp();
@@ -293,6 +375,7 @@ final class SshConnection {
 
     private void disconnect() {
         closeWeb();
+        closeDatabaseTunnel();
         hangUp();
     }
 

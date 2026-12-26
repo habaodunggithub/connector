@@ -19,4 +19,4 @@ fi
 "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify Connector.apk
 # What the computer needs, for the release page.
 tar -czf connector-linux.tar.gz --owner=0 --group=0 --mode=755 --transform 's,^,connector-linux/,' \
-    -C host connector.py manage.py install.sh -C .. LICENSE
+    -C host connector.py manage.py install.sh database.sh -C .. LICENSE

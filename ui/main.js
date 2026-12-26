@@ -10,6 +10,7 @@ import {
   HardDriveDownload,
   ImageUp,
   LayoutGrid,
+  Monitor,
   Maximize,
   Pencil,
   Plus,
@@ -50,7 +51,7 @@ import { pairing, welcome } from './pair.js'
 import { cpuLoad, machineBar, machinePage } from './machine.js'
 import { ask, hide, isOpen, show } from './sheet.js'
 import { terminalScreen } from './terminal.js'
-import { home, hue, languages, link, offline } from './views.js'
+import { databasePage, home, hue, languages, link, offline } from './views.js'
 
 const dash = $('#dashboard'),
   dock = $('#dock')
@@ -79,7 +80,12 @@ const now = () => Date.now() / 1000 + skew
 // event each, so the oldest entry here always owns the next answer.
 const flight = []
 const busy = (...ops) => flight.some((f) => ops.includes(f.op))
+const databaseOps = new Set(['database', 'databaseStart', 'databaseTunnel', 'closeDatabaseTunnel', 'databaseBackup', 'saveDatabaseBackup'])
+const pendingDatabase = () => flight.find(({ op }) => databaseOps.has(op))?.op
+const database = { data: null, localPort: 0, backupOffset: 0, backup: '', problem: '' }
+
 function request(op, data = {}) {
+  if (busy('pair', 'switchMachine', 'forget')) return
   flight.push({ op, token: data.token, path: data.path, port: data.port, pid: data.pid })
   Connector.request(JSON.stringify({ op, ...data }))
 }
@@ -142,20 +148,23 @@ function render() {
     }
   }
   const html = !host.ip
-    ? welcome(languages())
+    ? welcome(languages()) + (Object.keys(pairedMachines()).length
+      ? '<section class="panel">' + row('machines', Monitor, t('Machines')) + '</section>' : '')
     : page === 'link'
       ? link({ state, error, net })
-      : page === 'folders' && state === 'ready'
-        ? folders.html()
-        : page === 'machine'
-          ? state === 'ready'
-            ? machinePage({ machine, programs, order, trail, room: ROOM })
-            : machineBar(machine) + offline(state, error)
-          : home({ state, error, sessions, net, system, now: now() })
+      : page === 'database'
+        ? databasePage({ state, error, ...database, backup: database.backup && basename(database.backup), pending: pendingDatabase() })
+        : page === 'folders' && state === 'ready'
+          ? folders.html()
+          : page === 'machine'
+            ? state === 'ready'
+              ? machinePage({ machine, programs, order, trail, room: ROOM })
+              : machineBar(machine) + offline(state, error)
+            : home({ state, error, sessions, net, system, now: now() })
   // An unchanged page keeps its scroll, focus and running transitions.
   if (html !== drawn) {
     // Measurements come every few seconds. They change the page under a finger, so its buttons stay.
-    if (page === 'machine' && drawn) blend(dash, html)
+    if ((page === 'machine' || page === 'database') && drawn) blend(dash, html)
     else dash.innerHTML = html
     drawn = html
   }
@@ -165,7 +174,7 @@ function render() {
 /** Two places and, between them, the terminal: the one thing this app is for. */
 function drawDock() {
   const ready = state === 'ready' && !!host.ip
-  dock.hidden = page === 'link' || page === 'machine' || !ready
+  dock.hidden = page === 'link' || page === 'machine' || page === 'database' || !ready
   if (!ready) return
   const last = latest()
   // It wears the colour of the session it opens.
@@ -196,6 +205,17 @@ function go(next) {
 }
 
 /* Sheets */
+
+const pairedMachines = () => JSON.parse(Connector.machines?.() || '{}')
+
+function machinePicker() {
+  const activeId = host.ip + ':' + (host.port || 22)
+  show(t('Machines'), Object.entries(pairedMachines()).map(([id, entry]) =>
+    row('switchMachine:' + id, Monitor, entry.host || entry.ip,
+      id === activeId ? t('Current machine') : entry.ip, id === activeId ? 'strong' : '')).join('') +
+    row('scan', Plus, t('Add a machine')) +
+    row('type', Copy, t('Type the code')))
+}
 
 function create() {
   const places = [[host.home || '~', t('Home')], ...folders.pins.map((p) => [p, basename(p)])]
@@ -535,6 +555,41 @@ function refresh() {
   request('status')
 }
 
+function databaseRequest(op, arg) {
+  if (state !== 'ready' || pendingDatabase()) return
+  let fields = {}
+  if (op === 'saveDatabaseBackup') {
+    const path = arg ? database.data?.backups?.entries[Number(arg)]?.path : database.backup
+    if (!path) return
+    fields = { path }
+  }
+  if (op === 'database' || op === 'databaseTunnel') {
+    fields = { backupOffset: arg ?? database.backupOffset }
+  }
+  database.problem = ''
+  request(op, fields)
+  render()
+}
+
+function databaseAnswered(op, result) {
+  if (result.error) database.problem = result.error
+  else if (op === 'databaseBackup') {
+    database.backup = result.saved
+    database.backupOffset = 0
+    toast(t('Backup created on the host.'))
+    if (page === 'database' && database.data?.backups) return databaseRequest('database')
+  } else if (op === 'saveDatabaseBackup') {
+    toast(t('Backup saved in Downloads/Connector.'))
+  } else {
+    if (result.database) {
+      database.data = result.database
+      database.backupOffset = result.database.backups?.offset || 0
+    }
+    database.localPort = result.localPort || 0
+  }
+  if (page === 'database') render()
+}
+
 function openTerminal(token, text) {
   const s = find(token)
   if (!s) {
@@ -589,6 +644,29 @@ function action(act) {
     case 'link':
       hide()
       go(op)
+      break
+    case 'databasePage':
+      hide()
+      go('database')
+      databaseRequest('database')
+      break
+    case 'databaseStart':
+    case 'databaseTunnel':
+    case 'closeDatabaseTunnel':
+    case 'databaseBackup':
+      databaseRequest(op)
+      break
+    case 'saveDatabaseBackup':
+      databaseRequest(op, arg)
+      break
+    case 'databaseBackupsPage':
+      databaseRequest('database', Number(arg))
+      break
+    case 'copyDatabase':
+      if (database.localPort) {
+        Connector.copy?.([`Host: 127.0.0.1`, `Port: ${database.localPort}`, `Database: ${database.data.database}`, `User: ${database.data.user}`].join('\n'))
+        toast(t('Copied'))
+      }
       break
     case 'dir':
       hide()
@@ -657,6 +735,7 @@ function action(act) {
       break
     case 'refresh':
       if (page === 'folders' && state === 'ready') folders.refresh()
+      else if (page === 'database' && state === 'ready') databaseRequest('database')
       else refresh()
       break
     case 'theme':
@@ -677,6 +756,13 @@ function action(act) {
     case 'scan':
       hide()
       pair.scan()
+      break
+    case 'machines':
+      machinePicker()
+      break
+    case 'switchMachine':
+      hide()
+      if (arg !== host.ip + ':' + (host.port || 22) && !busy('switchMachine')) request(op, { id: arg })
       break
     case 'type':
       hide()
@@ -895,9 +981,13 @@ function captured({ error, text }) {
 
 function answered({ op, token, path, port, pid }, result) {
   if (result.error) result.error = t(result.error)
+  if (databaseOps.has(op)) return databaseAnswered(op, result)
   if (op === 'pair' && result.error) return pair.failed(result.error)
   // Everything here belongs to one computer, so start over with the new one, or with none.
-  if (op === 'pair' || op === 'forget') return location.reload()
+  if (op === 'pair' || op === 'forget' || op === 'switchMachine') {
+    if (result.error) return toast(result.error)
+    return location.reload()
+  }
   if (op === 'scrollEnd') {
     terminal.scrollEnded()
     if (result.error) toast(result.error)
@@ -973,6 +1063,7 @@ function answered({ op, token, path, port, pid }, result) {
     }
     return
   }
+  const recovering = state !== 'ready'
   state = 'ready'
   sessions = inOrder(result.sessions)
   lastUpdate = Date.now()
@@ -998,6 +1089,7 @@ function answered({ op, token, path, port, pid }, result) {
     return
   }
   if (op === 'status') grant(true)
+  if (op === 'status' && recovering && page === 'database') databaseRequest('database')
   if (parcel && op === 'status' && !isOpen()) deliver()
   if (op === 'serve') {
     coming = { port, token: result.opened, until: Date.now() + PATIENCE }
@@ -1023,6 +1115,7 @@ window.receive = (event, value) => {
       else if (editor.isOpen) editor.run('leave')
       else if (terminal.isOpen) action('detach')
       else if (page === 'folders' && state === 'ready' && folders.back()) return
+      else if (page === 'database') go('link')
       else if (page !== 'home') go('home')
       else Connector.leave()
       return
@@ -1031,7 +1124,8 @@ window.receive = (event, value) => {
       if (gone) return retry()
       if (terminal.isAttached && !flight.length) request('windows') // Is it still there?
       if (terminal.isOpen || editor.isOpen || state === 'off') return
-      if (state === 'error' || page !== 'folders') refresh()
+      if (page === 'database' && state === 'ready') databaseRequest('database')
+      else if (state === 'error' || page !== 'folders') refresh()
       return
     case 'network':
       tries = 0
@@ -1080,7 +1174,7 @@ window.receive = (event, value) => {
   }
   const asked = flight.shift() || {}
   // A page of the computer has a connection of its own, and leaving a terminal needs none.
-  if (event === 'attached' || (event === 'result' && asked.op !== 'web')) found()
+  if (event === 'attached' || (event === 'result' && !['web', 'closeDatabaseTunnel'].includes(asked.op))) found()
   if (event === 'attached') {
     state = 'ready'
     if (!terminal.attached()) request('detach')
@@ -1095,6 +1189,7 @@ window.receive = (event, value) => {
     sessions = []
     net = system = null
     folders.reset()
+    Object.assign(database, { data: null, localPort: 0, backupOffset: 0, backup: '', problem: '' })
     stopMail()
     hide()
     if (page === 'folders') page = 'home'

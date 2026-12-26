@@ -4,6 +4,8 @@
 @import '@fontsource-variable/doto/full.css';
 @import '@fontsource/fira-code/symbols2-400.css';
 @import '@xterm/xterm/css/xterm.css';
+@import './aura.css';
+@import './curve.css';
 
 /* Pearl page, soft fields of colour that dissolve into it, thin type, round glass. */
 :root {
@@ -292,84 +294,6 @@ b {
   }
 }
 
-/* Colour fields. White text always sits on the deeper part of the gradient. */
-.aura {
-  position: relative;
-  color: #fff;
-  background:
-    url(./grain.png) 0 0 / 56px,
-    var(--field);
-  box-shadow: var(--feather);
-  border-radius: 44px;
-}
-@supports (corner-shape: squircle) {
-  .aura,
-  .add {
-    corner-shape: squircle;
-    border-radius: 68px;
-  }
-}
-.aura small,
-.quiet {
-  color: #ffffffeb;
-}
-.sea {
-  --glow: #2a7f98;
-  --field:
-    radial-gradient(70% 55% at 18% 112%, #3b8795, transparent),
-    radial-gradient(48% 70% at 104% 62%, #9b6f95, transparent),
-    linear-gradient(#2b3049, #22405b 48%, #245f74);
-}
-.dusk {
-  --glow: #6a62ad;
-  --field:
-    radial-gradient(70% 45% at 50% 0, #7d7250, transparent),
-    radial-gradient(60% 60% at 0 80%, #5560b4, transparent),
-    linear-gradient(#77654f, #75678a 50%, #6862a8 82%, #8f8468);
-}
-.mist {
-  --glow: #59666c;
-  --field:
-    radial-gradient(70% 60% at 100% 100%, #7e939b, transparent), linear-gradient(#4c565b, #5c6b72);
-}
-.ember,
-.h2 {
-  --glow: #b5501f;
-  --field:
-    radial-gradient(90% 42% at 50% 118%, #e8a24f, transparent),
-    linear-gradient(#8e2a20, #ad401d 60%, #a94a1c);
-}
-.h0 {
-  --glow: #24855a;
-  --field:
-    radial-gradient(50% 55% at 82% 88%, #35915a, transparent),
-    linear-gradient(160deg, #45688c, #174638 58%, #1b5544);
-}
-.h1 {
-  --glow: #a5458f;
-  --field:
-    radial-gradient(100% 42% at 50% -6%, #c04fb2, transparent),
-    linear-gradient(#b04a96, #8f4759 55%, #48453b);
-}
-.h3 {
-  --glow: #4453b8;
-  --field:
-    radial-gradient(90% 50% at 50% 116%, #6c9cbd, transparent),
-    linear-gradient(#2b2862, #3a49a0 62%, #3f5fa0);
-}
-.h4 {
-  --glow: #7a6bb5;
-  --field:
-    radial-gradient(80% 45% at 60% 0, #8a7950, transparent),
-    linear-gradient(#7b6a52, #76648e 52%, #5a57a6);
-}
-/* At night the same colours only glow along the inner edge. */
-[data-theme='dark'] .aura {
-  background: #0e1012;
-  box-shadow:
-    inset 0 0 46px 2px var(--glow),
-    inset 0 0 8px 0 var(--glow);
-}
 
 .hero {
   display: block;
@@ -445,49 +369,7 @@ b {
   font: 300 16px 'Lexend';
   margin-left: 4px;
 }
-.curve {
-  display: block;
-  width: 100%;
-  height: auto;
-  margin: -46px 0 14px;
-  fill: none;
-  stroke: #fff;
-}
-.curve .line {
-  stroke-width: 1.4;
-  stroke-linecap: round;
-}
-.curve .dots {
-  stroke-dasharray: 0.1 4;
-  stroke-linecap: round;
-  opacity: 0.7;
-}
-.curve .lens {
-  fill: #ffffff2e;
-  stroke: #ffffff8c;
-  stroke-width: 0.8;
-}
-.curve .core {
-  fill: #fff;
-  stroke: none;
-}
-.curve .tab {
-  stroke: #ffffff59;
-  stroke-width: 0.8;
-}
-.curve text {
-  fill: #ffffffd9;
-  stroke: none;
-  font-size: 11px;
-  text-anchor: middle;
-}
-.curve .now .tab {
-  fill: #fff;
-}
-.curve .now text {
-  fill: #14181a;
-  font-weight: 400;
-}
+
 dl {
   display: flex;
   justify-content: space-between;
@@ -871,6 +753,10 @@ button.item:active,
   text-align: right;
   overflow-wrap: anywhere;
   user-select: text;
+}
+.backup-entries .fact span:first-child {
+  flex: 0 1 auto;
+  overflow-wrap: anywhere;
 }
 .warning {
   margin: 14px 6px;

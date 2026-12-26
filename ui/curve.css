@@ -1,0 +1,43 @@
+.curve {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: -46px 0 14px;
+  fill: none;
+  stroke: #fff;
+}
+.curve .line {
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.curve .dots {
+  stroke-dasharray: 0.1 4;
+  stroke-linecap: round;
+  opacity: 0.7;
+}
+.curve .lens {
+  fill: #ffffff2e;
+  stroke: #ffffff8c;
+  stroke-width: 0.8;
+}
+.curve .core {
+  fill: #fff;
+  stroke: none;
+}
+.curve .tab {
+  stroke: #ffffff59;
+  stroke-width: 0.8;
+}
+.curve text {
+  fill: #ffffffd9;
+  stroke: none;
+  font-size: 11px;
+  text-anchor: middle;
+}
+.curve .now .tab {
+  fill: #fff;
+}
+.curve .now text {
+  fill: #14181a;
+  font-weight: 400;
+}

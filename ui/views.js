@@ -2,11 +2,15 @@
 import {
   ArrowLeft,
   ChevronRight,
+  Copy,
+  Database,
   Ellipsis,
   ExternalLink,
   Globe,
+  HardDriveDownload,
   Laptop,
   Monitor,
+  Network,
   Plug,
   Plus,
   RefreshCw,
@@ -17,8 +21,9 @@ import {
   Unplug,
 } from 'lucide'
 import logo from './logo.webp'
-import { active, btn, bytes, elapsed, esc, host, icon, news, options, row, windows } from './dom.js'
+import { active, btn, bytes, elapsed, esc, host, icon, news, options, row, when, windows } from './dom.js'
 import { t } from './i18n.js'
+import { loadCurve } from './load-curve.js'
 
 export const peerOf = (net) => net?.peers.find((p) => p.current)
 const routeName = (p) =>
@@ -31,23 +36,6 @@ const status = (state) =>
     error: t('No connection'),
   })[state]
 
-/** CPU load over the last 15, 5 and 1 minutes, the three averages Linux keeps. */
-function loadCurve(load) {
-  const top = Math.max(25, ...load) * 1.15
-  const xs = [58, 170, 282],
-    ys = [load[2], load[1], load[0]].map((v) => 108 - (92 * v) / top)
-  const bend = (i) => {
-    const mid = (xs[i] + xs[i + 1]) / 2
-    return `C${mid} ${ys[i]} ${mid} ${ys[i + 1]} ${xs[i + 1]} ${ys[i + 1]}`
-  }
-  const labels = ['15′', '5′', '1′']
-  return `<svg class="curve" viewBox="0 0 340 166" role="img" aria-label="${t('Average CPU load: {a}% over 15 minutes, {b}% over 5, {c}% over 1', { a: load[2], b: load[1], c: load[0] })}">
-    <path class="dots" d="M0 108H340M0 ${ys[0]}H${xs[0]}M${xs[2]} ${ys[2]}H340M${xs[2]} ${ys[2]}V126"/>
-    <path class="line" d="M${xs[0]} ${ys[0]}${bend(0)}${bend(1)}"/>
-    <circle class="lens" cx="${xs[2]}" cy="${ys[2]}" r="13"/><circle class="core" cx="${xs[2]}" cy="${ys[2]}" r="2.6"/>
-    ${xs.map((x, i) => `<g class="${i === 2 ? 'now' : ''}"><circle class="tab" cx="${x}" cy="142" r="16"/><text x="${x}" y="146">${labels[i]}</text></g>`).join('')}
-  </svg>`
-}
 
 const stat = (label, value, limited, note = '') =>
   value == null
@@ -59,7 +47,7 @@ function hero(net, system) {
   const load = system?.load
   return `<button class="hero aura sea" data-act="${system ? 'machine' : 'link'}" aria-label="${system ? t('Parts and programs of the computer') : t('Connection details')}">
     <span class="between"><span class="live">${status('ready')}</span>${route ? `<span class="tag">${esc(route)}</span>` : ''}</span>
-    ${load ? `<span class="reading"><span>${t('CPU load')}</span><b class="dot">${load[0]}<small>%</small></b></span>${loadCurve(load)}` : ''}
+    ${load ? `<span class="reading"><span>${t('CPU load')}</span><b class="dot">${load[0]}<small>%</small></b></span>${loadCurve(load, ([c, b, a]) => t('Average CPU load: {a}% over 15 minutes, {b}% over 5, {c}% over 1', { a, b, c }))}` : ''}
     ${system ? `<dl>${stat(t('Memory'), system.memory, true)}${stat(t('Disk'), system.disk, true)}${stat(t('Battery'), system.battery, false, system.charging ? ' ⚡︎' : '')}</dl>` : `<span class="quiet">${esc(host.user)}@${esc(host.ip)}</span>`}
   </button>`
 }
@@ -93,6 +81,7 @@ function sessionBlob(s, now) {
 
 export function home({ state, error, sessions, net, system, now }) {
   return `<header class="hello"><img class="logo" src="${logo}" alt="" /><div class="grow"><span>${esc(host.user)}</span><h1 class="clip">${esc(net?.host || host.host)}</h1></div>
+    ${btn('machines', Network, '', 'circle', t('Machines'))}
     ${btn('link', Settings2, '', 'circle', t('Connection and settings'))}</header>
     ${
       state === 'ready'
@@ -160,6 +149,65 @@ export function link({ state, error, net }) {
     ${canLock ? '' : `<p class="warning">${t('Set a screen lock on this phone first. Without one, anyone who holds it can use the computer.')}</p>`}
     ${ready ? devices(net) : ''}
     <h3>${t('Computer')}</h3>
-    <section class="panel">${fact('SSH', `${host.user}@${host.ip}:${host.port}`)}${fact(t('Login key'), 'Android Keystore')}${fact(t('Host key'), 'ECDSA P-256')}</section>
+    <section class="panel">${fact('SSH', `${host.user}@${host.ip}:${host.port}`)}${fact(t('Login key'), 'Android Keystore')}${fact(t('Host key'), 'ECDSA P-256')}${ready ? row('databasePage', Database, t('Database')) : ''}</section>
     <section class="panel">${row('tailscale', ExternalLink, t('Open Tailscale'))}${row('termux', SquareTerminal, t('Open Termux'))}${ready ? row('disconnect', Unplug, t('Disconnect'), t('Sessions keep running')) : ''}${row('forget', Trash2, t('Forget this computer'), '', 'red')}</section>`
+}
+
+export function databasePage({ state, error, data, localPort, backup, pending, problem }) {
+  const title = `<header class="bar">${btn('link', ArrowLeft, '', 'circle', t('Back'))}<h1>${t('Database')}</h1>${btn('refresh', RefreshCw, '', 'circle', t('Refresh'))}</header>`
+  if (state !== 'ready') return title + offline(state, error)
+  const statusText = {
+    missing: 'Install PostgreSQL and the Connector host helper on this machine.',
+    uninitialized: 'Run connector-db setup on this machine.',
+    stopped: 'PostgreSQL is stopped on this machine.',
+    ready: 'PostgreSQL is running.',
+  }
+  const pendingText = {
+    database: 'Checking PostgreSQL…',
+    databaseStart: 'Starting PostgreSQL…',
+    databaseTunnel: 'Opening the local tunnel…',
+    closeDatabaseTunnel: 'Closing the local tunnel…',
+    databaseBackup: 'Creating backup…',
+    saveDatabaseBackup: 'Saving the backup…',
+  }
+  const statusMessage = data ? t(statusText[data.state] || 'The database is unavailable.') : ''
+  const running = data?.state === 'ready'
+  const details = running && localPort ? [
+    [t('Host'), '127.0.0.1'],
+    [t('Local port'), localPort],
+    [t('Database'), data.database],
+    [t('User'), data.user],
+  ].map(([label, value]) => fact(label, value)).join('') : ''
+  const actions = data?.state === 'stopped'
+    ? row('databaseStart', Plug, t('Start PostgreSQL'))
+    : running
+      ? row(localPort ? 'closeDatabaseTunnel' : 'databaseTunnel', Plug, t(localPort ? 'Close local tunnel' : 'Open local tunnel')) +
+        (localPort ? row('copyDatabase', Copy, t('Copy connection details')) : '') +
+        row('databaseBackup', Database, t('Create backup'))
+      : ''
+  const archive = data?.backups
+  const canShowArchive = archive && (running || data.state === 'stopped' || archive.entries.length)
+  return title + `<h3>PostgreSQL · ${esc(host.host || host.ip)}</h3>
+    <section class="panel">${statusMessage ? fact(t('Status'), statusMessage) : ''}${details}
+    ${localPort ? fact(t('Local tunnel'), t('Use the displayed values in a SQL client while Connector is running.')) : ''}
+    ${pending ? `<p class="warning" role="status">${t(pendingText[pending])}</p>` : actions}</section>
+    ${canShowArchive ? backupArchive(archive, pending) : backup ? `<h3>${t('Latest backup')}</h3><section class="panel">
+      ${fact(t('On the host'), backup)}${pending ? '' : row('saveDatabaseBackup', HardDriveDownload, t('Save backup on this phone'))}</section>` : ''}
+    ${problem ? `<p class="warning" role="alert">${esc(problem)}</p>` : ''}`
+}
+
+function backupArchive(archive, pending) {
+  const entries = archive.entries.map((backup, index) => {
+    const size = bytes(backup.size)
+    const detail = [when(backup.modified), size, backup.downloadable ? '' : t('Over 200 MB')].filter(Boolean).join(' · ')
+    return backup.downloadable && !pending
+      ? row('saveDatabaseBackup:' + index, HardDriveDownload, backup.name, detail)
+      : fact(backup.name, detail)
+  }).join('')
+  const pageButtons = pending ? '' : [
+    [archive.previous, t('Newer backups')],
+    [archive.next, t('Older backups')],
+  ].map(([offset, title]) => offset == null ? '' : row('databaseBackupsPage:' + offset, Database, title)).join('')
+  return `<h3>${t('Backups')}</h3><section class="panel backup-entries">
+    ${entries || fact(t('No database backups yet.'), '')}${pageButtons}</section>`
 }

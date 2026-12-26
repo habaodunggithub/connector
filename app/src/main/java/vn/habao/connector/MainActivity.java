@@ -80,7 +80,7 @@ public final class MainActivity extends Activity {
             });
         }
         setContentView(root);
-        connection = new SshConnection(host, this::remember, this::emit, files);
+        connection = new SshConnection(host, this::remember, id -> machines().optJSONObject(id), this::emit, files);
         WebSettings settings = view.getSettings();
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
@@ -146,6 +146,10 @@ public final class MainActivity extends Activity {
 
     private void asked(Intent intent) {
         String session = Home.wanted(intent);
+        if (session != null) {
+            String machine = intent.getData().getFragment();
+            if (machine == null ? machines().length() > 1 : !machine.equals(machineId(host))) session = null;
+        }
         if (session == null) shared(intent);
         else {
             synchronized (files) { wanted = session; }
@@ -240,10 +244,30 @@ public final class MainActivity extends Activity {
         emit("resume", "");
     }
 
+    static String machineId(JSONObject profile) {
+        return profile == null ? "" : profile.optString("ip") + ":" + profile.optInt("port", 22);
+    }
+
+    private JSONObject machines() {
+        JSONObject known;
+        try { known = new JSONObject(store.getString("machines", "{}")); }
+        catch (JSONException ex) { known = new JSONObject(); }
+        JSONObject current = host;
+        if (current != null) try { known.put(machineId(current), current); }
+        catch (JSONException ignored) {}
+        return known;
+    }
+
     private void remember(JSONObject paired) {
+        JSONObject known = machines();
+        if (paired == null) known.remove(machineId(host));
+        else try { known.put(machineId(paired), paired); }
+        catch (JSONException ignored) {}
         host = paired;
-        SharedPreferences.Editor edit = store.edit();
+        SharedPreferences.Editor edit = store.edit().putString("machines", known.toString());
         (paired == null ? edit.remove("host") : edit.putString("host", paired.toString())).apply();
+        synchronized (files) { wanted = null; }
+        runOnUiThread(() -> web.close());
         Home.remember(this, "[]"); // Those of another computer.
     }
 
@@ -289,6 +313,7 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP));
         }
         @JavascriptInterface public String config() { return host == null ? "{}" : host.toString(); }
+        @JavascriptInterface public String machines() { return MainActivity.this.machines().toString(); }
         @JavascriptInterface public boolean canLock() { return AppLock.available(MainActivity.this); }
         @JavascriptInterface public void request(String data) {
             synchronized (held) {

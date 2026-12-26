@@ -9,14 +9,14 @@ import java.util.concurrent.*;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
- * Ports of the computer under the same numbers on this phone, while a page of it is open. Each
- * connection of the browser gets its own SSH channel, in an SSH connection apart from the terminal.
+ * Loopback listeners for a paired computer. Each local connection gets its own SSH channel.
  */
 final class Tunnel implements Closeable {
     interface Dial { Session open() throws Exception; }
 
     private final Dial dial;
-    private final List<ServerSocket> doors = new ArrayList<>();
+    private final List<ServerSocket> doors = new CopyOnWriteArrayList<>();
+    private final Set<Socket> clients = ConcurrentHashMap.newKeySet();
     private final ExecutorService threads = Executors.newCachedThreadPool();
     private final Semaphore channels = new Semaphore(9); // sshd allows ten in one connection.
     private Session session;
@@ -35,23 +35,41 @@ final class Tunnel implements Closeable {
         return door.getLocalPort();
     }
 
+    int openLocal(int port) throws Exception {
+        connected();
+        return door(0, port).getLocalPort();
+    }
+
     private ServerSocket door(int here, int there) throws IOException {
         ServerSocket door = new ServerSocket();
         try {
             door.setReuseAddress(true);
             door.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), here));
+            doors.add(door);
+            threads.execute(() -> accept(door, there));
+            return door;
+        } catch (RejectedExecutionException ex) {
+            door.close();
+            throw new IOException("The tunnel is closed.", ex);
         } catch (IOException ex) {
             door.close();
             throw ex;
         }
-        doors.add(door);
-        threads.execute(() -> {
-            while (!closed) try {
-                Socket link = door.accept();
+    }
+
+    private void accept(ServerSocket door, int there) {
+        while (!closed) {
+            Socket link;
+            try { link = door.accept(); } catch (IOException ex) { return; }
+            clients.add(link);
+            try {
                 threads.execute(() -> join(link, there));
-            } catch (IOException | RejectedExecutionException ex) { return; }
-        });
-        return door;
+            } catch (RejectedExecutionException ex) {
+                clients.remove(link);
+                try { link.close(); } catch (IOException ignored) {}
+                return;
+            }
+        }
     }
 
     private synchronized Session connected() throws Exception {
@@ -82,6 +100,7 @@ final class Tunnel implements Closeable {
         } catch (Exception ignored) {
             // The browser sees a closed connection and says so.
         } finally {
+            clients.remove(link);
             if (channel != null) channel.disconnect();
             if (counted) channels.release();
         }
@@ -100,6 +119,7 @@ final class Tunnel implements Closeable {
         closed = true;
         for (ServerSocket door : doors) try { door.close(); } catch (IOException ignored) {}
         threads.shutdownNow();
+        for (Socket link : clients) try { link.close(); } catch (IOException ignored) {}
         new Thread(() -> { // Not on the main thread: this writes to the network.
             synchronized (this) { if (session != null) session.disconnect(); }
         }).start();

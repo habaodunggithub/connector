@@ -62,6 +62,11 @@ public final class Home extends AppWidgetProvider {
         return uri != null && "connector".equals(uri.getScheme()) ? uri.getSchemeSpecificPart() : null;
     }
 
+    private static String activeMachine(Context context) {
+        try { return MainActivity.machineId(new JSONObject(store(context).getString("host", ""))); }
+        catch (JSONException ex) { return ""; }
+    }
+
     private static JSONArray sessions(Context context) {
         try { return new JSONArray(store(context).getString(KEY, "[]")); }
         catch (JSONException ex) { return new JSONArray(); }
@@ -70,11 +75,11 @@ public final class Home extends AppWidgetProvider {
     private static Intent open(Context context, String name) {
         Intent intent = new Intent(Intent.ACTION_VIEW).setClass(context, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        return name == null ? intent : intent.setData(Uri.fromParts("connector", name, null));
+        return name == null ? intent : intent.setData(Uri.fromParts("connector", name, activeMachine(context)));
     }
 
     private static ShortcutInfo shortcut(Context context, String name) {
-        return new ShortcutInfo.Builder(context, "session:" + name).setShortLabel(name)
+        return new ShortcutInfo.Builder(context, "session:" + activeMachine(context) + ":" + name).setShortLabel(name)
                 .setIcon(Icon.createWithResource(context, R.mipmap.icon)).setIntent(open(context, name)).build();
     }
 
