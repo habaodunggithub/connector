@@ -291,7 +291,7 @@ def install(_):
     if sys.version_info < (3, 12) or "WindowsApps" in sys.executable:
         raise SystemExit("Install Python 3.12 or newer from python.org first. The one from the Microsoft Store does not work with SSH.")
     HOME.mkdir(parents=True, exist_ok=True)
-    for name in ("connector.py", "manage.py", "windows.py", "windows_manage.py"):
+    for name in ("connector.py", "manage.py", "windows.py", "windows_machine.py", "windows_manage.py"):
         if HERE != HOME:
             shutil.copyfile(HERE / name, HOME / name)
     (HOME / "connector.cmd").write_text(f'@"{sys.executable}" -I "%~dp0manage.py" %*\n', "mbcs")

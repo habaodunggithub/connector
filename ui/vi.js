@@ -436,7 +436,9 @@ export default {
     'Hãy cập nhật Connector trên thiết bị bạn đang dùng trước. Bản này quá cũ để mở máy Windows.',
   'A program on the computer is using this. Close it there first.':
     'Một chương trình trên máy tính đang dùng mục này. Hãy đóng nó ở đó trước.',
-  'Connector cannot do this on Windows yet.': 'Connector chưa làm được việc này trên Windows.',
+  'This program does not run in a terminal. Stop it in the list of programs.':
+    'Chương trình này không chạy trong terminal. Hãy dừng nó trong danh sách chương trình.',
+  'The web server could not be started.': 'Không khởi động được máy chủ web.',
   'Unknown request.': 'Thao tác không hợp lệ.',
   'Invalid SSH request.': 'Yêu cầu SSH không hợp lệ.',
 

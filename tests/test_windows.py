@@ -3,6 +3,8 @@ import base64
 import hashlib
 import json
 import os
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -14,6 +16,7 @@ from pathlib import Path
 HOST = Path(__file__).resolve().parent.parent / "host"
 sys.path.insert(0, str(HOST))
 import windows as w  # noqa: E402
+import windows_machine as wm  # noqa: E402
 
 ON = os.name == "nt"
 
@@ -33,6 +36,20 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(w.quote(r"C:\Users\me\a-1.png"), r"C:\Users\me\a-1.png")
         self.assertEqual(w.quote(r"C:\Test User\a.png"), r'"C:\Test User\a.png"')
         self.assertEqual(w.quote(r"C:\it's $5\a.png"), r"'C:\it''s $5\a.png'")
+
+
+    def test_sticks(self):
+        def slot(size, more=0, kind=0x22, speed=5600, now=4800, maker=1):
+            part = bytearray(0x28)
+            part[0], part[1], part[0x12], part[0x17] = 17, 0x28, kind, maker
+            for at, form, value in ((0x0C, "<H", size), (0x15, "<H", speed), (0x1C, "<I", more), (0x20, "<H", now)):
+                struct.pack_into(form, part, at, value)
+            return bytes(part) + (b"Samsung \0DIMM\0\0" if maker else b"\0\0")
+        other = bytes([4, 6, 0, 0, 1, 1]) + b"CPU\0\0"
+        found = wm.sticks(other + slot(8192) + slot(0, maker=0) + slot(0x7FFF, 65536, 0x1A, 3200, 0) + slot(0xFFFF) + bytes([127, 4, 0, 0, 0, 0]))
+        self.assertEqual(found, [dict(size=8 * 2**30, type="DDR5", maker="Samsung", speed=4800), None,
+                                 dict(size=64 * 2**30, type="DDR4", maker="Samsung", speed=3200), None])
+        self.assertEqual(wm.sticks(b"\x11\x28short"), [])
 
 
 @unittest.skipUnless(ON, "needs Windows")
@@ -236,6 +253,11 @@ class SessionsTest(Helper):
         self.assertEqual(len(do("closeWindow", window=two[1]["id"])["windows"]), 1)
         self.assertEqual(do("rename", name=self.name + " x")["name"], self.name + " x")
         self.assertIsNone(self.mine(self.ask(op="kill", token=s["token"], name=self.name + " x")))
+        for _ in range(10):  # Its folder is free again once the shells are gone.
+            time.sleep(0.5)
+            if "error" not in (gone := self.ask(op="trash", path=self.at + "/Thư mục $1")):
+                break
+        self.assertNotIn("error", gone)
 
     def test_panes_of_another_session(self):
         """With psmux the panes of all sessions have the same names."""
@@ -274,11 +296,134 @@ class SessionsTest(Helper):
         self.assertEqual(found["path"], self.at + "/seen.txt")
         self.assertIn("sessions", self.ask(op="scrollEnd", token=s["token"]))
 
+    def test_interrupt(self):
+        """Ctrl+C has to reach a program, although sshd starts everything deaf to it."""
+        self.ask(op="launch", path=self.at, name=self.name)
+        keys = lambda *k: subprocess.run([*w.TMUX, "send-keys", "-t", self.name, *k], check=True)
+        def until(text):
+            for _ in range(60):
+                shown = subprocess.run([*w.TMUX, "capture-pane", "-p", "-t", self.name], capture_output=True, encoding="utf-8").stdout
+                if text in shown:
+                    return
+                time.sleep(0.25)
+            self.fail(f"{text} never came: {shown}")
+        until("PS ")
+        keys("ping -n 60 127.0.0.1", "Enter")
+        until("Reply from")
+        keys("C-c")
+        until("Control-C")
+        keys('echo "now $(6 * 7)"', "Enter")
+        until("now 42")
+
     def test_status(self):
         said = self.ask(op="status")
         self.assertIn("memory", said["system"])
         self.assertIn("disk", said["system"])
         self.assertIn("net", said)
+
+
+@unittest.skipUnless(ON, "needs Windows")
+class MachineTest(Helper):
+    def setUp(self):
+        super().setUp()
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+
+    def start(self, *command, **options):
+        p = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=self.root, **options)
+        self.addCleanup(p.wait)
+        self.addCleanup(p.kill)
+        return p
+
+    def shown(self, tries=40):
+        for _ in range(tries):
+            if found := next((p for p in self.ask(op="ports")["ports"] if p["port"] == self.port), None):
+                return found
+            time.sleep(0.25)
+        self.fail("The server never came up")
+
+    def test_overview(self):
+        said = self.ask(op="usage")
+        m = said["machine"]
+        self.assertIn("Windows", m["os"])
+        self.assertEqual(len(m["cpu"]["threads"]), os.cpu_count())
+        self.assertTrue(all(0 <= v <= 100 for v in m["cpu"]["threads"]))
+        self.assertTrue(m["cpu"]["name"])
+        self.assertGreater(m["memory"]["total"], m["memory"]["used"])
+        self.assertIn("(C:)", m["disks"]["places"][0]["name"])
+        self.assertGreater(m["disks"]["size"], 2**30)
+        self.assertGreater(m["up"], 0)
+        self.assertGreater(len(said["programs"]), 9)
+        self.assertNotIn("System", [p["name"] for p in said["programs"]])
+
+    def test_stop_program(self):
+        p = self.start("powershell", "-NoProfile", "-Command", "while (1) {}", creationflags=subprocess.CREATE_NEW_CONSOLE)
+        for _ in range(12):
+            time.sleep(1)
+            shown = next((q for q in self.ask(op="usage")["programs"] if q["pid"] == p.pid), None)
+            if shown and shown["cpu"] > 1:
+                break
+        self.assertTrue(shown)
+        self.assertEqual((shown["name"], shown["stop"], shown["folder"]), ("powershell", True, self.root.name))
+        self.assertGreater(shown["cpu"], 1)
+        self.assertIn("already ended", self.ask(op="stopProgram", pid=p.pid, start=shown["start"] + 1)["error"])
+        self.assertTrue(self.ask(op="stopProgram", pid=p.pid, start=shown["start"])["stopped"])
+        self.assertIsNotNone(p.wait(2))
+
+    def test_stop_by_force(self):
+        p = self.start(sys.executable, "-c", "import signal, time; signal.signal(signal.SIGINT, signal.SIG_IGN); time.sleep(60)",
+                       creationflags=subprocess.CREATE_NEW_CONSOLE)
+        time.sleep(2)
+        shown = wm.processes()[p.pid]
+        self.assertFalse(self.ask(op="stopProgram", pid=p.pid, start=shown["start"])["stopped"])
+        self.assertIsNone(p.poll())
+        self.assertTrue(self.ask(op="stopProgram", pid=p.pid, start=shown["start"], force=True)["stopped"])
+
+    def test_not_to_be_stopped(self):
+        now = wm.processes()
+        for pid, start in ((os.getpid(), None), (next(n for n, p in now.items() if p["name"] == "lsass"), None), (4, 0)):
+            said = self.ask(op="stopProgram", pid=pid, start=start or now.get(pid, {}).get("start"), force=True)
+            self.assertRegex(said["error"], "cannot be stopped|already ended")
+
+    def test_serve(self):
+        (self.root / "hello.txt").write_text("xin chào", "utf-8")
+        for wrong in (dict(port=80), dict(command="a\nb"), dict(path="/C:/none")):
+            self.assertIn("error", self.ask(**{**dict(op="serve", port=self.port, path=self.at), **wrong}))
+        for command, after in ((None, 0), ('python -m http.server $PORT --bind 127.0.0.1 # "it\'s"; $env:PORT', 0)):
+            said = self.ask(op="serve", port=self.port, path=self.at, **(dict(command=command) if command else {}))
+            self.addCleanup(lambda: subprocess.run([*w.TMUX, "kill-session", "-t", f"localhost {self.port}"], capture_output=True))
+            self.assertTrue(said["opened"], said)
+            item = self.shown()
+            self.assertEqual((item["name"], item["folder"]), ("python", self.root.name))
+            self.assertIn("in use", self.ask(op="serve", port=self.port, path=self.at)["error"])
+            page = self.raw(b"GET /hello.txt HTTP/1.0\r\n\r\n", op="tunnel", port=self.port)
+            self.assertTrue(page == b"" or page.endswith("xin chào".encode()), page)  # It ends when the phone hangs up.
+            self.assertIn("uses this port now", self.ask(op="stopPort", port=self.port, pid=os.getpid())["error"])
+            done = self.ask(op="stopPort", port=self.port, pid=item["pid"])
+            self.assertNotIn("error", done)
+            self.assertNotIn(self.port, [p["port"] for p in done["ports"]])
+            self.assertNotIn(f"localhost {self.port}", [s["name"] for s in done["sessions"]])
+
+    def test_port_of_a_program(self):
+        """One in a terminal gets Ctrl+C. One without is not killed behind the back of its owner."""
+        command = (sys.executable, "-m", "http.server", str(self.port), "--bind", "127.0.0.1")
+        p = self.start(*command, creationflags=subprocess.CREATE_NEW_CONSOLE)
+        self.assertEqual(self.shown()["pid"], p.pid)
+        self.assertNotIn("error", self.ask(op="stopPort", port=self.port, pid=p.pid))
+        p = self.start(*command, creationflags=subprocess.DETACHED_PROCESS)
+        self.shown()
+        self.assertIn("does not run in a terminal", self.ask(op="stopPort", port=self.port, pid=p.pid)["error"])
+        self.assertIsNone(p.poll())
+
+    def test_reach(self):
+        for family, address in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+            with socket.socket(family) as s:
+                s.bind((address, 0))
+                s.listen()
+                at = time.monotonic()
+                wm.reach(s.getsockname()[1], 5).close()
+                self.assertLess(time.monotonic() - at, 0.5)
 
 
 if __name__ == "__main__":

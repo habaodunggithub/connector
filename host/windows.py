@@ -15,10 +15,14 @@ import uuid
 from ctypes import wintypes
 
 __all__ = ["TMUX", "TAILSCALE", "WAIT", "absolute", "asked", "attach", "battery", "concealed", "control", "directory_path", "disks", "good_name",
-           "inbox", "leads_away", "listen_for_bells", "outward", "overview", "own", "ports", "quote", "real", "rename_new",
-           "rules_file", "serve", "stop_port", "stop_program", "storable", "swap", "system", "trash", "untrash", "waiting"]
+           "inbox", "leads_away", "listen_for_bells", "outward", "own", "quote", "real", "rename_new",
+           "rules_file", "storable", "swap", "system", "trash", "untrash", "waiting"]
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+kernel = ctypes.WinDLL("kernel32", use_last_error=True) if os.name == "nt" else None
+if kernel:
+    # sshd starts everything deaf to Ctrl+C, and whatever that starts is deaf as well. The terminals must not be.
+    kernel.SetConsoleCtrlHandler(None, False)
 
 
 def tool(name, *places):
@@ -28,6 +32,9 @@ def tool(name, *places):
 
 # sshd says that cmd is the shell of this account. Without that, psmux takes PowerShell or what its settings name.
 os.environ.pop("SHELL", None)
+# psmux would keep some shells ready for the next window. They stay when their session ends, and nobody could
+# delete or rename its folder then.
+os.environ["PSMUX_NO_WARM"] = "1"
 # psmux speaks the language of tmux.
 TMUX = [tool("psmux.exe"), "-u"]
 WAIT = 20  # Now and then psmux is busy for some seconds after it made a pane.
@@ -159,9 +166,6 @@ def quote(path):
 
 
 # Changing files
-
-kernel = ctypes.WinDLL("kernel32", use_last_error=True) if os.name == "nt" else None
-
 
 def own(info):
     return True
@@ -363,10 +367,3 @@ def system():
     if power := battery():
         info.update(battery=power["level"], charging=power["charging"])
     return info
-
-
-def later(*_):
-    raise ValueError("Connector cannot do this on Windows yet.")
-
-
-overview = ports = serve = stop_port = stop_program = later

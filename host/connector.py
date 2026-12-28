@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Small SSH forced command. No HTTP service or inbound port besides sshd.
 
-This is all of it for Linux and Termux. On Windows, windows.py takes the place of what differs there.
+This is all of it for Linux and Termux. On Windows, windows.py and windows_machine.py take the place of what differs there.
 Messages are in English; the app translates the ones it knows (ui/vi.js)."""
 import base64
 import ctypes
@@ -161,6 +161,8 @@ def system():
 # What keeps this login, its terminals or this connection alive.
 KEEP = re.compile(r"systemd|\(sd-pam\)|tmux|sshd|dbus|login|sddm|gdm|lightdm|agetty|kwin|gnome-s|Xorg|Xwayland|startplasma"
                   r"|ksmserver|Hyprland|sway|mutter|cinnamon-se|xfce4-se|niri|labwc|river|wayfire")
+COMMON = ("bin", "sbin")  # Folders that programs share which have nothing to do with each other.
+TICKS = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 1  # How a processor's time is counted, per second.
 
 
 def processes():
@@ -198,7 +200,15 @@ def helps(p, parent):
     if not p["source"] or p["source"] == parent["source"]:
         return p["name"] == parent["name"] or bool(p["source"])
     folder = os.path.dirname(p["source"])
-    return folder == os.path.dirname(parent["source"]) and os.path.basename(folder) not in ("bin", "sbin")
+    return folder == os.path.dirname(parent["source"]) and os.path.basename(folder) not in COMMON
+
+
+def workplace(pid):
+    """The name of the folder a program works in."""
+    try:
+        return os.path.basename(os.readlink(f"/proc/{pid}/cwd"))
+    except OSError:
+        return ""
 
 
 def usage():
@@ -206,7 +216,7 @@ def usage():
     before, since = processes(), time.monotonic()
     time.sleep(0.5)
     now, spent = processes(), time.monotonic() - since
-    whole = spent * os.sysconf("SC_CLK_TCK") * (os.cpu_count() or 1)
+    whole = spent * TICKS * (os.cpu_count() or 1)
     groups = {}
     for pid, p in now.items():
         top, seen_from = pid, p
@@ -221,14 +231,12 @@ def usage():
         group["memory"] += p["memory"]
     chosen = {}
     for key in ("cpu", "memory"):
-        for group in sorted(groups.values(), key=lambda g: -g[key])[:10]:
+        # Most programs of an idle computer do nothing, and then the large ones are of more interest.
+        for group in sorted(groups.values(), key=lambda g: (-round(g[key], 1), -g["memory"]))[:10]:
             chosen[group["pid"]] = group
     for group in chosen.values():
         group["cpu"] = round(group["cpu"], 1)
-        try:
-            group["folder"] = os.path.basename(os.readlink(f"/proc/{group['pid']}/cwd"))
-        except OSError:
-            group["folder"] = ""
+        group["folder"] = workplace(group["pid"])
     return list(chosen.values())
 
 
@@ -336,6 +344,21 @@ def slow_threads(threads):
     return slow & set(threads) if set(threads) - slow else set()
 
 
+def chip_name():
+    model = re.search(r"^(?:model name|cpu model|cpu)\s*: (.*[A-Za-z].*)$", read(PROC + "/cpuinfo"), re.M)
+    return model[1] if model else ""
+
+
+def core_of(n):
+    """What the threads of one core have in common."""
+    return read(f"{SYS}/devices/system/cpu/cpu{n}/topology/thread_siblings_list")
+
+
+def pace(n):
+    """How fast a thread runs now, in GHz."""
+    return number(f"{SYS}/devices/system/cpu/cpu{n}/cpufreq/scaling_cur_freq", 1e6)
+
+
 def processor(before, after, chips):
     load = {}
     for n, (busy, whole) in after["threads"].items():
@@ -344,15 +367,10 @@ def processor(before, after, chips):
     slow = slow_threads(load)
     order = sorted(load, key=lambda n: (n in slow, n))  # The fast ones come first.
     cores = [set(), set()]
-    speeds = []
     for n in order:
-        folder = f"{SYS}/devices/system/cpu/cpu{n}"
-        core = read(folder + "/topology/thread_siblings_list")
-        cores[n in slow].add(core or n)
-        speeds.append(number(folder + "/cpufreq/scaling_cur_freq", 1e6))
-    speeds = [v for v in speeds if v]
-    model = re.search(r"^(?:model name|cpu model|cpu)\s*: (.*[A-Za-z].*)$", read(PROC + "/cpuinfo"), re.M)
-    return known(name=short_name(model[1]) if model else "", threads=[load[n] for n in order],
+        cores[n in slow].add(core_of(n) or n)
+    speeds = [v for v in map(pace, order) if v]
+    return known(name=short_name(chip_name()), threads=[load[n] for n in order],
                  cores=[len(kind) for kind in cores if kind], fast=len(order) - len(slow) if slow else None,
                  clock=round(sum(speeds) / len(speeds), 1) if speeds else None, temp=processor_heat(chips))
 
@@ -390,29 +408,38 @@ def nvidia(addresses):
     return found
 
 
-def graphics():
-    """Graphics cards of any maker. One that sleeps to save power is left asleep."""
-    makers = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel"}
-    found, asked = {}, []
+MAKERS = {"10de": "NVIDIA", "1002": "AMD", "8086": "Intel"}
+
+
+def cards():
+    """Graphics cards of any maker, as (address, maker, name, facts)."""
     for device in sorted(glob.glob(SYS + "/bus/pci/devices/*")):
         if not read(device + "/class").startswith("0x03"):
             continue
-        address, maker = os.path.basename(device), makers.get(read(device + "/vendor"), "")
+        address, maker = os.path.basename(device), MAKERS.get(read(device + "/vendor")[2:], "")
         name = re.search(r"^E:ID_MODEL_FROM_DATABASE=(.+)$", read(f"{UDEV}/+pci:{address}"), re.M)
-        name = card_name(name[1]) if name else "GPU"
-        item = found[address] = dict(name=f"{maker} {name}".strip() if maker == "Intel" or name == "GPU" else name)
+        facts = {}
         if read(device + "/power/runtime_status") == "suspended":
-            item["asleep"] = True
-        elif maker == "NVIDIA":
-            asked.append(address)
-        else:
+            facts["asleep"] = True
+        elif maker != "NVIDIA":  # Its driver has a tool that knows more.
             chip = (glob.glob(device + "/hwmon/hwmon*") or [""])[0]
             clock = [v for path in ("/drm/card*/gt_cur_freq_mhz", "/tile0/gt0/freq0/cur_freq")
                      for file in glob.glob(device + path) if (v := number(file))]
             power = [v for kind in ("average", "input") if (v := number(f"{chip}/power1_{kind}", 1e6))] if chip else []
-            item.update(known(use=number(device + "/gpu_busy_percent"), memory=number(device + "/mem_info_vram_used"),
-                              total=number(device + "/mem_info_vram_total"), clock=clock[0] if clock else None,
-                              temp=number(chip + "/temp1_input", 1000) if chip else None, power=power[0] if power else None))
+            facts = known(use=number(device + "/gpu_busy_percent"), memory=number(device + "/mem_info_vram_used"),
+                          total=number(device + "/mem_info_vram_total"), clock=clock[0] if clock else None,
+                          temp=number(chip + "/temp1_input", 1000) if chip else None, power=power[0] if power else None)
+        yield address, maker, name[1] if name else "", facts
+
+
+def graphics():
+    """Graphics cards of any maker. One that sleeps to save power is left asleep."""
+    found, asked = {}, []
+    for address, maker, name, facts in cards():
+        name = card_name(name) if name else "GPU"
+        found[address] = dict(name=f"{maker} {name}".strip() if maker == "Intel" or name == "GPU" else name, **facts)
+        if maker == "NVIDIA" and "asleep" not in facts:
+            asked.append(address)
     for address, facts in (nvidia(asked) if asked else {}).items():
         found[address].update(facts)
     return list(found.values())
@@ -511,39 +538,53 @@ def android(name):
     return run("/system/bin/getprop", name).stdout.strip()
 
 
-def model_name():
-    """What the maker calls this computer, or "" when nobody filled it in."""
+def label():
+    """What the maker wrote down as the name of this computer."""
     if ANDROID:
         return android("ro.product.marketname") or f'{android("ro.product.brand").capitalize()} {android("ro.product.model")}'.strip()
     dmi = SYS + "/class/dmi/id/"
     # Lenovo puts a number where others put the name.
     name = read(dmi + ("product_version" if read(dmi + "sys_vendor").upper() == "LENOVO" else "product_name"))
-    name = name or read(PROC + "/device-tree/model")  # Boards such as the Raspberry Pi.
+    return name or read(PROC + "/device-tree/model")  # Boards such as the Raspberry Pi.
+
+
+def model_name():
+    """What the maker calls this computer, or "" when nobody filled it in."""
+    name = label()
     return "" if re.search(r"system (product|version)|to be filled|default string|not (specified|applicable)|^(none|invalid|o\.e\.m\.?)$",
                            name, re.I) else name
+
+
+def about():
+    """The name of the system, and for how many seconds it runs."""
+    if ANDROID:
+        return "Android " + android("ro.build.version.release"), time.clock_gettime(time.CLOCK_BOOTTIME)
+    name = dict(re.findall(r"""^(\w+)=["']?([^"'\n]*)""", read("/etc/os-release"), re.M)).get("PRETTY_NAME") or "Linux"
+    return name, float((read(PROC + "/uptime").split() or [0])[0])
+
+
+def connected():
+    """Whether each network card that is in use has no cable."""
+    return [any(os.path.exists(f"{path}/{kind}") for kind in ("wireless", "phy80211"))
+            for path in real_links() if read(path + "/operstate") in ("up", "unknown")]
 
 
 def machine(before):
     """The parts of this computer and how busy they are since `before`.
 
-    It reads what the kernel offers on any Linux computer, without root. No two have the same parts,
+    It reads what the system offers on any computer, without root. No two have the same parts,
     so everything may be missing, and what is missing is left out."""
     after, chips = counters(), sensors()
     spent = max(0.01, after["at"] - before["at"])
     reading, writing, down, up = (max(0, b - a) / spent for a, b in zip(before["moved"], after["moved"]))
-    system_name = dict(re.findall(r"""^(\w+)=["']?([^"'\n]*)""", read("/etc/os-release"), re.M)).get("PRETTY_NAME") or "Linux"
-    up = float((read(PROC + "/uptime").split() or [0])[0])
-    if ANDROID:
-        system_name = "Android " + android("ro.build.version.release")
-        up = time.clock_gettime(time.CLOCK_BOOTTIME)
-    links = [path for path in real_links() if read(path + "/operstate") in ("up", "unknown")]
+    system_name, running = about()
+    links = connected()
     fans = [number(path) or 0 for _, chip in chips for path in sorted(glob.glob(chip + "/fan*_input"))]
-    return known(model=model_name(), os=system_name, up=up,
+    return known(model=model_name(), os=system_name, up=running,
                  cpu=processor(before, after, chips), gpus=graphics(), memory=memory(chips),
                  disks=dict(storage(system_name, chips), read=reading, write=writing, **known(home=home_room())),
                  battery=battery(), fans=[f for f in fans if f] or fans[:1],
-                 net=dict(wifi=any(os.path.exists(f"{path}/{kind}") for path in links for kind in ("wireless", "phy80211")),
-                          down=down, up=up) if links else None)
+                 net=dict(wifi=any(links), down=down, up=up) if links else None)
 
 
 def overview():
@@ -553,6 +594,15 @@ def overview():
         return dict(programs=programs, machine=machine(before))
     except (OSError, ValueError, ArithmeticError, LookupError, TypeError, AttributeError):  # Strange hardware must not hide the programs.
         return dict(programs=programs)
+
+
+def finish(pid, force=False):
+    """Asks a program to end, or ends it at once. Tells whether that was possible."""
+    try:
+        os.kill(pid, signal.SIGKILL if force else signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    return True
 
 
 def stop_program(req):
@@ -565,15 +615,12 @@ def stop_program(req):
         raise ValueError("This program has already ended.")
     if not p["mine"] or KEEP.match(p["name"]) or pid in ancestors(os.getpid()):
         raise ValueError("This program cannot be stopped from the phone.")
-    targets = [pid]
-    if req.get("force") is True:
+    targets, force = [pid], req.get("force") is True
+    if force:
         for other in targets:  # It grows while it is read.
             targets += [n for n, q in now.items() if q["parent"] == other and helps(q, now[other])]
-    for target in targets:
-        try:
-            os.kill(target, signal.SIGKILL if req.get("force") is True else signal.SIGTERM)
-        except ProcessLookupError:
-            pass
+    if not all([finish(target, force) for target in targets]) and not force:
+        return dict(stopped=False)
     for _ in range(25):
         q = processes().get(pid)
         if not q or q["start"] != start:
@@ -1460,10 +1507,15 @@ def listening():
     return found
 
 
+def reach(port, patience):
+    """A connection to a port of this computer."""
+    return socket.create_connection(("localhost", port), patience)
+
+
 def answers_web(port):
     """True for a web server, False for something else, None when it did not say in time."""
     try:
-        with socket.create_connection(("localhost", port), 0.5) as s:
+        with reach(port, 0.5) as s:
             s.settimeout(1)
             s.sendall(b"HEAD / HTTP/1.1\r\nHost: localhost:%d\r\nConnection: close\r\n\r\n" % port)
             return s.recv(5) == b"HTTP/"
@@ -1506,10 +1558,7 @@ def ports():
             names = [program(pid) for pid in pids]
             item = dict(port=port, name=names[0] if names else "", folder="", pid=0)
             if pids:
-                try:
-                    item["folder"] = os.path.basename(os.readlink(f"/proc/{pids[0]}/cwd"))
-                except OSError:
-                    pass
+                item["folder"] = workplace(pids[0])
                 # systemd listens for services it has yet to start. Ending it would end the login.
                 if "systemd" not in names:
                     item["pid"] = pids[0]
@@ -1525,11 +1574,25 @@ def port_number(req, lowest=1):
     return port
 
 
+def files_server(port):
+    """The command that shows the files of a folder."""
+    return f"python3 -m http.server {port} --bind 127.0.0.1"
+
+
+def server_session(name, path, port, command):
+    """A session in which the person's own shell runs a command, with the PATH they set up. A prompt follows when it ends."""
+    # tmux sets SHELL. A last ; would end the tmux command.
+    script = 'printf "%s\\n" "$1"; "$SHELL" -ic "$1"; exec "$SHELL"'
+    return tmux("new-session", "-d", "-P", "-F", "#{session_id}", "-s", name, "-c", path.replace("#", "##"),
+                "-e", f"PORT={port}", "sh", "-c", script, "sh",
+                command[:-1] + "\\;" if command.endswith(";") else command)
+
+
 def serve(req, current):
     """Starts a web server in a tmux session of its own, where its output can be read."""
     port = port_number(req, 1024)
     path = directory_path(req.get("path"))
-    command = req.get("command") or f"python3 -m http.server {port} --bind 127.0.0.1"
+    command = req.get("command") or files_server(port)
     if not isinstance(command, str) or len(command) > 1000 or re.search(r"[\x00-\x1f\x7f-\x9f]", command):
         raise ValueError("Type the command on one line.")
     if port in listening():
@@ -1539,12 +1602,7 @@ def serve(req, current):
     while any(s["name"] == name for s in current):
         count += 1
         name = f"{base} {count}"
-    # The person's own shell runs it, with the PATH they set up, and a prompt follows when it ends.
-    # tmux sets SHELL. A last ; would end the tmux command.
-    script = 'printf "%s\\n" "$1"; "$SHELL" -ic "$1"; exec "$SHELL"'
-    sid = tmux("new-session", "-d", "-P", "-F", "#{session_id}", "-s", name, "-c", path.replace("#", "##"),
-               "-e", f"PORT={port}", "sh", "-c", script, "sh",
-               command[:-1] + "\\;" if command.endswith(";") else command)
+    sid = server_session(name, path, port, command)
     tmux("set-option", "-t", sid, "@connector-port", str(port))
     updated = sessions()
     return dict(sessions=updated, opened=next((s["token"] for s in updated if s["id"] == sid), ""))
@@ -1578,11 +1636,8 @@ def stop_port(req):
     for sid, inside in panes.items():
         if len(inside) == 1 and inside[0][1] == str(port) and inside[0][0] in family:
             tmux("kill-session", "-t", sid)
-    for p in pids:
-        try:
-            os.kill(p, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
+    if not all([finish(p) for p in pids]):
+        raise ValueError("This program does not run in a terminal. Stop it in the list of programs.")
     for _ in range(30):
         if port not in listening():
             return dict(ports=ports(), sessions=sessions())
@@ -1593,7 +1648,7 @@ def stop_port(req):
 def tunnel(req):
     """Joins this SSH channel to a port of this computer. The app opens one for each connection."""
     port = port_number(req)
-    link = socket.create_connection(("localhost", port), 5)
+    link = reach(port, 5)
     link.settimeout(None)
 
     def upload():
@@ -1828,6 +1883,7 @@ def outward(answer):
 if os.name == "nt":
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves it out.
     from windows import *  # noqa: F403 Its functions take the place of those with the same name above.
+    from windows_machine import *  # noqa: F403
 
 
 def main():

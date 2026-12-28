@@ -17,13 +17,15 @@ final class Tunnel implements Closeable {
     private final List<ServerSocket> doors = new CopyOnWriteArrayList<>();
     private final Set<Socket> clients = ConcurrentHashMap.newKeySet();
     private final ExecutorService threads = Executors.newCachedThreadPool();
-    private final Semaphore channels = new Semaphore(9); // sshd allows ten in one connection.
+    private final Semaphore channels;
     private Session session;
     private volatile boolean closed;
 
     Tunnel(Dial dial, boolean windows) {
         this.dial = dial;
         this.windows = windows;
+        // sshd allows ten in one connection. On Windows it takes a while to notice that one has ended.
+        channels = new Semaphore(windows ? 7 : 9);
     }
 
     /** Opens the port of the page, and others its scripts may ask for. Returns the page's port here. */
@@ -86,15 +88,28 @@ final class Tunnel implements Closeable {
         try (Socket browser = link) {
             channels.acquire();
             counted = true;
-            channel = (ChannelExec) connected().openChannel("exec");
-            byte[] ahead = Links.ask(channel, "{\"op\":\"tunnel\",\"port\":" + port + "}", windows, false);
-            InputStream down = channel.getInputStream();
-            OutputStream up = channel.getOutputStream();
-            channel.connect(9000);
+            byte[] ahead;
+            InputStream down;
+            OutputStream up;
+            for (int left = 5; ; left--) {
+                Session through = connected();
+                channel = (ChannelExec) through.openChannel("exec");
+                ahead = Links.ask(channel, "{\"op\":\"tunnel\",\"port\":" + port + "}", windows, false);
+                down = channel.getInputStream();
+                up = channel.getOutputStream();
+                try {
+                    channel.connect(9000);
+                    break;
+                } catch (JSchException full) { // Nothing was sent yet, so it may be tried again.
+                    if (left == 0 || !through.isConnected()) throw full;
+                    Thread.sleep(150);
+                }
+            }
             Links.first(up, ahead);
+            final OutputStream there = up;
             final ChannelExec used = channel;
             threads.execute(() -> {
-                try { pump(browser.getInputStream(), up); }
+                try { pump(browser.getInputStream(), there); }
                 catch (IOException ignored) {}
                 finally { used.disconnect(); }
             });
