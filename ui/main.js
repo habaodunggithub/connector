@@ -86,7 +86,8 @@ let page = 'home',
 /** The cards stay where they were made. The newest activity only decides what the dock continues. */
 const inOrder = (list) =>
   [...list].sort((a, b) => a.created - b.created || a.id.slice(1) - b.id.slice(1))
-const latest = () => sessions.reduce((a, b) => (b.activity > a.activity ? b : a), sessions[0])
+const lastUsed = s => s.activity ?? s.created // Windows only tells when a session was made.
+const latest = () => sessions.reduce((a, b) => (lastUsed(b) > lastUsed(a) ? b : a), sessions[0])
 
 const find = (token) => sessions.find((s) => s.token === token)
 const now = () => Date.now() / 1000 + skew
@@ -545,7 +546,7 @@ let wish = '', // name of the session chosen there
 
 /** The widget and the icon's menu show the sessions in use, in the order of the cards. */
 function offer() {
-  const recent = [...sessions].sort((a, b) => b.activity - a.activity).slice(0, 4)
+  const recent = [...sessions].sort((a, b) => lastUsed(b) - lastUsed(a)).slice(0, 4)
   const list = JSON.stringify(sessions.filter((s) => recent.includes(s)).map((s) => ({ name: s.name, hue: Number(hue(s).slice(1)) })))
   if (list !== offered) Connector.sessions?.((offered = list))
 }

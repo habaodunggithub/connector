@@ -14,7 +14,7 @@ export const stored = {
 export const touch = false
 export const logo = 'logo.webp'
 export const withKey = (label, keys) => label + ' (' + keys + ')'
-export const platformName = host => ({ termux: 'Termux', android: 'Android' })[host.platform] || 'Linux'
+export const platformName = host => ({ termux: 'Termux', android: 'Android', windows: 'Windows' })[host.platform] || 'Linux'
 /** What the person can do about an error, as a button. Here they can only try again. */
 export const remedy = () => null
 

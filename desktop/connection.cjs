@@ -62,7 +62,7 @@ async function pair(text, key) {
       throw new Error('The pairing response could not be verified.')
     const host = JSON.parse(answer.host)
     if (host.ip !== ip || !Number.isInteger(host.port) || host.port < 1 || host.port > 65535 ||
-        !/^[\w.-]{1,80}$/.test(host.user) || !/^ecdsa-sha2-nistp256 [A-Za-z0-9+/=]+$/.test(host.key))
+        !/^[^\0-\x1f/:*?"<>|@]{1,80}$/.test(host.user) || !/^ecdsa-sha2-nistp256 [A-Za-z0-9+/=]+$/.test(host.key))
       throw new Error('The host supplied an invalid SSH profile.')
     return { ...host, id: ip + ':' + host.port }
   } finally {
@@ -111,11 +111,14 @@ class Connections {
     const encoding = Buffer.from(JSON.stringify(request)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_')
     if (encoding.length > 65536) throw new Error('The request is too long.')
     const client = await this.connect(host)
+    // sshd on Windows gives every request of a connection the command of the first one, so there it goes ahead of the data.
+    const ahead = host.platform === 'windows'
     return new Promise((resolve, reject) => {
-      client.exec('connector ' + encoding, options, (error, stream) => {
+      client.exec('connector ' + (ahead ? '-' : encoding), options, (error, stream) => {
         if (error) reject(error)
         else {
           stream.stderr.resume()
+          if (ahead) stream.write('connector ' + encoding + (options.pty ? '\r' : '\n'))
           resolve(stream)
         }
       })

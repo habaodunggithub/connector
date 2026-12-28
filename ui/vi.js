@@ -427,6 +427,16 @@ export default {
   'This is not in the trash.': 'Mục này không ở trong thùng rác.',
   'Something else has this name now. It is still in the trash.': 'Tên này đã có mục khác dùng. Nó vẫn còn trong thùng rác.',
   'It could not be put back. Look in the trash on the computer.': 'Không khôi phục được. Hãy xem thùng rác trên máy tính.',
+  'Two names differ only in capital letters, and this computer cannot tell them apart.':
+    'Có hai tên chỉ khác nhau chữ hoa, chữ thường, và máy tính này không phân biệt được.',
+  'Choose a folder on one of the disks first.': 'Hãy chọn một thư mục trong một ổ đĩa trước.',
+  'Another program has this file open. Close it there and save again.':
+    'Một chương trình khác đang mở tệp này. Hãy đóng tệp ở đó rồi lưu lại.',
+  'Update Connector on the device you hold first. It is too old for a Windows computer.':
+    'Hãy cập nhật Connector trên thiết bị bạn đang dùng trước. Bản này quá cũ để mở máy Windows.',
+  'A program on the computer is using this. Close it there first.':
+    'Một chương trình trên máy tính đang dùng mục này. Hãy đóng nó ở đó trước.',
+  'Connector cannot do this on Windows yet.': 'Connector chưa làm được việc này trên Windows.',
   'Unknown request.': 'Thao tác không hợp lệ.',
   'Invalid SSH request.': 'Yêu cầu SSH không hợp lệ.',
 

@@ -68,7 +68,8 @@ export const hue = (s) => 'h' + (Number(s.id?.slice(1)) % 5 || 0)
 
 function sessionBlob(s, now) {
   const w = active(s.windows)
-  const [n, unit] = elapsed(now - s.activity)
+  // Windows does not tell when something last happened in a session.
+  const [n, unit] = s.activity ? elapsed(now - s.activity) : [null, '']
   const cmd = active(w.panes).cmd
   const [kind, words] = news(s) || []
   return `<article class="blob aura ${hue(s)}">

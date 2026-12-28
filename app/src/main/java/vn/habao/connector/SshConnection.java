@@ -74,7 +74,7 @@ final class SshConnection {
         List<Integer> others = new ArrayList<>();
         JSONArray list = request.optJSONArray("others");
         for (int i = 0; list != null && i < list.length(); i++) others.add(list.getInt(i));
-        Tunnel next = new Tunnel(this::dial);
+        Tunnel next = new Tunnel(this::dial, Links.windows(host));
         tunnel = next;
         return new JSONObject().put("web", next.open(request.getInt("port"), others));
     }
@@ -88,7 +88,7 @@ final class SshConnection {
     private int openDatabaseTunnel() throws Exception {
         if (databaseTunnel != null) return databasePort;
         JSONObject paired = host;
-        Tunnel next = new Tunnel(() -> dial(paired));
+        Tunnel next = new Tunnel(() -> dial(paired), Links.windows(paired));
         try {
             databasePort = next.openLocal(5432);
             databaseTunnel = next;
@@ -200,16 +200,17 @@ final class SshConnection {
                 if (sending != null) request.put("size", sending.length());
                 connect();
                 channel = (ChannelExec) session.openChannel("exec");
-                String command = "connector " + Base64.encodeToString(request.toString().getBytes(UTF_8),
-                        Base64.NO_WRAP | Base64.URL_SAFE);
-                channel.setCommand(command);
+                byte[] ahead = Links.ask(channel, request.toString(), Links.windows(host), op.equals("attach"));
+                OutputStream sink = ahead == null && sending == null ? null : channel.getOutputStream();
                 InputStream output = channel.getInputStream();
                 if (op.equals("attach")) {
                     detach();
                     channel.setPty(true);
                     channel.setPtyType("xterm-256color", request.getInt("cols"), request.getInt("rows"), 0, 0);
-                    input = channel.getOutputStream();
+                    OutputStream keys = sink == null ? channel.getOutputStream() : sink;
                     channel.connect(7000);
+                    Links.first(keys, ahead); // Before anything that is typed
+                    input = keys;
                     terminal = channel;
                     emit.accept("attached", "");
                     final ChannelExec active = channel;
@@ -217,6 +218,7 @@ final class SshConnection {
                     channel = null;
                 } else if (op.equals("get") || op.equals("saveDatabaseBackup")) {
                     channel.connect(7000);
+                    Links.first(sink, ahead);
                     JSONObject result = download(output);
                     if (op.equals("saveDatabaseBackup") && result.has("file")) {
                         String id = result.getJSONObject("file").getString("id");
@@ -231,8 +233,8 @@ final class SshConnection {
                     }
                     emit.accept("result", result.toString());
                 } else {
-                    OutputStream sink = sending == null ? null : channel.getOutputStream();
                     channel.connect(7000);
+                    Links.first(sink, ahead);
                     if (sending != null) upload(sending, sink);
                     // What was written may still be on its way over a slow network, and another disk takes its time.
                     long patience = switch (op) {
@@ -240,7 +242,7 @@ final class SshConnection {
                         case "databaseBackup" -> 130000;
                         case "databaseStart" -> 85000;
                         case "windows" -> 8000;
-                        default -> sink != null ? 90000 : 15000;
+                        default -> sending != null ? 90000 : 15000;
                     };
                     JSONObject result = new JSONObject(readResponse(output, channel, patience));
                     if (op.equals("database") || op.equals("databaseStart") || op.equals("databaseTunnel"))

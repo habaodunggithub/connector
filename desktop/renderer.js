@@ -295,6 +295,7 @@ function news(session) {
 
 function idle(seconds) {
   const line = element('span', 'idle')
+  if (Number.isNaN(seconds)) return line // Windows does not tell when something last happened.
   if (seconds < 60) line.append('Just now')
   else {
     const [amount, unit] = seconds < 3600 ? [seconds / 60, 'min']

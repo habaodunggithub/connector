@@ -20,3 +20,5 @@ fi
 # What the computer needs, for the release page.
 tar -czf connector-linux.tar.gz --owner=0 --group=0 --mode=755 --transform 's,^,connector-linux/,' \
     -C host connector.py manage.py install.sh database.sh -C .. LICENSE
+rm -f connector-windows.zip
+(cd host && zip -q ../connector-windows.zip install.cmd connector.py manage.py windows.py windows_manage.py && cd .. && zip -q connector-windows.zip LICENSE)

@@ -40,7 +40,7 @@ function names(text, at) {
         .replace(/[.,;:!?)*]+$/, '')
         .replace(/(?::\d+){1,2}$/, ''),
     )
-    .filter((name) => !name.includes('://') && (/\.[a-z]\w{0,9}$/i.test(name) || /\/[^/]+$/.test(name)))
+    .filter((name) => !name.includes('://') && (/\.[a-z]\w{0,9}$/i.test(name) || /[\\/][^\\/]+$/.test(name)))
 }
 
 /** `row(y)` gives the cells of a row, or nothing outside the screen. */

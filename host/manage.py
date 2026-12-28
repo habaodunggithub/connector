@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""connector: pair phones with this computer, and turn access from them on or off."""
+"""connector: pair phones with this computer, and turn access from them on or off.
+
+On Windows, windows_manage.py takes the place of what differs there."""
 import argparse
 import getpass
 import hashlib
@@ -183,13 +185,19 @@ def on(args):
     status(args)
 
 
-def status(_):
+def checks():
+    """What a phone needs, line by line."""
     tailnet = address()
     ssh = ssh_ready(tailnet, 8022) if TERMUX else running(SSH)
-    print("SSH        " + ("on" if ssh else "off   → connector on"))
-    print("Tailscale  " + (tailnet or "off or signed out   → connector on, then: sudo tailscale up"))
+    yield "SSH        " + ("on" if ssh else "off   → connector on")
+    yield "Tailscale  " + (tailnet or "off or signed out   → connector on, then: sudo tailscale up")
     if not shutil.which("tmux"):
-        print("tmux       not installed   → install it with your package manager")
+        yield "tmux       not installed   → install it with your package manager"
+
+
+def status(_):
+    for line in checks():
+        print(line)
     paired = [f"{name} ({ip})" for ip, _, name in phones()]
     print("Phones     " + (", ".join(paired) or "none   → connector pair"))
 
@@ -218,6 +226,12 @@ def save(kept):
     draft.replace(AUTH)
 
 
+def answering():
+    """The command that answers the phone, and the only one its key can start."""
+    python = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else sys.executable
+    return f"{python} -I {HELPER}"
+
+
 def allow(key, ip, name):
     """Lets one key in, from one Tailscale address, and only to run the helper."""
     kept = []
@@ -230,9 +244,8 @@ def allow(key, ip, name):
         kept.append(line)
     if kept and not kept[-1].endswith(b"\n"):
         kept[-1] += b"\n"
-    python = "/usr/bin/python3" if os.path.exists("/usr/bin/python3") else sys.executable
     name = re.sub(r"[^\w .-]", "", name)[:40].strip() or "phone"
-    kept.append(f'from="{ip}",restrict,pty,command="{python} -I {HELPER}" '.encode()
+    kept.append(f'from="{ip}",restrict,pty,command="{answering()}" '.encode()
                 + key + f" connector-android {name}\n".encode())
     save(kept)
 
@@ -336,23 +349,42 @@ def receive(server, secret, host, approve, network=TAILNET):
     raise SystemExit("Too many wrong codes. Run connector pair again.")
 
 
-def pair(args):
+def prepared():
+    """Stops when something is missing that a phone would need."""
     if not HELPER.is_file():
         raise SystemExit("The helper is missing. Run install.sh again.")
     if not re.fullmatch(r"/[\w./-]+", str(HELPER)):
         raise SystemExit("The path of your home folder has characters that SSH rules cannot hold.")
     if not shutil.which("tmux"):
         raise SystemExit("Install tmux first.")
+
+
+def about():
+    """Which computer this is, for the phone that pairs with it."""
+    return dict(user=getpass.getuser(), home=str(Path.home()), platform="termux" if TERMUX else "linux")
+
+
+def host_key(port):
+    """What the phone will know this computer by."""
+    if not HOST_KEY.exists():
+        raise SystemExit("SSH has no ECDSA host key. Create it with: sudo ssh-keygen -A")
+    return " ".join(HOST_KEY.read_text().split()[:2])
+
+
+def door(ip):
+    """Where the phone knocks. Only reachable through Tailscale."""
+    return socket.create_server((ip, 0))
+
+
+def pair(args):
+    prepared()
     ip = address()
     if not ip:
         raise SystemExit("Tailscale is off or signed out. Run: connector on, then: sudo tailscale up")
     if not ssh_ready(ip, args.port):
         raise SystemExit(f"SSH does not answer on port {args.port}. Run: connector on")
-    if not HOST_KEY.exists():
-        raise SystemExit("SSH has no ECDSA host key. Create it with: sudo ssh-keygen -A")
-    host = dict(user=getpass.getuser(), ip=ip, port=args.port, host=socket.gethostname(),
-                home=str(Path.home()), key=" ".join(HOST_KEY.read_text().split()[:2]),
-                platform="termux" if TERMUX else "linux")
+    host = dict(about(), ip=ip, port=args.port, host=socket.gethostname(),
+                key=host_key(args.port))
     secret = "".join(secrets.choice(LETTERS) for _ in range(16))
 
     def approve(key, phone):
@@ -364,7 +396,7 @@ def pair(args):
         allow(key, phone, name)
         return True
 
-    with socket.create_server((ip, 0)) as server:  # Only reachable through Tailscale.
+    with door(ip) as server:
         code = f"{ip}:{server.getsockname()[1]}/" + "-".join(re.findall("....", secret))
         print("\nOpen Connector and scan or type this code:\n")
         print(draw(qr(("connector:" + code).encode())))
@@ -448,8 +480,17 @@ def draw(grid):
         for i in range(0, len(rows), 2))
 
 
+def more(add):
+    """Commands that only some systems need."""
+
+
+if os.name == "nt":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from windows_manage import *  # noqa: F403 Its names take the place of the same ones above.
+
+
 def main():
-    parser = argparse.ArgumentParser(prog="connector", description=__doc__.partition(": ")[2])
+    parser = argparse.ArgumentParser(prog="connector", description=__doc__.partition("\n")[0].partition(": ")[2])
     commands = parser.add_subparsers(metavar="command")
     add = lambda run, text: (p := commands.add_parser(run.__name__, help=text, description=text),
                              p.set_defaults(run=run))[0]
@@ -462,6 +503,7 @@ def main():
     start = add(on, "start SSH and Tailscale again")
     if TERMUX:
         start.add_argument("--ip", help="the IPv4 address shown by the Tailscale Android app")
+    more(add)
     args = parser.parse_args()
     sys.stdout.reconfigure(line_buffering=True)  # Show the code at once, also through a pipe.
     if not hasattr(args, "run"):

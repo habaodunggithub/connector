@@ -1,12 +1,10 @@
 package vn.habao.connector;
 
-import android.util.Base64;
 import com.jcraft.jsch.*;
 import java.io.*;
 import java.net.*;
 import java.util.*;
 import java.util.concurrent.*;
-import static java.nio.charset.StandardCharsets.UTF_8;
 
 /**
  * Loopback listeners for a paired computer. Each local connection gets its own SSH channel.
@@ -15,6 +13,7 @@ final class Tunnel implements Closeable {
     interface Dial { Session open() throws Exception; }
 
     private final Dial dial;
+    private final boolean windows;
     private final List<ServerSocket> doors = new CopyOnWriteArrayList<>();
     private final Set<Socket> clients = ConcurrentHashMap.newKeySet();
     private final ExecutorService threads = Executors.newCachedThreadPool();
@@ -22,7 +21,10 @@ final class Tunnel implements Closeable {
     private Session session;
     private volatile boolean closed;
 
-    Tunnel(Dial dial) { this.dial = dial; }
+    Tunnel(Dial dial, boolean windows) {
+        this.dial = dial;
+        this.windows = windows;
+    }
 
     /** Opens the port of the page, and others its scripts may ask for. Returns the page's port here. */
     int open(int port, List<Integer> others) throws Exception {
@@ -85,11 +87,11 @@ final class Tunnel implements Closeable {
             channels.acquire();
             counted = true;
             channel = (ChannelExec) connected().openChannel("exec");
-            channel.setCommand("connector " + Base64.encodeToString(
-                    ("{\"op\":\"tunnel\",\"port\":" + port + "}").getBytes(UTF_8), Base64.NO_WRAP | Base64.URL_SAFE));
+            byte[] ahead = Links.ask(channel, "{\"op\":\"tunnel\",\"port\":" + port + "}", windows, false);
             InputStream down = channel.getInputStream();
             OutputStream up = channel.getOutputStream();
             channel.connect(9000);
+            Links.first(up, ahead);
             final ChannelExec used = channel;
             threads.execute(() -> {
                 try { pump(browser.getInputStream(), up); }

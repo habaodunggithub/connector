@@ -70,17 +70,37 @@ final class Links implements Machines {
         }
     }
 
+    static boolean windows(JSONObject paired) { return paired != null && paired.optString("platform").equals("windows"); }
+
+    /**
+     * Gives a channel its request, before it connects. sshd on Windows gives every request of a connection the
+     * command of the first one, so there the request goes ahead of the data: write what this returns, if anything,
+     * as soon as the channel is connected.
+     */
+    static byte[] ask(ChannelExec channel, String request, boolean windows, boolean terminal) {
+        String command = "connector " + Base64.getUrlEncoder().encodeToString(request.getBytes(UTF_8));
+        channel.setCommand(windows ? "connector -" : command);
+        return windows ? (command + (terminal ? "\r" : "\n")).getBytes(UTF_8) : null;
+    }
+
+    static void first(OutputStream out, byte[] ahead) throws IOException {
+        if (ahead == null) return;
+        out.write(ahead);
+        out.flush();
+    }
+
     @Override public Link open(String id, JSONObject request) throws IOException {
         if (id.equals(HERE)) return here(request);
-        String command = "connector " + Base64.getUrlEncoder().encodeToString(request.toString().getBytes(UTF_8));
-        if (command.length() > 65536) throw new Refusal("The request is too long.");
+        String text = request.toString();
+        if (text.getBytes(UTF_8).length > 49000) throw new Refusal("The request is too long."); // 65536 once encoded
         Session session = session(id);
         try {
             ChannelExec channel = (ChannelExec) session.openChannel("exec");
-            channel.setCommand(command);
+            byte[] ahead = ask(channel, text, windows(profile.apply(id)), false);
             InputStream in = channel.getInputStream();
             OutputStream out = channel.getOutputStream();
             channel.connect(9000);
+            first(out, ahead);
             return link(in, out, channel::disconnect);
         } catch (JSchException ex) {
             // Whatever is wrong with it, the next request starts with a new connection.

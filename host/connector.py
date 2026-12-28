@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Small SSH forced command. No HTTP service or inbound port besides sshd.
 
+This is all of it for Linux and Termux. On Windows, windows.py takes the place of what differs there.
 Messages are in English; the app translates the ones it knows (ui/vi.js)."""
 import base64
 import ctypes
@@ -40,12 +41,17 @@ FMT = "\t".join("#{" + k + "}" for k in (
 LAST = FMT.count("\t")
 # tmux drops a bell when its window is open on some screen, even if nobody sits there. This hook
 # notes the time of every bell in an option of the window. It lasts as long as the tmux server.
+# Flags of open() that Windows does not know, and does not need.
+PATIENT, NO_LINK = getattr(os, "O_NONBLOCK", 0), getattr(os, "O_NOFOLLOW", 0)
 BELL = ("set-hook", "-g", "alert-bell[77]", "set-option -wF @connector-bell '#{window_activity}'")
+
+
+WAIT = 6  # Seconds for a program to answer
 
 
 def run(*args):
     try:
-        return subprocess.run(args, capture_output=True, encoding="utf-8", errors="replace", timeout=6)
+        return subprocess.run(args, capture_output=True, encoding="utf-8", errors="replace", timeout=WAIT)
     except FileNotFoundError:
         raise ValueError(f"{os.path.basename(args[0])} is not installed on the computer.") from None
 
@@ -78,6 +84,8 @@ def sessions():
         if any(s in p.stderr for s in ("no server running", "No such file", "no sessions")):
             return []
         raise ValueError(p.stderr.strip()[:200])
+    if not p.stdout.strip():  # psmux says it this way.
+        return []
     rows = []
     for line in p.stdout.removesuffix("\n").split("\n"):
         fields = line.split("\t", LAST)
@@ -587,6 +595,19 @@ def leave_copy_mode(pane, mode):
         tmux("send-keys", "-X", "-t", pane, "cancel")
 
 
+def listen_for_bells():
+    run(*TMUX, *BELL)  # An old tmux without it still has its own flag.
+
+
+def attach(sid):
+    os.execv(TMUX[0], [*TMUX, "attach-session", "-t", sid])
+
+
+def quote(path):
+    """A path as one word for the shell in a terminal."""
+    return shlex.quote(path)
+
+
 def seen(target):
     tmux("set-option", "-w", "-t", target, "@connector-bell", "0")
 
@@ -644,7 +665,7 @@ def history(sid, req):
     chosen, place = touched(sid, req)
     if chosen["alternate_on"] or chosen["mouse_any_flag"]:
         return dict(program=True, id=chosen["pane_id"], cmd=chosen["pane_current_command"], **place)
-    p = run(*TMUX, "capture-pane", "-p", "-e", "-N", "-S", "-3000", "-t", chosen["pane_id"])
+    p = run(*TMUX, "capture-pane", "-p", "-e", "-N", "-S", "-3000", "-t", f"{sid}:.{chosen['pane_id']}")
     if p.returncode:
         raise ValueError(p.stderr.strip()[:200] or "The pane could not be read.")
     return dict(program=False, mode=bool(chosen["pane_in_mode"]), **place,
@@ -662,7 +683,7 @@ def absolute(raw):
 def read_file(req):
     """First 64 KB of a regular text file. Pipes and devices would block, so they are refused."""
     try:
-        fd = os.open(absolute(req.get("path")), os.O_RDONLY | os.O_NONBLOCK)
+        fd = os.open(absolute(req.get("path")), os.O_RDONLY | PATIENT)
         with os.fdopen(fd, "rb") as f:
             info = os.fstat(f.fileno())
             if not stat.S_ISREG(info.st_mode):
@@ -679,7 +700,7 @@ def read_file(req):
     try:
         result["text"] = data.decode()
         # Only what comes back the same can be edited, and only the whole of it.
-        if not truncated and line_end(data) and os.access(req["path"], os.W_OK):
+        if not truncated and line_end(data) and os.access(absolute(req["path"]), os.W_OK):
             result["stamp"] = stamp(info)
     except UnicodeDecodeError:
         # The cut may fall inside a multi-byte character.
@@ -687,10 +708,39 @@ def read_file(req):
     return result
 
 
+def good_name(name):
+    """Whether a file here can have this name."""
+    return isinstance(name, str) and bool(name.strip()) and name not in (".", "..") and "/" not in name and "\x00" not in name
+
+
+def storable(name):
+    """Whether the disks here can hold a name that comes from another machine."""
+    return True
+
+
+def concealed(entry):
+    return entry.name.startswith(".")
+
+
+def within(path, folder):
+    """Whether a path is this folder or something in it."""
+    path, folder = os.path.normcase(path), os.path.normcase(folder)
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+
+
+def disks():
+    """The disks, where they are not all part of one tree of folders."""
+    return []
+
+
+def real(path, strict=False):
+    return os.path.realpath(path, strict=strict)
+
+
 def directory_path(raw):
     raw = absolute(raw)
     try:
-        path = os.path.realpath(raw, strict=True)
+        path = real(raw, strict=True)
         if not os.path.isdir(path):
             raise ValueError("This path is not a folder.")
         if not os.access(path, os.R_OK | os.X_OK):
@@ -703,6 +753,10 @@ def directory_path(raw):
 
 
 def browse(req):
+    if req.get("path") == "/" and (found := disks()):
+        entries = [dict(name=name, directory=True, link=False, size=None, modified=None) for name in found]
+        return dict(path="/", entries=entries, folders=len(entries), files=0, offset=0, hidden=req.get("hidden") is True,
+                    query="", sort="new" if req.get("sort") == "new" else "name", uploadHere=False)
     path = directory_path(req.get("path", "~"))
     hidden = req.get("hidden") is True
     query = str(req.get("query", "")).casefold()
@@ -715,7 +769,7 @@ def browse(req):
     folders = 0
     with os.scandir(path) as listing:
         for entry in listing:
-            if (not hidden and entry.name.startswith(".")) or query not in entry.name.casefold():
+            if (not hidden and concealed(entry)) or query not in entry.name.casefold():
                 continue
             try:
                 is_dir = entry.is_dir()
@@ -747,7 +801,7 @@ def browse(req):
 def make_folder(req):
     parent = directory_path(req.get("path"))
     name = req.get("name")
-    if not isinstance(name, str) or not name.strip() or name in (".", "..") or "/" in name or "\x00" in name:
+    if not good_name(name):
         raise ValueError("A folder name cannot be . or .. or contain /.")
     try:
         path = os.path.join(parent, name)
@@ -785,10 +839,21 @@ def editable(path):
     return path, info
 
 
+def own(info):
+    return info.st_uid == os.getuid()
+
+
+def swap(draft, path):
+    """Puts a draft in the place of a file, with the rights that file had."""
+    shutil.copystat(path, draft)
+    os.utime(draft)
+    os.replace(draft, path)
+
+
 def save_over(path, info, fill):
     """Puts what `fill` writes in the place of a file, unless that changed since `info`."""
     # In one step where that is possible: a full disk or a lost connection leaves the old file.
-    at_once = info.st_nlink == 1 and info.st_uid == os.getuid() and os.access(os.path.dirname(path), os.W_OK)
+    at_once = info.st_nlink == 1 and own(info) and os.access(os.path.dirname(path), os.W_OK)
     fd, draft = tempfile.mkstemp(prefix=".saving-", dir=os.path.dirname(path) if at_once else None)
     try:
         with os.fdopen(fd, "w+b") as f:
@@ -798,15 +863,14 @@ def save_over(path, info, fill):
                 raise ValueError(CHANGED)
             if at_once:
                 os.fsync(f.fileno())
-                shutil.copystat(path, draft)
-                os.utime(draft)
-                os.replace(draft, path)
-                draft = None
             else:
                 f.seek(0)
                 with open(path, "r+b") as target:
                     shutil.copyfileobj(f, target)
                     target.truncate()
+        if at_once:
+            swap(draft, path)
+            draft = None
         return stamp(os.stat(path))
     finally:
         if draft:
@@ -880,14 +944,14 @@ def rename_new(old, new):
 
 def movable(req):
     """The file, folder or link itself. What the system or the login rests on stays where it is."""
-    folder, name = os.path.split(absolute(req.get("path")).rstrip("/"))
+    folder, name = os.path.split(absolute(req.get("path")).rstrip(os.sep))
     if name in ("", ".", ".."):
         raise ValueError("This folder has to stay where it is.")
-    path = os.path.join(os.path.realpath(folder or "/"), name)
+    path = os.path.join(real(folder or os.sep), name)
     if not os.path.lexists(path):
         raise ValueError("It is no longer there. Refresh the list.")
     home = os.path.realpath(os.path.expanduser("~"))
-    if path == "/" or (home + "/").startswith(path + "/") or os.path.ismount(path):
+    if path == os.sep or within(home, path) or os.path.ismount(path):
         raise ValueError("This folder has to stay where it is.")
     return path
 
@@ -898,7 +962,7 @@ def change(action, req):
     try:
         if action == "renameItem":
             name = req.get("name")
-            if not isinstance(name, str) or not name.strip() or name in (".", "..") or "/" in name or "\x00" in name:
+            if not good_name(name):
                 raise ValueError("A name cannot be . or .. or contain /.")
             new = os.path.join(os.path.dirname(path), name)
             if new != path:
@@ -924,7 +988,7 @@ def weight(path):
 
 
 def move(path, folder):
-    if (folder + "/").startswith(path + "/"):
+    if within(folder, path):
         raise ValueError("A folder cannot go into itself.")
     new = os.path.join(folder, os.path.basename(path))
     try:
@@ -1043,6 +1107,8 @@ def put(req, source):
     # In plain letters and without spaces the path can go into any command line as it is.
     name = unicodedata.normalize("NFKD", str(name).rsplit("/", 1)[-1].replace("đ", "d").replace("Đ", "D"))
     name = re.sub(r"[^\w.-]+", "-", name.encode("ascii", "ignore").decode()).strip(".-") or "file"
+    if not storable(name):
+        name = "file-" + name
     stem, ending = os.path.splitext(name)
     stem, ending = stem[:60], ending[:12]
     draft = None
@@ -1065,7 +1131,7 @@ def put(req, source):
                 continue
             os.replace(draft, path)
             draft = None
-            return dict(saved=path, text=shlex.quote(path))
+            return dict(saved=path, text=quote(path))
         raise OSError
     except OSError:
         raise ValueError("The file could not be saved on the computer.") from None
@@ -1077,7 +1143,7 @@ def put(req, source):
 def get(req, sink):
     """One line about a file, then the file itself."""
     try:
-        fd = os.open(absolute(req.get("path")), os.O_RDONLY | os.O_NONBLOCK)
+        fd = os.open(absolute(req.get("path")), os.O_RDONLY | PATIENT)
     except PermissionError:
         raise ValueError("You may not read this file.") from None
     except OSError:
@@ -1107,9 +1173,14 @@ def get(req, sink):
 MANY = 20000
 
 
+def leads_away(info):
+    """Whether what looks like a folder stands for one elsewhere. Links are told apart without this."""
+    return False
+
+
 def tree(req):
     """What a file or folder holds, each path starting with its own name."""
-    path = absolute(req.get("path")).rstrip("/")
+    path = absolute(req.get("path")).rstrip(os.sep)
     name = os.path.basename(path)
     if name in ("", ".", ".."):
         raise ValueError("Choose a file or a folder.")
@@ -1125,7 +1196,7 @@ def tree(req):
             return
         if stat.S_ISREG(info.st_mode) and os.access(full, os.R_OK):
             entries.append(dict(path=relative, size=info.st_size))
-        elif stat.S_ISDIR(info.st_mode):
+        elif stat.S_ISDIR(info.st_mode) and not leads_away(info):
             try:
                 names = sorted(os.listdir(full))
             except OSError:
@@ -1145,7 +1216,7 @@ def tree(req):
 
 def regular(raw):
     try:
-        fd = os.open(absolute(raw), os.O_RDONLY | os.O_NONBLOCK)
+        fd = os.open(absolute(raw), os.O_RDONLY | PATIENT)
     except PermissionError:
         raise ValueError("You may not read this file.") from None
     except OSError:
@@ -1177,7 +1248,7 @@ def fetch(req, sink):
         size = info.st_size
         if type(offset) is not int or not 0 <= offset <= size:
             raise ValueError("The file has changed. Start the copy again.")
-        about = dict(size=size, stamp=stamp(info) if os.access(req["path"], os.W_OK) else None)
+        about = dict(size=size, stamp=stamp(info) if os.access(absolute(req["path"]), os.W_OK) else None)
         sink.write(json.dumps(dict(file=about)).encode() + b"\n")
         f.seek(offset)
         left = size - offset
@@ -1199,6 +1270,8 @@ def inside(stage, relative):
     parts = relative.split("/") if isinstance(relative, str) else []
     if not parts or any(part in ("", ".", "..") or "\0" in part for part in parts):
         raise ValueError("Invalid request.")
+    if not all(map(storable, parts)):
+        raise ValueError("This computer cannot have files with such a name: " + relative)
     folder = stage
     for part in parts[:-1]:
         folder = os.path.join(folder, part)
@@ -1208,6 +1281,9 @@ def inside(stage, relative):
             if not stat.S_ISDIR(os.lstat(folder).st_mode):
                 raise ValueError("Invalid request.") from None
     return os.path.join(folder, parts[-1])
+
+
+ALIKE = "Two names differ only in capital letters, and this computer cannot tell them apart."
 
 
 def stage(req):
@@ -1224,7 +1300,7 @@ def stage(req):
     for folder, _, names in os.walk(path):
         for name in names:
             full = os.path.join(folder, name)
-            have[os.path.relpath(full, path)] = os.lstat(full).st_size
+            have[os.path.relpath(full, path).replace(os.sep, "/")] = os.lstat(full).st_size
     return dict(have=have, free=shutil.disk_usage(path).free)
 
 
@@ -1237,8 +1313,11 @@ def deposit(req, source):
     if not os.path.isdir(path):
         raise ValueError("The copy was discarded. Start it again.")
     try:
-        fd = os.open(inside(path, req.get("path")), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        full = inside(path, req.get("path"))
+        fd = os.open(full, os.O_WRONLY | os.O_CREAT | NO_LINK, 0o600)
         with os.fdopen(fd, "wb") as f:
+            if not real(full).endswith(os.sep + req["path"].replace("/", os.sep)):
+                raise ValueError(ALIKE)
             if os.fstat(fd).st_size != offset:
                 raise ValueError("The partial copy has changed. Resume it again.")
             f.seek(offset)
@@ -1271,13 +1350,16 @@ def commit(req, source):
     for relative in [*folders, *(f["path"] for f in files)]:
         if relative != name and not relative.startswith(name + "/"):
             raise ValueError("Invalid request.")
+    names = {*folders, *(f["path"] for f in files)}
+    if len(set(map(os.path.normcase, names))) < len(names):
+        raise ValueError(ALIKE)
     for relative in folders:
         full = inside(path, relative)
         os.makedirs(full, mode=0o700, exist_ok=True)
     expected = set()
     for item in files:
         full = inside(path, item["path"])
-        expected.add(full)
+        expected.add(os.path.normcase(full))
         try:
             with open(full, "rb") as f:
                 good = os.fstat(f.fileno()).st_size == item["size"] and sha256(f) == item["sha256"]
@@ -1289,7 +1371,7 @@ def commit(req, source):
             raise ValueError("A file did not arrive as it was sent. Resume the copy.")
     for folder, _, names in os.walk(path):
         for entry in names:  # Left from an earlier try, and since gone at the source.
-            if os.path.join(folder, entry) not in expected:
+            if os.path.normcase(os.path.join(folder, entry)) not in expected:
                 os.unlink(os.path.join(folder, entry))
     arrived = os.path.join(path, name)
     stem, ending = (name, "") if os.path.isdir(arrived) else os.path.splitext(name)
@@ -1324,10 +1406,19 @@ def caller():
     return os.environ.get("SSH_CONNECTION", "").split(" ")[0]
 
 
+def rules_file():
+    return os.path.expanduser("~/.ssh/authorized_keys")
+
+
+def control(*args):
+    """The `connector` command of this computer."""
+    return run(sys.executable, os.path.expanduser("~/.local/bin/connector"), *args)
+
+
 def access():
     """The devices that hold a key to this computer, one per address."""
     try:
-        with open(os.path.expanduser("~/.ssh/authorized_keys"), "rb") as f:
+        with open(rules_file(), "rb") as f:
             rules = [PAIRED.fullmatch(line.strip()) for line in f]
     except FileNotFoundError:
         rules = []
@@ -1342,7 +1433,7 @@ def revoke(req):
     if ip == caller():
         raise ValueError("This is the device you are using now.")
     # Its open connections end too. Those of other devices end with them and come back by themselves.
-    done = run(sys.executable, os.path.expanduser("~/.local/bin/connector"), "unpair", ip)
+    done = control("unpair", ip)
     if done.returncode:
         raise ValueError(done.stderr.strip() or "The access could not be removed.")
     return access()
@@ -1651,7 +1742,7 @@ def handle(req):
         return dict(sessions=current)
     if action == "status":
         if current:
-            run(*TMUX, *BELL)  # An old tmux without it still has its own flag.
+            listen_for_bells()
         return dict(sessions=current, net=network(), system=system())
     if action in ("create", "rename"):
         name = req.get("name", "").strip()
@@ -1666,7 +1757,7 @@ def handle(req):
         pane = next((p for w in s["windows"] for p in w["panes"] if p["id"] == req.get("pane")), None)
         if action == "attach":
             seen(sid + ":")
-            os.execv(TMUX[0], [*TMUX, "attach-session", "-t", sid])
+            attach(sid)
         elif action == "rename":
             tmux("rename-session", "-t", sid, name)
         elif action == "kill":
@@ -1690,7 +1781,7 @@ def handle(req):
             # Swiping on the phone puts panes of the visible window in copy mode.
             for line in tmux("list-panes", "-t", sid, "-F", "#{pane_id} #{pane_mode}").splitlines():
                 pane, _, mode = line.partition(" ")
-                leave_copy_mode(pane, mode)
+                leave_copy_mode(f"{sid}:.{pane}", mode)
         elif action in ("window", "closeWindow", "pane", "closePane", "right", "below", "zoom"):
             win = next((w for w in s["windows"] if w["id"] == req.get("window")), None)
             if not win:
@@ -1707,7 +1798,7 @@ def handle(req):
             else:
                 if pane not in win["panes"]:
                     raise ValueError("This pane no longer exists.")
-                pane = pane["id"]
+                pane = target + "." + pane["id"]  # In full: with psmux each session counts its panes anew.
                 if action == "pane":
                     tmux("select-window", "-t", target, ";", "select-pane", "-t", pane)
                 elif action == "closePane":
@@ -1724,9 +1815,24 @@ def handle(req):
     return dict(sessions=sessions())
 
 
+def asked():
+    """What the phone asks for, as `connector` and its request."""
+    return os.environ.get("SSH_ORIGINAL_COMMAND", "")
+
+
+def outward(answer):
+    """An answer the way the apps read it. They know paths only as they are here."""
+    return answer
+
+
+if os.name == "nt":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # -I leaves it out.
+    from windows import *  # noqa: F403 Its functions take the place of those with the same name above.
+
+
 def main():
     try:
-        command = os.environ.get("SSH_ORIGINAL_COMMAND", "")
+        command = asked()
         if not re.fullmatch(r"connector [A-Za-z0-9_-]{1,65536}={0,2}", command):
             raise ValueError("Invalid SSH request.")
         req = json.loads(base64.urlsafe_b64decode(command.split()[1]))
@@ -1736,7 +1842,7 @@ def main():
             return get(req, sys.stdout.buffer)
         if req.get("op") == "fetch":
             return fetch(req, sys.stdout.buffer)
-        result = handle(req)
+        result = outward(handle(req))
     except (ValueError, KeyError, AttributeError, OSError, TypeError, subprocess.TimeoutExpired) as err:
         result = {"error": str(err)[:240]}
     print(json.dumps(result, ensure_ascii=True))

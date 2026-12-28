@@ -36,5 +36,14 @@ export function bytes(n) {
   return (n / 1024 ** i).toFixed(i ? 1 : 0) + ' ' + ['B', 'KB', 'MB', 'GB', 'TB'][i]
 }
 
+/** A path as one word for the shell of a machine. Windows has its own way to write both. */
+export function word(host, path) {
+  if (host.platform !== 'windows') return /^[\p{L}\p{N}_@%+=:,./-]+$/u.test(path) ? path : "'" + path.replaceAll("'", "'\\''") + "'"
+  const own = path.replace(/^\/(?=[a-z]:)/i, '').replaceAll('/', '\\').replace(/^[a-z]:$/i, '$&\\')
+  if (/^[\p{L}\p{N}_@+=:.\\-]+$/u.test(own)) return own
+  // PowerShell fills in what follows a $ between double quotes, and cmd knows no single ones.
+  return /[$`]/.test(own) ? "'" + own.replaceAll("'", "''") + "'" : '"' + own + '"'
+}
+
 /** Text that is safe to paste: control characters could end the paste early and run the rest as if it had been typed. */
 export const pasteable = text => text.replace(/[\0-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')

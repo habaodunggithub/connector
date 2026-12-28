@@ -2,7 +2,7 @@
 // terminal has a desk of its own, so that another tab brings back its folder and its files.
 import { PanelBottom, X } from 'lucide'
 import { enter, still } from '../ui/motion.js'
-import { box, element, icon, pasteable } from '../ui/nodes.js'
+import { box, element, icon, pasteable, word } from '../ui/nodes.js'
 import { button, go, iconButton, request, run, stored } from './app.js'
 import { Reading } from '../ui/reading/reading.js'
 import { createTree, nameOf, parentOf } from './tree.js'
@@ -99,9 +99,6 @@ function versionOf({ stamp }) {
 /** These would start again from the beginning. */
 const RUNNING = new Set(['sound', 'film'])
 
-/** The path as one word for a shell. */
-const quoted = path => (/^[\p{L}\p{N}_@%+=:,./-]+$/u.test(path) ? path : "'" + path.replaceAll("'", "'\\''") + "'")
-
 /** `pane` is where the terminal is drawn. `fit()` gives it the size that is left for it. */
 export function createDesk(tab, { pane, fit }) {
   const { host } = tab
@@ -113,7 +110,7 @@ export function createDesk(tab, { pane, fit }) {
     if (tab.closed) throw new Error('This terminal is closed. Open the session again.')
     alone = false
     arrange()
-    tab.term.paste(pasteable(quoted(path)) + ' ')
+    tab.term.paste(pasteable(word(host, path)) + ' ')
     tab.term.focus()
   }
   const tree = createTree({ host, look, type, moved })
