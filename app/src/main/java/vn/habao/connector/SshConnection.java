@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.concurrent.*;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -17,7 +16,6 @@ final class SshConnection {
     private volatile JSONObject host; // null until paired
     private final Pairing pairing = new Pairing();
     private final Consumer<JSONObject> remember;
-    private final Function<String, JSONObject> machine;
     private final BiConsumer<String, String> emit;
     private final Files files;
     private final Hub hub;
@@ -32,12 +30,12 @@ final class SshConnection {
     private volatile boolean closed;
 
     /** `remember` stores the paired computer, or forgets it when given null. */
-    SshConnection(JSONObject host, Consumer<JSONObject> remember, Function<String, JSONObject> machine,
+    SshConnection(JSONObject host, Consumer<JSONObject> remember,
                   BiConsumer<String, String> emit, Files files, Hub hub) {
         this.host = host;
         this.remember = remember;
-        this.machine = machine;
-        this.emit = emit;
+        // What a machine still answers after the app went on to another one belongs to nobody.
+        this.emit = (type, value) -> { if (!closed) emit.accept(type, value); };
         this.files = files;
         this.hub = hub;
     }
@@ -176,23 +174,15 @@ final class SshConnection {
                     emit.accept("result", pair(request.getString("code")).toString());
                     return;
                 }
-                if (op.equals("switchMachine")) {
-                    JSONObject selected = machine.apply(request.getString("id"));
-                    if (selected == null) {
-                        emit.accept("result", new JSONObject().put("error", "This machine is no longer paired.").toString());
-                        return;
-                    }
-                    disconnect();
-                    host = selected;
-                    remember.accept(selected);
-                    emit.accept("result", "{}");
-                    return;
-                }
                 if (op.equals("forget")) {
                     disconnect();
                     host = null;
                     remember.accept(null);
                     emit.accept("result", "{}");
+                    return;
+                }
+                if (host.optBoolean("here")) {
+                    emit.accept("result", here(request).toString());
                     return;
                 }
                 if (op.equals("web")) {
@@ -206,12 +196,6 @@ final class SshConnection {
                 }
                 if (op.equals("databaseTunnel")) request.put("op", "database");
                 if (op.equals("saveDatabaseBackup")) request.put("op", "get");
-                byte[] text = null;
-                if (op.equals("write")) { // Too long for the command line of a request.
-                    text = request.getString("text").getBytes(UTF_8);
-                    request.remove("text");
-                    request.put("size", text.length);
-                }
                 File sending = op.equals("put") ? files.file(request.getString("id")) : null;
                 if (sending != null) request.put("size", sending.length());
                 connect();
@@ -247,11 +231,9 @@ final class SshConnection {
                     }
                     emit.accept("result", result.toString());
                 } else {
-                    OutputStream sink = sending == null && text == null ? null : channel.getOutputStream();
+                    OutputStream sink = sending == null ? null : channel.getOutputStream();
                     channel.connect(7000);
                     if (sending != null) upload(sending, sink);
-                    if (text != null) try (OutputStream all = sink) { all.write(text); }
-                    catch (IOException refused) {} // The answer says why.
                     // What was written may still be on its way over a slow network, and another disk takes its time.
                     long patience = switch (op) {
                         case "moveItem" -> 300000;
@@ -285,6 +267,12 @@ final class SshConnection {
                 if (channel != null) channel.disconnect();
             }
         });
+    }
+
+    /** This phone answers for itself, without a network. */
+    private JSONObject here(JSONObject request) throws Exception {
+        try { return hub.ask(Links.HERE, request); }
+        catch (Machines.Refusal ex) { return new JSONObject().put("error", ex.getMessage()); }
     }
 
     private static String readResponse(InputStream output, ChannelExec channel, long patience) throws Exception {

@@ -2,6 +2,8 @@ import './main.css'
 import './network.css'
 import './panels.css'
 import './network-phone.css'
+import './reading/viewer.css'
+import './viewer-phone.css'
 import {
   ALargeSmall,
   AppWindow,
@@ -11,6 +13,7 @@ import {
   Folder,
   Globe,
   HardDriveDownload,
+  House,
   ImageUp,
   Keyboard,
   LayoutGrid,
@@ -37,6 +40,7 @@ import {
   esc,
   fitText,
   host,
+  paired,
   icon,
   nameFor,
   nameProblem,
@@ -47,7 +51,6 @@ import {
   toast,
   when,
 } from './dom.js'
-import { textEditor } from './editor.js'
 import { folderBrowser } from './folders.js'
 import { holdable, pullToRefresh } from './gestures.js'
 import { speak, t } from './i18n.js'
@@ -55,9 +58,10 @@ import { onComputer } from './links.js'
 import { pairing, welcome } from './pair.js'
 import { cpuLoad, machineBar, machinePage } from './machine.js'
 import { createNetwork } from './network.js'
-import { go as steps, state as shared } from './parts.js'
+import { go as steps, hasTerminals, state as shared } from './parts.js'
+import { back as backInFile, leave as leaveFile, view, viewing } from './reading/viewer.js'
 import { askGuest, refreshSharing, showCode, showSharing } from './sharing.js'
-import { call, heard, stored } from './shell.js'
+import { call, heard, idOf, stored } from './shell.js'
 import { ask, hide, isOpen, show } from './sheet.js'
 import { terminalScreen } from './terminal.js'
 import { homeOf } from './folder-panel.js'
@@ -96,7 +100,7 @@ const pendingDatabase = () => flight.find(({ op }) => databaseOps.has(op))?.op
 const database = { data: null, localPort: 0, backupOffset: 0, backup: '', problem: '' }
 
 function request(op, data = {}) {
-  if (busy('pair', 'switchMachine', 'forget')) return
+  if (busy('pair', 'forget')) return
   flight.push({ op, token: data.token, path: data.path, port: data.port, pid: data.pid })
   Connector.request(JSON.stringify({ op, ...data }))
 }
@@ -107,22 +111,12 @@ const terminal = terminalScreen({
   hold: () => action('text'),
   follow,
 })
-const editor = textEditor({
-  request,
-  closed(path) {
-    look()
-    folders.reread([path.slice(0, path.lastIndexOf('/')) || '/'])
-  },
-})
 const folders = folderBrowser({
   request,
   render,
   open: openTerminal,
   serve: newPort,
-  edit(...file) {
-    editor.open(...file)
-    look()
-  },
+  look: lookInto,
 })
 const pair = pairing((code) => {
   pair.waiting()
@@ -135,8 +129,22 @@ const pull = pullToRefresh(dash, () => action('refresh'))
 function look() {
   const dark = options.theme === 'auto' ? night : options.theme === 'dark'
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-  const behind = dark || (terminal.isOpen && !editor.isOpen)
+  const behind = dark || (terminal.isOpen && !viewing())
   Connector.look?.(behind, behind ? '#0a0b0c' : '#e3e8e9')
+}
+/** Shows one of `files` of a machine over the page, whichever page that is. */
+function lookInto(machine, files, index, actions) {
+  Connector.hideKeyboard()
+  const shown = view(machine, files, index, {
+    ...actions,
+    closed(changed) {
+      Connector.hideKeyboard()
+      look()
+      actions.closed?.(changed)
+    },
+  })
+  look()
+  return shown
 }
 let typing = false
 function bars(value) {
@@ -152,12 +160,11 @@ function bars(value) {
 /* The page of the network draws itself. It is about all machines, whichever one the app shows. */
 
 let network = null
-const idOf = (machine) => machine.ip + ':' + (machine.port || 22)
 async function openNetwork() {
   hide()
   shared.machines = await call('machines')
   if (!shared.machines.some((m) => m.id === shared.selected))
-    shared.selected = (shared.machines.find((m) => host.ip && m.id === idOf(host)) || shared.machines[0]).id
+    shared.selected = (shared.machines.find((m) => paired && m.id === idOf(host)) || shared.machines[0]).id
   network ||= createNetwork()
   await readTransfers()
   go('network')
@@ -178,14 +185,32 @@ async function lookAgain() {
   shared.machines = await call('machines')
   if (page === 'network') network.refresh()
 }
+/** The rest of the app is about one machine: the one that was chosen on the page of the network. */
+function leaveFor(next) {
+  const chosen = shared.machines.find((m) => m.id === shared.selected)
+  // Before a computer is paired, the first page tells how to do that.
+  if (page !== 'network' || !chosen || steps.isHome(chosen) || (!paired && chosen.here)) return go(next)
+  if (mail) {
+    toast(t('Files are still on their way to {name}. Change the machine when they have arrived.', { name: host.host || host.ip }))
+    return go(next)
+  }
+  const problem = Connector.use(chosen.id)
+  if (problem) return toast(t(problem))
+  stored.set('page', next)
+  location.reload()
+}
 const complain = (problem) => toast(t(problem.message))
 Object.assign(steps, {
-  show: (next) => go(next === 'settings' ? 'link' : next),
+  show: (next) => leaveFor(next === 'settings' ? 'link' : next),
   pair: addMachine,
   share: showSharing,
   isHome: (machine) => machine.id === idOf(host),
-  visit: (machine) => action(steps.isHome(machine) ? 'home' : 'switchMachine:' + machine.id),
+  visit: () => leaveFor('home'), // It is the chosen one.
   paste: ({ id, path }) => paste(id, path),
+  view: (machine, files, index) => lookInto(machine, files, index, {
+    download: machine.here ? undefined : steps.download, // They are on this phone already.
+    closed: (changed) => changed && network.folder.load(),
+  }),
   /** What is saved on this phone goes where its browser puts things, too. */
   async download(machine, path) {
     const here = shared.machines.find((m) => m.here)
@@ -204,7 +229,7 @@ function render() {
       return
     }
   }
-  const html = !host.ip
+  const html = !paired
     ? welcome(languages()) + '<section class="panel">' + row('network', Network, t('My network')) + '</section>'
     : page === 'link'
       ? link({ state, error, net })
@@ -229,9 +254,14 @@ function render() {
 
 /** Two places and, between them, the terminal: the one thing this app is for. */
 function drawDock() {
-  const ready = state === 'ready' && !!host.ip
+  const ready = state === 'ready' && paired
   dock.hidden = page === 'network' || page === 'link' || page === 'machine' || page === 'database' || !ready
   if (!ready) return
+  if (!hasTerminals(host)) {
+    const html = btn('home', House, '', 'circle ' + (page === 'home' ? 'on' : ''), t('Home')) + btn('folders', Folder, t('Folders'), 'capsule aura sea')
+    if (html !== docked) dock.innerHTML = docked = html
+    return
+  }
   const last = latest()
   // It wears the colour of the session it opens.
   const colour = page === 'folders' || !last ? 'sea' : hue(last)
@@ -270,7 +300,7 @@ function addMachine() {
 }
 
 function create() {
-  const places = [[host.home || '~', t('Home')], ...folders.pins.map((p) => [p, basename(p)])]
+  const places = [[host.home || '~', t('Home')], ...folders.pins().map((p) => [p, basename(p)])]
   show(
     t('New session'),
     `<input id="name" aria-label="${t('Session name')}" placeholder="${t('Session name (optional)')}" maxlength="40" autocapitalize="off" autocomplete="off" spellcheck="false">
@@ -386,7 +416,12 @@ function arrived(shared) {
   if (!files.length) return
   if (!shared && goal) return mailOut(files, goal)
   parcel = files
-  if (!host.ip) toast(t('Pair a computer first.'))
+  if (!paired) toast(t('Pair a computer first.'))
+  else if (host.here) {
+    for (const file of files) Connector.drop(file.id)
+    parcel = null
+    toast(t('These files are on this phone already. Choose a computer in My network first.'))
+  }
   else if (state === 'ready') deliver()
 }
 /** Another app shared files: ask which session wants them. */
@@ -516,10 +551,16 @@ function offer() {
 }
 function grant(sure) {
   wish = Connector.wanted?.() || wish
-  if (!wish || !host.ip) return
-  if (editor.isOpen) {
+  if (!wish || !paired) return
+  if (viewing()) {
+    const wanted = wish
     wish = ''
-    return toast(t('Save or close the text first.'))
+    // The file may have something to ask first.
+    return leaveFile().then((free) => {
+      if (!free) return
+      wish = wanted
+      setTimeout(() => grant(sure))
+    })
   }
   const s = state === 'ready' && sessions.find((s) => s.name === wish)
   if (!s && !sure) return refresh()
@@ -545,13 +586,12 @@ function lose(asked, why) {
   if (asked.op === 'history') terminal.history(null, asked.token)
   if (asked.op === 'locate') miss = null
   if (asked.op === 'web') toast(why)
-  if (asked.op === 'write') editor.written({ error: t('Not saved. The computer could not be reached.') })
   visit = null
   folders.interrupted()
   if (terminal.isOpen) terminal.pause()
-  else if (!editor.isOpen) {
+  else {
     state = 'error'
-    if (page !== 'network') hide()
+    if (page !== 'network' && !viewing()) hide()
     render()
   }
   clearTimeout(attempt)
@@ -572,7 +612,7 @@ function newPort(path) {
   let port = 3000
   while (doors.some((p) => p.port === port)) port++
   const used = sessions.map((s) => active(active(s.windows).panes).cwd).filter(Boolean)
-  const places = path ? [path] : [...new Set([...used, ...folders.pins, host.home || '~'])]
+  const places = path ? [path] : [...new Set([...used, ...folders.pins(), host.home || '~'])]
   show(
     t('Create a port'),
     `<label for="port">${t('Port')}</label><input id="port" inputmode="numeric" maxlength="5" autocomplete="off" value="${port}">
@@ -597,8 +637,8 @@ function serve(path) {
 /* Actions */
 
 function refresh() {
-  if (!host.ip) pull.done()
-  if (!host.ip || busy('status')) return
+  if (!paired) pull.done()
+  if (!paired || busy('status')) return
   if (state !== 'ready') {
     state = 'loading'
     error = ''
@@ -735,9 +775,6 @@ function action(act) {
       $('#toast').classList.remove('on')
       request('untrash', { path: arg })
       break
-    case 'editor':
-      editor.run(arg)
-      break
     case 'machine':
       hide()
       if (page !== op) trail = []
@@ -816,10 +853,6 @@ function action(act) {
     case 'scan':
       hide()
       pair.scan()
-      break
-    case 'switchMachine':
-      hide()
-      if (arg !== host.ip + ':' + (host.port || 22) && !busy('switchMachine')) request(op, { id: arg })
       break
     case 'type':
       hide()
@@ -1041,7 +1074,7 @@ function answered({ op, token, path, port, pid }, result) {
   if (databaseOps.has(op)) return databaseAnswered(op, result)
   if (op === 'pair' && result.error) return pair.failed(result.error)
   // Everything here belongs to one computer, so start over with the new one, or with none.
-  if (op === 'pair' || op === 'forget' || op === 'switchMachine') {
+  if (op === 'pair' || op === 'forget') {
     if (result.error) return toast(result.error)
     if (op === 'pair' && page === 'network') stored.set('page', page)
     return location.reload()
@@ -1053,12 +1086,11 @@ function answered({ op, token, path, port, pid }, result) {
   }
   if (op === 'browse' || op === 'mkdir') return folders.complete(result)
   if (['renameItem', 'moveItem', 'trash', 'untrash'].includes(op)) return folders.changed(op, result)
-  if (op === 'write') return editor.written(result)
   if (op === 'locate') {
     const otherwise = miss
     miss = null
     if (!terminal.isOpen || terminal.token !== token || isOpen()) return
-    if (result.file) folders.openFile(result.file.path, result.file, false)
+    if (result.file) folders.openFile([result.file], 0, false)
     else otherwise?.()
     return
   }
@@ -1071,8 +1103,7 @@ function answered({ op, token, path, port, pid }, result) {
     if (result.programs) measured(result)
     return
   }
-  if (op === 'read') return folders.fileRead(result, path)
-  if (op === 'get') return folders.fileGot(result, path)
+  if (op === 'get') return result.error ? toast(result.error) : Connector.save(result.file.id)
   if (op === 'put') {
     if (!mail) return
     if (result.error) {
@@ -1171,10 +1202,11 @@ window.receive = (event, value) => {
     case 'back':
       if (pair.isOpen) pair.close()
       else if (isOpen()) hide()
-      else if (editor.isOpen) editor.run('leave')
+      else if (viewing()) backInFile()
       else if (terminal.isOpen) action('detach')
       else if (page === 'folders' && state === 'ready' && folders.back()) return
       else if (page === 'network' && network.folder.key({ key: 'Escape' })) return
+      else if (page === 'network') leaveFor('home')
       else if (page === 'database') go('link')
       else if (page !== 'home') go('home')
       else Connector.leave()
@@ -1185,9 +1217,10 @@ window.receive = (event, value) => {
       if (page === 'network' && !terminal.isOpen) lookAgain().catch(complain)
       if (gone) return retry()
       if (terminal.isAttached && !flight.length) request('windows') // Is it still there?
-      if (terminal.isOpen || editor.isOpen || state === 'off') return
+      if (terminal.isOpen || viewing() || state === 'off') return
       if (page === 'database' && state === 'ready') databaseRequest('database')
       else if (state === 'error' || page !== 'folders') refresh()
+      else if (folders.isStuck()) folders.refresh() // Android may allow more than before.
       return
     case 'guestCode':
       showCode(value)
@@ -1250,7 +1283,6 @@ window.receive = (event, value) => {
     if (!terminal.isOpen) refresh()
   } else if (event === 'failure') lose(asked, words(value))
   else if (event === 'refused' || event === 'disconnected') {
-    if (asked.op === 'write') editor.written({ error: words(value) })
     found()
     state = event === 'refused' ? 'error' : 'off'
     error = words(value)
@@ -1279,7 +1311,9 @@ arrived(true)
 wish = Connector.wanted?.() || ''
 refresh()
 // Pairing starts the page anew. Who added a machine from the network wants to see it there.
-if (stored.get('page') === 'network') openNetwork().catch(complain)
+const wanted = stored.get('page')
+if (wanted === 'network') openNetwork().catch(complain)
+else if (wanted === 'link' && paired) go(wanted)
 stored.set('page', '')
 setInterval(() => {
   if (document.hidden || gone || flight.length || state !== 'ready') return

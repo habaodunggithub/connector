@@ -51,8 +51,9 @@ To set it up, install the APK, run one command on the computer and scan the code
 | 🪟 **Windows and panes**    | Swipe between windows, open and close them. Split, choose, zoom, close panes.                                                                       |
 | 🔁 **Back by itself**       | After a lost network the same session returns, with its screen, as soon as the computer can be reached.                                             |
 | 🔗 **Links**                | Tap a web address in the terminal to open it, also one on `localhost`, or a file name to see the file.                                              |
-| 📁 **Folders**              | Browse the computer, look at text and pictures, pin folders, and open a terminal right where you are.                                               |
-| ✏️ **Change files**        | Edit a small text, rename and move. What you delete goes to the trash, with an Undo.                                                                |
+| 📁 **Folders**              | Browse the computer, pin folders, and open a terminal right where you are.                                                                          |
+| 📄 **Read files**           | Markdown with Mermaid diagrams, tables, PDF, Word, pictures, sound and video open in the app. Two fingers make them larger. |
+| ✏️ **Change files**        | Edit texts, tables and Word documents, rename and move. What you delete goes to the trash, with an Undo. |
 | 🖼️ **Files both ways**     | Send photos and files to a session, also from Android's Share menu. Save files from the computer on the phone.                                      |
 | 🌐 **Localhost ports**      | Open the site you are developing at its usual `localhost` address. Start a web server in any folder, or stop one.                                   |
 | 📊 **Computer at a glance** | CPU load, memory, disk and battery on the first screen. Tap them for every thread, graphics card, memory slot, disk and fan, and for the programs.  |
@@ -124,6 +125,72 @@ moving an item to the trash, and start a tmux session in the open folder.
 to another paired machine with an optional destination path. Leave that field
 empty to use the destination's Connector downloads folder.
 
+A terminal has the folder it is in on its left, as a tree, and files open right
+above it, not in a window of their own. `cd` in the terminal, and the tree goes
+along. Click a file to look at it; its place is taken by the next one you click,
+until you double-click it or change it. Each terminal tab keeps its own files.
+
+| To                                        | Do this                                                                     |
+| ----------------------------------------- | --------------------------------------------------------------------------- |
+| Show or put away the tree                 | The button beside **Back**, or **Ctrl+Shift+E**                             |
+| Leave the folder of the terminal          | The arrow above the tree. The round button beside it brings you back        |
+| Create, rename, move, upload, copy        | Right-click an item, or the empty space below the tree                      |
+| Hand a file to the program in the terminal | Drag it from the tree onto the terminal. Its path is typed there           |
+| Pin a folder                              | Right-click it, then **Pin folder**. Pins stay above the tree, one click away |
+| Go between the file and the terminal      | **Ctrl+&#96;**                                                              |
+| Save, close, or go to the next file       | **Ctrl+S**, **Ctrl+W**, **Ctrl+Page Down**                                  |
+| Give a file the whole place               | The button at the right end of the file tabs                                |
+
+A file that a program changes on the machine is read again while you look at it.
+With changes of your own in it, it stays as it is, and Connector asks before one
+version replaces the other.
+
+The star at the top of **Files** pins the open folder. Pinned folders stand in a
+row below it, for each machine on its own; right-click one to take the pin away.
+
+Click a file in **Files** to look into it. Connector reads only what it shows, so
+a film or a large table opens without downloading all of it:
+
+| Kind                     | Formats                                                                        | Needs on this computer |
+| ------------------------ | ------------------------------------------------------------------------------ | ---------------------- |
+| Text                     | Any text or source file, JSON                                                  |                        |
+| Markdown                 | `.md`, `.markdown`                                                             |                        |
+| Tables                   | CSV, TSV, Parquet, Excel (`.xlsx`, `.xls`, `.ods`)                             |                        |
+| Documents                | PDF, Word (`.docx`)                                                            |                        |
+| Slides, older documents  | `.pptx`, `.ppt`, `.odp`, `.doc`, `.odt`, `.rtf`                                | LibreOffice            |
+| Pictures                 | JPEG, PNG, WebP, GIF, AVIF, SVG, HEIC                                          |                        |
+| Other pictures           | TIFF, JPEG XL, PSD                                                             | FFmpeg                 |
+| Sound and video          | MP3, M4A, WAV, FLAC, OGG, MP4, WebM, MOV                                       |                        |
+| Other sound and video    | iPhone videos in HEVC, AVI, WMV, WMA                                           | FFmpeg                 |
+
+The arrow buttons open the next file of the folder. Right-click a file for
+everything else that can be done with it.
+
+Text, Markdown, JSON, CSV, `.xlsx` and `.docx` files can be changed right where they are
+shown: write into a text or a document, or double-click a cell, and press
+**Ctrl+S**. The file is replaced in one step, and only if nobody else changed it
+in the meantime. Machines that were set up earlier need `install.sh` once more
+before their files can be changed; until then they are read only.
+
+- A Markdown file opens as a laid out page. **Edit** shows its source, and
+  **Preview** shows the page again, with what you changed. Links to other files
+  open here, and links to the web in your browser. Pictures from the web are not
+  loaded; click one to see it in the browser. A code block with the language
+  `mermaid` is shown as a diagram.
+- In a Word document the text can be changed, not how it looks. Headers, footers
+  and notes stay as they are.
+- In a spreadsheet, formats, charts and formulas stay. LibreOffice, if it is on
+  this computer, works out the new results; otherwise Excel does so when it opens
+  the file.
+
+Text, Markdown and JSON get larger and smaller with **Ctrl** and the wheel, with
+**Ctrl++** and **Ctrl+-**, or with the buttons above the file. **Ctrl+0** brings
+back the normal size. Connector remembers the size for all text files.
+
+Pictures zoom with the wheel, with **+** and **-**, or to a percentage that you
+type. Drag to move them, double-click for full size, and press **0** to fit them
+into the window.
+
 To copy text from one machine to another, open a terminal on each:
 
 | To                                  | Do this                                                                              |
@@ -131,8 +198,13 @@ To copy text from one machine to another, open a terminal on each:
 | Copy                                | Drag over the text. It is copied when you let go                                     |
 | Copy from a program that uses the mouse | Hold **Shift** while you drag                                                        |
 | Copy earlier output                 | Open **History** and drag over the text                                              |
+| Make the letters larger or smaller  | **Ctrl** and the wheel, **Ctrl++** and **Ctrl+-**, or the buttons at the top. **Ctrl+0** for the normal size |
 | Paste                               | **Ctrl+Shift+V**, or **Paste** at the top. A shell waits for you to press Enter       |
 | Paste into another machine at once  | Right-click the marked text and choose the terminal it goes to                       |
+| Paste a picture                     | The same keys. In Claude Code and Codex, **Ctrl+V** works too                         |
+
+A picture is saved in the `Connector` folder in Downloads on the machine of that
+terminal, and its path is pasted. Claude Code shows it as `[Image #1]`.
 
 ### Termux Home Server and PostgreSQL
 
@@ -301,12 +373,13 @@ The bar at the bottom holds two places, **Sessions** and **Folders**. The large 
 | To                                | Do this                                                                              |
 | --------------------------------- | ------------------------------------------------------------------------------------ |
 | Send photos or files to a session | In its terminal, **… → Send photos or files**. In another app, **Share → Connector** |
-| Save a file on the phone          | In Folders, tap it, then **Save on the phone**                                       |
-| Edit a text                       | Tap the file, then **Edit**                                                          |
-| Rename, move or delete            | Tap the file. For a folder, open it, then **…**                                      |
+| Save a file on the phone          | In Folders, tap it, then **… → Save on the phone**                                   |
+| Read or edit a file               | Tap it. **Edit** changes a text or Markdown; tap a cell of a table twice |
+| Make a text, page or picture larger | Two fingers, or **+** and **−** above it |
+| Rename, move or delete            | Tap the file, then **…**. For a folder, open it, then **…**                          |
 | Find what was made last           | In Folders, **… → Newest first**                                                     |
 | Open a terminal in a folder       | Hold the folder, or open it and tap the middle button                                |
-| Keep a folder at hand             | Open it, then **… → Pin folder**                                                     |
+| Keep a folder at hand             | Open it, then **… → Pin folder**. In **My network** too, for each machine            |
 
 **Localhost ports**, below the cards or under **…** in a terminal
 
@@ -340,7 +413,8 @@ To notice a bell while the session is also open on the computer, Connector adds 
 
 - **From the phone** they go to `Connector` in the Downloads folder of the computer, up to 200 MB each. Their paths are typed into the terminal for you, without pressing Enter.
 - **From the computer** they go to `Pictures/Connector` or `Download/Connector` on the phone. This needs Android 10 or newer.
-- **Editing** is for texts up to 64 KB. If the file changed on the computer in the meantime, the app does not save over it.
+- **Reading** happens in the app, and only what is shown is fetched: text, JSON, Markdown with `mermaid` diagrams, CSV, Parquet, Excel, PDF, Word (`.docx`), pictures with HEIC, sound and video. Slides, older documents and other formats that need LibreOffice or FFmpeg open only in Desktop; save them on the phone and open them with another app.
+- **Editing** is for text, Markdown, JSON, CSV, `.xlsx` and `.docx`, up to 8 MB for a text. If the file changed on the computer in the meantime, the app asks before it replaces it. The computer needs the current `install.sh`; until then its files are read only. The files of a phone are always read only.
 - **Deleted items** go to the trash of the computer's desktop, on the same disk. **Undo** shows for a few seconds; later, restore them from the trash there.
 - **Renaming and moving** never replace something that has the same name.
 
@@ -348,6 +422,7 @@ To notice a bell while the session is also open on the computer, Connector adds 
 
 Both apps have a page with every machine on it: a map, what each one has free, who may open it, one folder, and the copies on their way.
 
+- **On the phone, the machine you choose here is the one the app shows.** Tap it, then go back: the first page has its sessions and folders. Choose this phone to see its own storage and files; a phone has no sessions.
 - **Copy between any two machines.** Pick files or folders, **Copy** or **Cut**, open the folder on the other machine and **Paste**. In Desktop you can also drag them. There is no limit on the size. After a lost network a copy goes on where it stopped, and each file is checked when it has arrived. Nothing is ever replaced: a second file of the same name gets a number.
 - **Open the phone from other machines.** On the phone, **Settings → Let other machines in**, turn it on and allow what it asks for. **Pair a machine** shows a code; enter it in Connector on the other machine, then allow that machine on the phone. It can then see and change the files of the phone, only through Tailscale and only with its own key. A phone has no terminals to open. Android keeps apps out of `Android/data`.
 - **Take access away** with the × beside a name under **Allowed in**.
@@ -495,6 +570,15 @@ Connector includes software by others, each under its own license. Every APK car
 | [xterm.js](https://xtermjs.org/)                                                                                          | The terminal  | MIT          |
 | [JSch](https://github.com/mwiede/jsch)                                                                                    | SSH           | BSD-3-Clause |
 | [jsQR](https://github.com/cozmo/jsQR)                                                                                     | Reading the pairing code | Apache-2.0 |
+| [marked](https://marked.js.org/)                                                                                          | Markdown | MIT |
+| [DOMPurify](https://github.com/cure53/DOMPurify)                                                                          | Markdown | (MPL-2.0 OR Apache-2.0) |
+| [Mermaid](https://mermaid.js.org/)                                                                                        | Diagrams | MIT |
+| [PDF.js](https://mozilla.github.io/pdf.js/)                                                                               | PDF | Apache-2.0 |
+| [docx-preview](https://github.com/VolodymyrBaydalka/docxjs)                                                               | Word documents | Apache-2.0 |
+| [JSZip](https://stuk.github.io/jszip/)                                                                                    | Word documents | (MIT OR GPL-3.0-or-later) |
+| [SheetJS](https://sheetjs.com/)                                                                                           | Excel | Apache-2.0 |
+| [hyparquet](https://github.com/hyparam/hyparquet)                                                                         | Parquet | MIT |
+| [libheif-js](https://github.com/catdad-experiments/libheif-js)                                                            | HEIC pictures | LGPL-3.0 |
 | [Lucide](https://lucide.dev/)                                                                                             | Icons         | ISC          |
 | [Lexend](https://fonts.google.com/specimen/Lexend) and [Doto](https://fonts.google.com/specimen/Doto)                     | The typefaces | OFL-1.1      |
 | [Fira Code](https://github.com/tonsky/FiraCode)                                                                           | Lines of tables in the terminal | OFL-1.1 |

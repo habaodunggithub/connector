@@ -1,17 +1,21 @@
 import './renderer.css'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import { AppWindow, ArrowLeft, ChevronRight, ClipboardPaste, Copy, Database, Ellipsis, Folder, HardDriveDownload, History, Network, Pencil, Plug, Plus,
+import { AppWindow, ArrowLeft, ChevronRight, ClipboardPaste, Copy, Database, Ellipsis, Folder, HardDriveDownload, History, Minus, Network, PanelLeft, Pencil, Plug, Plus,
   RefreshCw, Settings2, SquareTerminal, Trash2, X } from 'lucide'
 import { loadCurve } from '../ui/load-curve.js'
 import { $, api, button, call, changeDialog, clean, count, dialog, form, go, hasTerminals, iconButton, itemRow, leave, machine,
   message, onMenu, openSheet, platformName, record, request, run, size, state, uptime } from './app.js'
 import { box, element, fact, icon } from '../ui/nodes.js'
+import { createDesk, showTree, treeShown } from './desk.js'
 import { bindClipboard, clipboardKey, paste as pasteText } from './clipboard.js'
 import { createFolder, forgetPlaces } from '../ui/folder-panel.js'
 import { machineCard, portPanel, programPanel } from './monitor.js'
 import { arrange, enter, lens, runMeters, still } from '../ui/motion.js'
 import { createNetwork } from '../ui/network.js'
+import { controlWheel } from '../ui/reading/textsize.js'
+import { view } from '../ui/reading/viewer.js'
+import { changeTerminalSize, onTerminalSize, terminalSize, terminalSizeKey } from './termsize.js'
 import { on, paste, readTransfers, setTray, transfers, tray } from '../ui/tray.js'
 
 const dash = $('#dashboard')
@@ -205,7 +209,7 @@ function settingsPage(host) {
 
 async function forget(host) {
   const ids = [...tabs].filter(([, tab]) => tab.host.id === host.id).map(([id]) => id)
-  for (const id of ids) await closeTab(id)
+  for (const id of ids) if (await closeTab(id) === false) return $('#change-dialog').close()
   state.machines = await call('remove', { id: host.id })
   for (const map of [tunnels, backupPages, lastSessions, state.readings]) map.delete(host.id)
   forgetPlaces(host.id)
@@ -229,6 +233,7 @@ async function paint() {
   const wasTerminal = !terminalView.hidden
   terminalView.hidden = !terminal
   dash.hidden = terminal
+  for (const tab of tabs.values()) tab.desk.watch(terminal && tab.id === activeTab)
   if (section !== 'network') network?.close()
   if (terminal) {
     if (!wasTerminal) arrange([terminalView])
@@ -646,14 +651,24 @@ async function databasePanel(host) {
 /* Terminals */
 
 function fitTerminal(tab) {
-  if (state.section !== 'terminal' || activeTab !== tab.id) return
+  // Behind a file that has the whole place there is no size to take.
+  if (state.section !== 'terminal' || activeTab !== tab.id || !tab.pane.clientHeight) return
   tab.fit.fit()
-  api.resize(tab.id, tab.term.cols, tab.term.rows)
+  const { cols, rows } = tab.term
+  if (tab.fitted === cols + 'x' + rows) return
+  tab.fitted = cols + 'x' + rows
+  api.resize(tab.id, cols, rows)
 }
+const roomChanged = new ResizeObserver(() => {
+  const current = tabs.get(activeTab)
+  if (current) fitTerminal(current)
+})
 
 const INPUT = 32768
 
 async function openTerminal(host, session) {
+  // The terminal measures its letters once, so they have to be there before it.
+  await document.fonts.load('13px "Fira Code"')
   const already = [...tabs.values()].find(tab => tab.host.id === host.id && tab.token === session.token && !tab.closed)
   if (already) {
     activeTab = already.id
@@ -662,23 +677,27 @@ async function openTerminal(host, session) {
   const id = crypto.randomUUID()
   const pane = element('div', 'terminal-pane')
   pane.id = 'terminal-' + id
-  const term = new Terminal({ fontFamily: 'Fira Code, monospace', fontSize: 13, scrollback: 3000,
+  const term = new Terminal({ fontFamily: 'Fira Code, monospace', fontSize: terminalSize(), scrollback: 3000,
     allowTransparency: true,
     theme: { background: '#00000000', foreground: '#f0f2f3', cursor: '#83c9dd' }, cursorBlink: true,
     disableStdin: true })
   const fit = new FitAddon()
   term.loadAddon(fit)
-  $('#terminal-deck').append(pane)
   const tab = { id, host, name: session.name, colour: hue(session), token: session.token, pane, term, fit }
+  tab.desk = createDesk(tab, { pane, fit: () => fitTerminal(tab) })
+  for (const other of tabs.values()) other.desk.node.hidden = true
+  $('#terminal-deck').append(tab.desk.node)
   tabs.set(id, tab)
   activeTab = id
-  pane.hidden = false
   $('#terminal-view').hidden = false
+  roomChanged.observe(pane)
+  controlWheel(pane, changeTerminalSize)
   term.open(pane)
-  term.onData(data => {
+  tab.send = data => {
     // A long paste goes in pieces, because the main process takes no more at once.
     for (let at = 0; at < data.length; at += INPUT) api.input(id, data.slice(at, at + INPUT))
-  })
+  }
+  term.onData(data => { tab.held ? tab.held.push(data) : tab.send(data) })
   bindClipboard(tab, {
     isActive: () => state.section === 'terminal' && activeTab === id,
     others: () => [...tabs.values()].filter(other => other !== tab && !other.closed),
@@ -694,6 +713,7 @@ async function openTerminal(host, session) {
     await call('attach', { id: host.id, token: session.token, tab: id, cols: term.cols, rows: term.rows })
     tab.pane.dataset.connected = 'true'
     term.options.disableStdin = false
+    tab.fitted = '' // What was said before the terminal was there got lost.
     fitTerminal(tab)
   } catch (error) {
     tab.closed = true
@@ -748,12 +768,59 @@ async function pasteHere() {
   if (tab?.history) closeHistory(tab)
   await pasteText(tab)
 }
+/** The two keys that work everywhere on this page, also in the terminal. No program there gets them. */
+function deskKey(event, tab) {
+  if (!event.ctrlKey || event.altKey || event.metaKey) return false
+  if (event.shiftKey && event.key.toLowerCase() === 'e') toggleTree(true)
+  else if (!event.shiftKey && event.code === 'Backquote') tab.desk.swap()
+  else return false
+  return true
+}
+const treeToggle = $('#terminal-tree')
+treeToggle.append(icon(PanelLeft))
+/** With the keyboard the first press goes into the tree, and the next one puts it away. */
+function toggleTree(byKey) {
+  const desk = tabs.get(activeTab)?.desk
+  const inside = desk?.tree.node.contains(document.activeElement)
+  const on = !treeShown() || (byKey && !inside)
+  const news = on !== treeShown()
+  showTree(on)
+  treeToggle.setAttribute('aria-pressed', String(on))
+  if (on) {
+    if (news) {
+      desk?.look()
+      if (desk && !still()) enter(desk.tree.node, { x: -16, duration: 200 })
+    }
+    if (byKey) desk?.tree.focus()
+  } else if (inside) tabs.get(activeTab).term.focus()
+}
+treeToggle.setAttribute('aria-pressed', String(treeShown()))
+treeToggle.addEventListener('click', () => toggleTree(false))
 const pasteButton = $('#terminal-paste')
 pasteButton.prepend(icon(ClipboardPaste))
 pasteButton.addEventListener('click', () => run(pasteHere))
+/* The size of the letters. The history is not drawn by the terminal, but looks the same. */
+const drawHistorySize = size => document.documentElement.style.setProperty('--terminal-size', size + 'px')
+drawHistorySize(terminalSize())
+const sizeNow = button(terminalSize(), () => changeTerminalSize(0))
+sizeNow.title = 'Back to the normal size (Ctrl+0)'
+$('#terminal-size').append(iconButton(Minus, 'Smaller letters (Ctrl+-)', () => changeTerminalSize(-1)), sizeNow,
+  iconButton(Plus, 'Larger letters (Ctrl++)', () => changeTerminalSize(1)))
+$('#terminal-size').addEventListener('mousedown', event => event.preventDefault()) // The keyboard stays with the terminal.
+onTerminalSize((size, was) => {
+  sizeNow.textContent = size
+  const current = tabs.get(activeTab)
+  const top = current?.history?.scrollTop
+  drawHistorySize(size)
+  if (top) current.history.scrollTop = top * size / was
+  for (const { term } of tabs.values()) term.options.fontSize = size
+  if (current) fitTerminal(current) // The others take their size when they are shown.
+})
 $('#terminal-view').addEventListener('keydown', event => {
   const tab = tabs.get(activeTab)
-  if (tab && clipboardKey(event, tab, pasteHere)) {
+  if (!tab) return
+  const inFiles = tab.desk.node.contains(event.target) && !tab.pane.contains(event.target)
+  if (deskKey(event, tab) || (!inFiles && (terminalSizeKey(event) || clipboardKey(event, tab, pasteHere)))) {
     // The browser and xterm would paste a second time.
     event.preventDefault()
     event.stopPropagation()
@@ -761,7 +828,8 @@ $('#terminal-view').addEventListener('keydown', event => {
 }, true)
 $('#terminal-view').addEventListener('keydown', event => {
   const tab = tabs.get(activeTab)
-  if (event.key === 'Escape' && tab?.history) {
+  if (tab?.desk.key(event)) event.preventDefault()
+  else if (event.key === 'Escape' && tab?.history && tab.pane.contains(event.target)) {
     event.preventDefault()
     closeHistory(tab)
   }
@@ -780,7 +848,8 @@ function drawTerminal() {
     select.append(element('span', 'terminal-tab-name', tab.name), element('span', 'terminal-tab-host', tab.host.label))
     const close = iconButton(X, 'Close ' + tab.name + ' terminal tab', () => closeTab(tab.id), 'terminal-tab-close')
     item.append(select, close)
-    tab.pane.hidden = tab.id !== activeTab
+    tab.desk.node.hidden = tab.id !== activeTab
+    tab.desk.watch(tab.id === activeTab && state.section === 'terminal')
     return item
   }))
   const current = tabs.get(activeTab)
@@ -788,7 +857,8 @@ function drawTerminal() {
   if (current) {
     rail.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     fitTerminal(current)
-    if (current.history) current.history.focus()
+    if (current.history && !current.desk.alone) current.history.focus()
+    else if (current.desk.alone) current.desk.focus()
     else current.term.focus()
   }
 }
@@ -796,9 +866,15 @@ function drawTerminal() {
 async function closeTab(id) {
   const tab = tabs.get(id)
   if (!tab) return
+  const free = await tab.desk.free(() => {
+    activeTab = id
+    show('terminal')
+  })
+  if (!free) return false
   await call('detach', { tab: id })
   tab.term.dispose()
-  tab.pane.remove()
+  roomChanged.unobserve(tab.pane)
+  tab.desk.close()
   tabs.delete(id)
   if (activeTab === id) activeTab = [...tabs.keys()].at(-1)
   if (!tabs.size && state.section === 'terminal') state.section = returnTo
@@ -808,7 +884,10 @@ async function closeTab(id) {
 api.terminal(frame => {
   const tab = tabs.get(frame.tab)
   if (!tab) return
-  if (frame.data) tab.term.write(frame.data)
+  if (frame.data) {
+    tab.term.write(frame.data)
+    tab.desk.heard()
+  }
   if (frame.error) message(frame.error, true)
   if (frame.closed) {
     tab.closed = true
@@ -817,7 +896,6 @@ api.terminal(frame => {
     tab.term.writeln('\r\nConnection closed. Open the session again to reconnect.')
   }
 })
-new ResizeObserver(() => { const current = tabs.get(activeTab); if (current) fitTerminal(current) }).observe($('#terminal-deck'))
 
 $('#terminal-back').append(icon(ArrowLeft))
 $('#terminal-back').addEventListener('click', () => show(returnTo))
@@ -834,6 +912,7 @@ document.addEventListener('keydown', event => {
 
 Object.assign(go, {
   show, startSession, download,
+  view: (host, files, index) => view(host, files, index, { download }),
   pair: () => dialog('#pair-dialog'),
   /** Pastes the tray and tells where to look for it, unless that is in view anyway. */
   async paste({ id, path }) {

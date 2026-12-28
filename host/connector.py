@@ -773,6 +773,46 @@ def line_end(data):
     return b"\r\n" if crlf else b"\n"
 
 
+CHANGED = "The file has changed on the computer. Copy your text and open it again."
+
+
+def editable(path):
+    """The file behind a path, which may be a link to it, and what is known of it."""
+    path = os.path.realpath(absolute(path))
+    info = os.stat(path)
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError("Only regular files can be shown.")
+    return path, info
+
+
+def save_over(path, info, fill):
+    """Puts what `fill` writes in the place of a file, unless that changed since `info`."""
+    # In one step where that is possible: a full disk or a lost connection leaves the old file.
+    at_once = info.st_nlink == 1 and info.st_uid == os.getuid() and os.access(os.path.dirname(path), os.W_OK)
+    fd, draft = tempfile.mkstemp(prefix=".saving-", dir=os.path.dirname(path) if at_once else None)
+    try:
+        with os.fdopen(fd, "w+b") as f:
+            fill(f)
+            f.flush()
+            if stamp(os.stat(path)) != stamp(info):
+                raise ValueError(CHANGED)
+            if at_once:
+                os.fsync(f.fileno())
+                shutil.copystat(path, draft)
+                os.utime(draft)
+                os.replace(draft, path)
+                draft = None
+            else:
+                f.seek(0)
+                with open(path, "r+b") as target:
+                    shutil.copyfileobj(f, target)
+                    target.truncate()
+        return stamp(os.stat(path))
+    finally:
+        if draft:
+            os.unlink(draft)
+
+
 def write_file(req, source):
     """Saves an edited text, unless the file changed since it was read."""
     size = req.get("size")
@@ -781,41 +821,46 @@ def write_file(req, source):
     text = source.read(size)
     if len(text) != size:
         raise ValueError("The text did not arrive in one piece. Save it again.")
-    path = os.path.realpath(absolute(req.get("path")))
-    draft = None
     try:
+        path, info = editable(req.get("path"))
         with open(path, "rb") as f:
-            info = os.fstat(f.fileno())
-            if not stat.S_ISREG(info.st_mode):
-                raise ValueError("Only regular files can be shown.")
             old = f.read((2 << 20) + 1)
         if line_end(old) == b"\r\n":  # The phone knows only one kind.
             text = text.replace(b"\n", b"\r\n")
         if text == old:  # Perhaps saved before, by a request whose answer was lost with the network.
             return dict(stamp=stamp(info))
         if stamp(info) != req.get("stamp"):
-            raise ValueError("The file has changed on the computer. Copy your text and open it again.")
-        if info.st_nlink == 1 and info.st_uid == os.getuid() and os.access(os.path.dirname(path), os.W_OK):
-            # In one step: a full disk or a lost connection leaves the old text.
-            fd, draft = tempfile.mkstemp(prefix=".saving-", dir=os.path.dirname(path))
-            with os.fdopen(fd, "wb") as f:
-                f.write(text)
-                f.flush()
-                os.fsync(f.fileno())
-            shutil.copystat(path, draft)
-            os.utime(draft)
-            os.replace(draft, path)
-            draft = None
-        else:
-            with open(path, "r+b") as f:
-                f.write(text)
-                f.truncate()
-        return dict(stamp=stamp(os.stat(path)))
+            raise ValueError(CHANGED)
+        return dict(stamp=save_over(path, info, lambda f: f.write(text)))
     except OSError:
         raise ValueError("The file could not be saved on the computer.") from None
-    finally:
-        if draft:
-            os.unlink(draft)
+
+
+def replace(req, source):
+    """Saves a file of any kind that was edited in Connector Desktop, unless it changed since it was read."""
+    size = req.get("size")
+    if type(size) is not int or not 0 <= size <= LARGEST:
+        raise ValueError("Files can be up to 200 MB.")
+
+    def fill(f):
+        left = size
+        while left and (data := source.read(min(left, 1 << 16))):
+            f.write(data)
+            left -= len(data)
+        f.seek(0)
+        if left or sha256(f) != req.get("sha256"):
+            raise ValueError("The file did not arrive in one piece. Send it again.")
+
+    try:
+        path, info = editable(req.get("path"))
+        if not os.access(path, os.W_OK):
+            raise ValueError("You may not change this.")
+        if stamp(info) != req.get("stamp"):
+            raise ValueError(CHANGED)
+        return dict(stamp=save_over(path, info, fill))
+    except OSError as err:
+        full = err.errno in (errno.ENOSPC, errno.EDQUOT)
+        raise ValueError("The disk is full." if full else "The file could not be saved on the computer.") from None
 
 
 def rename_new(old, new):
@@ -1125,13 +1170,15 @@ def digest(req):
 
 
 def fetch(req, sink):
-    """One line with the size, then the file from the offset on."""
+    """One line with the size, then the file from the offset on. `stamp` is there when it may be changed."""
     offset = req.get("offset", 0)
     with regular(req.get("path")) as f:
-        size = os.fstat(f.fileno()).st_size
+        info = os.fstat(f.fileno())
+        size = info.st_size
         if type(offset) is not int or not 0 <= offset <= size:
             raise ValueError("The file has changed. Start the copy again.")
-        sink.write(json.dumps(dict(file=dict(size=size))).encode() + b"\n")
+        about = dict(size=size, stamp=stamp(info) if os.access(req["path"], os.W_OK) else None)
+        sink.write(json.dumps(dict(file=about)).encode() + b"\n")
         f.seek(offset)
         left = size - offset
         while left and (data := f.read(min(left, 1 << 16))):
@@ -1565,6 +1612,8 @@ def handle(req):
         return put(req, sys.stdin.buffer)
     if action == "write":
         return write_file(req, sys.stdin.buffer)
+    if action == "replace":
+        return replace(req, sys.stdin.buffer)
     if action == "tree":
         return tree(req)
     if action == "digest":

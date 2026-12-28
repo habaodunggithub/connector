@@ -32,7 +32,10 @@ export const connections = {
       })
       child.stdout.on('end', () => left > 0 && output.end())
     }
-    return Duplex.from({ writable: child.stdin, readable: output })
+    const channel = Duplex.from({ writable: child.stdin, readable: output })
+    // A helper that is still writing when nobody reads any more ends, as it does behind sshd.
+    channel.once('close', () => { if (!child.stdout.readableEnded) child.kill() })
+    return channel
   },
 }
 

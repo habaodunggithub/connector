@@ -5,6 +5,8 @@ export { bytes } from './nodes.js'
 export const $ = (sel) => document.querySelector(sel)
 /** The paired computer: user, ip, host, port, home. Empty before pairing. */
 export const host = JSON.parse(Connector.config())
+/** This phone itself can be the machine that the app is about, too. */
+export const paired = !!(host.ip || host.here)
 export const icon = (i) => createElement(i).outerHTML
 export const esc = (s) =>
   String(s ?? '').replace(

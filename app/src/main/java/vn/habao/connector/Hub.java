@@ -38,6 +38,7 @@ final class Hub {
     private final Guests guests;
     private final Links links, carriers; // Copies travel on connections of their own, so that the page stays quick.
     private final Transfers transfers;
+    private final Viewing viewing;
     private final ExecutorService workers = Executors.newCachedThreadPool();
     private final ExecutorService door = Executors.newSingleThreadExecutor();
     private final ScheduledExecutorService clock = Executors.newSingleThreadScheduledExecutor();
@@ -66,6 +67,7 @@ final class Hub {
         serving.setReferenceCounted(false);
         copying.setReferenceCounted(false);
         transfers = new Transfers(new File(context.getFilesDir(), "transfers.json"), carriers, this::copiesChanged);
+        viewing = new Viewing(links);
         workers.execute(transfers::sweep);
         // Tailscale is a VPN to Android. Its address comes and goes with it.
         context.getSystemService(ConnectivityManager.class).registerNetworkCallback(new NetworkRequest.Builder()
@@ -83,7 +85,12 @@ final class Hub {
 
     /** The page hears `answer`, `transfers` and what happens while a machine is let in. Null when it is gone. */
     void show(BiConsumer<String, String> page) { this.page = page; }
-    void hide(BiConsumer<String, String> page) { if (this.page == page) this.page = null; }
+    void hide(BiConsumer<String, String> page) {
+        if (this.page != page) return;
+        this.page = null;
+        viewing.closeAll();
+    }
+    Viewing viewing() { return viewing; }
     private void tell(String type, Object value) {
         BiConsumer<String, String> now = page;
         if (now != null) now.accept(type, value.toString());
@@ -112,6 +119,11 @@ final class Hub {
         if (current.has("ip")) try { known.put(MainActivity.machineId(current), current); }
         catch (JSONException ignored) {}
         return known;
+    }
+    /** This phone in the shape of a paired machine. Without an address it is never kept among those. */
+    JSONObject here() {
+        return new JSONObject(java.util.Map.of("here", true, "platform", "android", "host", name(),
+                "home", Environment.getExternalStorageDirectory().toString()));
     }
     private JSONObject profile(String id) { return machines().optJSONObject(id); }
 
@@ -162,6 +174,10 @@ final class Hub {
             case "machines": return list();
             case "request": return ask(id, args.getJSONObject("body"));
             case "latency": return links.latency(id);
+            case "openFile": return viewing.open(id, args.getString("path"));
+            case "closeFile": viewing.close(args.getString("token")); break;
+            case "saveFile":
+                return viewing.save(args.getString("token"), Base64.getDecoder().decode(args.getString("data")), args.optBoolean("force"));
             case "remove":
                 JSONObject known = machines();
                 known.remove(id);
@@ -192,7 +208,7 @@ final class Hub {
     }
 
     /** Asks a machine, but not for ever: one that went to sleep in the middle never ends its answer. */
-    private JSONObject ask(String id, JSONObject body) throws IOException, JSONException {
+    JSONObject ask(String id, JSONObject body) throws IOException, JSONException {
         String op = body.getString("op");
         int patience = op.equals("moveItem") ? 300 : op.equals("databaseBackup") ? 130 : 20;
         Machines.Link link = links.open(id, body);

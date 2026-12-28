@@ -234,6 +234,8 @@ public class TransfersTest {
             if (e.getBoolean("directory") || e.getBoolean("link")) e.put("size", 0).put("modified", 0);
         }
         first.remove("free");
+        // Files of the phone can only be read, and so it says nothing about changing them.
+        if (first.has("file")) first.getJSONObject("file").remove("stamp");
         return sorted(first).replace(home.toString(), "~").replace("text/markdown", "application/octet-stream") + answer.substring(end);
     }
     private static String sorted(Object value) throws JSONException {

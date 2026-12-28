@@ -1,13 +1,14 @@
 // The folder panel, the same on the page of a machine and on the page of the network: where it is,
 // what is in it, and what can be done with that. Picked files go to the tray, or are dragged there.
-import { ArchiveRestore, ArrowUp, Check, ChevronRight, ClipboardPaste, Copy, Download, Ellipsis, File, Folder, FolderInput, FolderPlus,
-  House, Pencil, Play, Scissors, Send, SquareTerminal, Trash2, Upload, X } from 'lucide'
+import { ArchiveRestore, ArrowUp, Check, ChevronRight, ClipboardPaste, Copy, Download, Ellipsis, Eye, File, Folder, FolderInput, FolderPlus,
+  House, Pencil, Play, Scissors, Send, SquareTerminal, Star, Trash2, Upload, X } from 'lucide'
 import { call, changeDialog, message, onMenu, openSheet, remedy, touch, withKey } from 'shell'
 import { t } from './i18n.js'
 import { svg } from './model.js'
-import { enter, hop, keyed, redraw, still } from './motion.js'
+import { enter, hop, keyed, rearrange, still } from './motion.js'
 import { box, element, icon } from './nodes.js'
 import { button, clean, count, go, hasTerminals, iconButton, itemRow, leave, machine, named, pickMachine, request, run, size, state } from './parts.js'
+import { isPinned, movePins, namedPins, onPins, putBack, togglePin } from './pins.js'
 import { inTray, landed, on, send, setTray, tray } from './tray.js'
 
 const PAGE = 100  // files the helper sends at a time
@@ -72,6 +73,88 @@ export function dropZone(node, takes, action) {
   })
 }
 
+/* What can be done with files, here and in the folder tree beside a terminal. `refresh(host, folder)` reads a
+   folder again, `moved(from, to)` hears where an item is now; without `to` it is in the trash, or in
+   a place that only the machine knows. */
+
+const itemPath = (folder, name) => folder.replace(/\/$/, '') + '/' + name
+
+async function modify(host, item, op, fields, to, done, { refresh, moved }) {
+  await request(host.id, op, { path: item.path, ...fields })
+  movePins(host.id, item.path, to)
+  moved?.(item.path, to)
+  await refresh(host, item.folder)
+  message(done)
+}
+
+async function discard(host, items, { refresh, moved }) {
+  const gone = []
+  const pins = []
+  try {
+    for (const { path } of items) {
+      gone.push((await request(host.id, 'trash', { path })).trashed)
+      pins.push(...movePins(host.id, path))
+      moved?.(path)
+    }
+  } finally {
+    const what = items.length === 1 ? items[0].name : count(gone.length, 'item')
+    if (gone.length) trashed.set(host.id, { name: what, paths: gone, pins })
+    await refresh(host, items[0].folder)
+    if (gone.length) message(t('Moved to trash: {name}', { name: what }))
+  }
+}
+
+export const askTrash = (host, items, told) => changeDialog(t('Move to trash?'),
+  t('{name} on {machine}', { name: named(items), machine: host.label }), t('Move to trash'),
+  () => discard(host, items, told), undefined, true)
+
+export const askName = (host, item, told) => changeDialog(t('Rename item'), item.name, t('Save name'),
+  name => modify(host, item, 'renameItem', { name }, itemPath(item.folder, name), t('Renamed'), told), { label: t('Name'), value: item.name })
+
+export function askFolder(host, path, hidden, refresh) {
+  changeDialog(t('New folder'), host.label + ' · ' + path, t('Create folder'), async name => {
+    await request(host.id, 'mkdir', { path, name, hidden })
+    await refresh(host, path)
+    message(t('Folder created'))
+  }, { label: t('Folder name') })
+}
+
+/** The row that pins a folder, or takes its pin away. */
+export const pinRow = (host, path) => leave(Star, t(isPinned(host.id, path) ? 'Unpin' : 'Pin folder'), () => togglePin(host.id, path),
+  isPinned(host.id, path) ? 'pinned' : '')
+
+/**
+ * The sheet of one item ({ from, path, folder, name, directory, size }). `open()` shows it, `take(cut)` puts
+ * it in the tray, and `more` are rows of the one who asks.
+ */
+export function itemMenu(host, item, { open, take, more = [], sessions, ...told }) {
+  const { path, folder, name, directory } = item
+  const others = state.machines.filter(other => other.id !== host.id)
+  const readable = !directory && go.view
+  openSheet(name, host.label + ' · ' + folder,
+    directory && leave(Folder, t('Open folder'), open, 'strong'),
+    readable && leave(Eye, t('Open'), open, 'strong'),
+    ...more,
+    directory && pinRow(host, path),
+    !directory && !(touch && host.here) && leave(Download, t(touch ? 'Save on this phone' : 'Download'), () => go.download(host, path), readable ? '' : 'strong'),
+    sessions && directory && hasTerminals(host) && leave(Play, t('Start a session here'), () => go.startSession(host, path)),
+    leave(Copy, t('Copy'), () => take(false)),
+    leave(Scissors, t('Cut'), () => take(true)),
+    others.length > 0 && itemRow(Send, t('Send to another machine'), () => pickMachine(t('Send to'), t('{name} · to the home folder', { name }), others, async to => {
+      await send([item], to.id, await homeOf(to))
+      message(t('Sending {name} to {machine}', { name, machine: to.label }))
+    })),
+    directory && others.length > 0 && itemRow(ArchiveRestore, t('Back up to another machine'), () => pickMachine(t('Keep backups on'),
+      t('Each backup is a copy of its own. It is made when you ask for it, on the network page.'), others, async to => {
+        await call('addBackup', { from: host.id, to: to.id, path, name })
+        message(t('{name} is on the list of backups now', { name }))
+      })),
+    itemRow(Pencil, t('Rename'), () => askName(host, item, told)),
+    itemRow(FolderInput, t('Move'), () => changeDialog(t('Move item'), t('{name} on {machine}', { name, machine: host.label }), t('Move item'),
+      to => modify(host, item, 'moveItem', { to }, to.startsWith('/') ? itemPath(to, name) : undefined, t('Moved'), told), { label: t('Destination folder'), value: folder })),
+    itemRow(Trash2, t('Move to the trash'), () => askTrash(host, [item], told), '', 'red'))
+}
+
 /* The panel */
 
 /**
@@ -116,7 +199,7 @@ export function createFolder({ sessions = false, trayNode = () => null, onMove =
       const back = places.get(host.id)?.path && button(t('Home folder'), () => open('~'), 'outline')
       info = undefined
       drawnPlace = ''
-      node.replaceChildren(element('p', 'none', clean(error.message)), box('div', 'pager', remedy(error, host) || button(t('Try again'), load, 'outline'), back))
+      node.replaceChildren(...pinLine(), element('p', 'none', clean(error.message)), box('div', 'pager', remedy(error, host) || button(t('Try again'), load, 'outline'), back))
       onMove()
     } finally {
       if (mine === asked) node.removeAttribute('aria-busy')
@@ -144,66 +227,26 @@ export function createFolder({ sessions = false, trayNode = () => null, onMove =
     message(t(cut ? 'Cut {name}. Open the folder it should go to and paste.' : 'Copied {name}. Open the folder it should go to and paste.', { name: named(items) }))
   }
 
-  async function modify(host, folder, file, op, fields, done) {
-    await request(host.id, op, { path: file.path, ...fields })
-    await refresh(host, folder)
-    message(done)
+  /** Shows a file, with the others of the folder next to it. Only an app that has readers can do this. */
+  function look(file) {
+    const files = info.entries.filter(other => !other.directory)
+    return go.view(shown, files.map(other => ({ name: other.name, size: other.size, path: pathOf(other) })), files.indexOf(file))
   }
-
-  async function discard(host, folder, items) {
-    const gone = []
-    try {
-      for (const { path } of items) gone.push((await request(host.id, 'trash', { path })).trashed)
-    } finally {
-      const what = items.length === 1 ? items[0].name : count(gone.length, 'item')
-      if (gone.length) trashed.set(host.id, { name: what, paths: gone })
-      picked.clear()
-      await refresh(host, folder)
-      if (gone.length) message(t('Moved to trash: {name}', { name: what }))
-    }
-  }
-
-  const askTrash = (host, items) => changeDialog(t('Move to trash?'),
-    t('{name} on {machine}', { name: named(items), machine: host.label }), t('Move to trash'),
-    () => discard(host, parentOf(items[0].path), items), undefined, true)
 
   function manage(file) {
     const host = shown
-    const folder = info.path
     const [item] = asItems([file.name])
-    const others = state.machines.filter(other => other.id !== host.id)
-    const fly = cut => { closed = performance.now(); take([file.name], cut) }
-    openSheet(file.name, host.label + ' · ' + folder,
-      file.directory && leave(Folder, t('Open folder'), () => open(item.path), 'strong'),
-      !file.directory && !(touch && host.here) && leave(Download, t(touch ? 'Save on this phone' : 'Download'), () => go.download(host, item.path), 'strong'),
-      sessions && file.directory && hasTerminals(host) && leave(Play, t('Start a session here'), () => go.startSession(host, item.path)),
-      leave(Copy, t('Copy'), () => fly(false)),
-      leave(Scissors, t('Cut'), () => fly(true)),
-      others.length > 0 && itemRow(Send, t('Send to another machine'), () => pickMachine(t('Send to'), t('{name} · to the home folder', { name: file.name }), others, async to => {
-        await send([item], to.id, await homeOf(to))
-        message(t('Sending {name} to {machine}', { name: file.name, machine: to.label }))
-      })),
-      file.directory && others.length > 0 && itemRow(ArchiveRestore, t('Back up to another machine'), () => pickMachine(t('Keep backups on'),
-        t('Each backup is a copy of its own. It is made when you ask for it, on the network page.'), others, async to => {
-          await call('addBackup', { from: host.id, to: to.id, path: item.path, name: file.name })
-          message(t('{name} is on the list of backups now', { name: file.name }))
-        })),
-      itemRow(Pencil, t('Rename'), () => changeDialog(t('Rename item'), file.name, t('Save name'),
-        name => modify(host, folder, item, 'renameItem', { name }, t('Renamed')), { label: t('Name'), value: file.name })),
-      itemRow(FolderInput, t('Move'), () => changeDialog(t('Move item'), t('{name} on {machine}', { name: file.name, machine: host.label }), t('Move item'),
-        to => modify(host, folder, item, 'moveItem', { to }, t('Moved')), { label: t('Destination folder'), value: folder })),
-      itemRow(Trash2, t('Move to the trash'), () => askTrash(host, [item]), '', 'red'))
+    itemMenu(host, item, {
+      sessions, refresh, moved: () => picked.delete(file.name),
+      open: () => (file.directory ? open(item.path) : go.view && look(file)),
+      take(cut) {
+        closed = performance.now()
+        take([file.name], cut)
+      },
+    })
   }
 
-  function newFolder() {
-    const host = shown
-    const { path, hidden } = info
-    changeDialog(t('New folder'), host.label + ' · ' + path, t('Create folder'), async name => {
-      await request(host.id, 'mkdir', { path, name, hidden })
-      await refresh(host, path)
-      message(t('Folder created'))
-    }, { label: t('Folder name') })
-  }
+  const newFolder = () => askFolder(shown, info.path, info.hidden, refresh)
 
   async function upload() {
     const host = shown
@@ -226,6 +269,7 @@ export function createFolder({ sessions = false, trayNode = () => null, onMove =
     const { path, hidden } = info
     openSheet(t('This folder'), path,
       sessions && hasTerminals(host) && leave(SquareTerminal, t('Start a session here'), () => go.startSession(host, path), 'strong'),
+      pinRow(host, path),
       itemRow(FolderPlus, t('New folder'), newFolder),
       !touch && leave(Upload, t('Upload files here'), upload),
       leave(File, t(hidden ? 'Hide dotfiles' : 'Show dotfiles'), () => open(path, 0, !hidden)),
@@ -245,7 +289,7 @@ export function createFolder({ sessions = false, trayNode = () => null, onMove =
         box('div', 'grow', element('h2', 'clip', t('{name} selected', { name: count(names.length, 'item') })), element('small', '', shown.label)),
         iconButton(Copy, withKey(t('Copy'), 'Ctrl+C'), () => take(names, false)),
         iconButton(Scissors, withKey(t('Cut'), 'Ctrl+X'), () => take(names, true)),
-        iconButton(Trash2, t('Move to the trash'), () => askTrash(shown, asItems(names))))
+        iconButton(Trash2, t('Move to the trash'), () => askTrash(shown, asItems(names), { refresh, moved: () => picked.clear() })))
     }
     const host = shown
     const { path } = info
@@ -257,6 +301,7 @@ export function createFolder({ sessions = false, trayNode = () => null, onMove =
       undo = button(t('Undo trash'), async () => {
         for (const path of gone.paths) await request(host.id, 'untrash', { path })
         if (trashed.get(host.id) === gone) trashed.delete(host.id)
+        putBack(host.id, gone.pins)
         await load()
         message(t('It is back'))
       }, 'chip')
@@ -270,10 +315,31 @@ export function createFolder({ sessions = false, trayNode = () => null, onMove =
       undo,
       touch ? null : !sessions || tray.length ? put : null, // The bar of the tray has this button, too.
       sessions && hasTerminals(host) ? iconButton(SquareTerminal, t('Start a session here'), () => go.startSession(host, path)) : null,
+      touch ? null : iconButton(Star, t(isPinned(host.id, path) ? 'Unpin' : 'Pin folder'), () => togglePin(host.id, path), 'circle spare' + (isPinned(host.id, path) ? ' pinned' : '')),
       iconButton(House, t('Home folder'), () => open('~')),
       sessions ? null : iconButton(FolderPlus, t('New folder'), newFolder, 'circle spare'),
       touch ? null : iconButton(Upload, t('Upload files here'), upload, 'circle spare'),
       iconButton(Ellipsis, t('Folder actions'), menu))
+  }
+
+  /** The pinned folders, one press away. Also there when a folder cannot be read: it may be a pin that is gone. */
+  function pinLine() {
+    const pins = namedPins(shown.id)
+    if (!pins.length) return []
+    const host = shown
+    const line = box('nav', 'pins', ...pins.map(({ path, name }) => {
+      const chip = button('', () => open(path), 'chip')
+      chip.append(icon(Star), element('span', 'clip', name))
+      chip.title = path
+      if (path === info?.path) {
+        chip.classList.add('on')
+        chip.setAttribute('aria-current', 'true')
+      }
+      onMenu(chip, () => openSheet(name, host.label + ' · ' + path, leave(Folder, t('Open folder'), () => open(path), 'strong'), pinRow(host, path)))
+      return chip
+    }))
+    line.setAttribute('aria-label', t('Pinned folders'))
+    return [line]
   }
 
   function crumbs() {
@@ -305,6 +371,7 @@ export function createFolder({ sessions = false, trayNode = () => null, onMove =
     const entry = button('', event => {
       if (event.ctrlKey || picked.size || event.target.closest('.pick')) toggle(file)
       else if (file.directory) return open(path)
+      else if (go.view) return look(file)
       else manage(file)
     }, file.directory ? 'entry' : 'entry file')
     entry.append(pick, element('span', 'grow', file.name))
@@ -350,17 +417,23 @@ export function createFolder({ sessions = false, trayNode = () => null, onMove =
     // In the same folder rows glide; another folder comes in from the side it lies on.
     if (place === drawnPlace) {
       const scrolled = node.querySelector('.entries')?.scrollTop || 0
-      redraw(node, [headLine(), crumbs(), list])
-      list.scrollTop = scrolled
-      return
+      // Scrolled back before the rows are measured, or each would glide by as much as the list was scrolled.
+      return rearrange(node, () => {
+        node.replaceChildren(headLine(), ...pinLine(), crumbs(), list)
+        list.scrollTop = scrolled
+      })
     }
     const was = drawnPlace.replace(/:\d+$/, '')
     const now = shown.id + info.path
     const within = (inner, outer) => inner.startsWith(outer.replace(/\/$/, '') + '/') && inner !== outer
     const x = !was ? 0 : within(now, was) ? 22 : within(was, now) ? -22 : 0
     drawnPlace = place
-    node.replaceChildren(headLine(), crumbs(), list)
-    if (!still()) lines.slice(0, 14).forEach((line, i) => enter(line, { x, y: x ? 0 : 10, delay: i * 16, duration: 220 }))
+    node.replaceChildren(headLine(), ...pinLine(), crumbs(), list)
+    if (still() || !lines.length) return
+    // Every row comes in. The wave runs over the rows in sight, faster when there are many; those below arrive with its end.
+    const sight = Math.ceil(Math.min(list.clientHeight, innerHeight) / (lines[0].offsetHeight || 38))
+    const step = Math.min(16, 320 / sight)
+    lines.forEach((line, i) => enter(line, { x, y: x ? 0 : 10, delay: Math.min(i, sight) * step, duration: 220 }))
   }
 
   /** Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+A and Escape. True when the key was meant for files. */
@@ -378,6 +451,7 @@ export function createFolder({ sessions = false, trayNode = () => null, onMove =
     return true
   }
 
+  onPins(id => { if (node.isConnected && shown?.id === id) info ? draw() : run(load) })
   on('tray', () => { if (node.isConnected) draw() })
   on('arrived', item => {
     if (!node.isConnected || !info) return

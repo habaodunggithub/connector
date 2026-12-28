@@ -7,6 +7,7 @@ import {
   DoorOpen,
   Ellipsis,
   ExternalLink,
+  Folder,
   Globe,
   HardDriveDownload,
   Laptop,
@@ -24,6 +25,7 @@ import {
 import logo from './logo.webp'
 import { active, btn, bytes, elapsed, esc, host, icon, news, options, row, when, windows } from './dom.js'
 import { t } from './i18n.js'
+import { hasTerminals } from './parts.js'
 import { loadCurve } from './load-curve.js'
 
 export const peerOf = (net) => net?.peers.find((p) => p.current)
@@ -47,7 +49,7 @@ function hero(net, system) {
   const route = routeName(peerOf(net))
   const load = system?.load
   return `<button class="hero aura sea" data-act="${system ? 'machine' : 'link'}" aria-label="${system ? t('Parts and programs of the computer') : t('Connection details')}">
-    <span class="between"><span class="live">${status('ready')}</span>${route ? `<span class="tag">${esc(route)}</span>` : ''}</span>
+    <span class="between"><span class="live">${host.here ? t('This phone') : status('ready')}</span>${route ? `<span class="tag">${esc(route)}</span>` : ''}</span>
     ${load ? `<span class="reading"><span>${t('CPU load')}</span><b class="dot">${load[0]}<small>%</small></b></span>${loadCurve(load, ([c, b, a]) => t('Average CPU load: {a}% over 15 minutes, {b}% over 5, {c}% over 1', { a, b, c }))}` : ''}
     ${system ? `<dl>${stat(t('Memory'), system.memory, true)}${stat(t('Disk'), system.disk, true)}${stat(t('Battery'), system.battery, false, system.charging ? ' ⚡︎' : '')}</dl>` : `<span class="quiet">${esc(host.user)}@${esc(host.ip)}</span>`}
   </button>`
@@ -55,8 +57,8 @@ function hero(net, system) {
 
 export function offline(state, error) {
   return `<section class="hero aura ${state === 'error' ? 'ember' : 'mist'} ${state === 'loading' ? 'breathe' : ''}">
-    <h2>${status(state)}</h2>
-    <p>${esc(error || (state === 'off' ? t('Your sessions keep running on the computer.') : t('Looking for the computer through Tailscale.')))}</p>
+    <h2>${host.here ? t('This phone') : status(state)}</h2>
+    <p>${esc(error || (host.here ? '' : state === 'off' ? t('Your sessions keep running on the computer.') : t('Looking for the computer through Tailscale.')))}</p>
     ${state === 'loading' ? '' : `<div class="between">${btn('refresh', Plug, t('Reconnect'), 'solid')}${btn('tailscale', ExternalLink, 'Tailscale', 'outline')}</div>`}
   </section>`
 }
@@ -81,11 +83,14 @@ function sessionBlob(s, now) {
 }
 
 export function home({ state, error, sessions, net, system, now }) {
-  return `<header class="hello"><img class="logo" src="${logo}" alt="" /><div class="grow"><span>${esc(host.user)}</span><h1 class="clip">${esc(net?.host || host.host)}</h1></div>
+  return `<header class="hello"><img class="logo" src="${logo}" alt="" /><div class="grow"><span>${esc(hasTerminals(host) ? host.user : 'Android')}</span><h1 class="clip">${esc(net?.host || host.host)}</h1></div>
     ${btn('network', Network, '', 'circle', t('My network'))}
     ${btn('link', Settings2, '', 'circle', t('Connection and settings'))}</header>
     ${
-      state === 'ready'
+      state === 'ready' && !hasTerminals(host)
+        ? `${hero(net, system)}<section class="panel">${row('folders', Folder, t('Folders'))}${host.here ? row('share', DoorOpen, t('Let other machines in')) : ''}</section>
+          <p class="none">${t('A phone has files, but no terminals. Choose a computer in My network to see its sessions.')}</p>`
+        : state === 'ready'
         ? `${hero(net, system)}<section class="grid" aria-label="${t('tmux sessions')}">${sessions.map((s) => sessionBlob(s, now)).join('')}
           <button class="blob add ${sessions.length ? '' : 'wide'}" data-act="create" aria-label="${t('New session')}">${icon(Plus)}${sessions.length ? '' : `<span>${t('Start your first session')}</span>`}</button></section>
           <button class="web aura dusk" data-act="ports">${icon(Globe)}<span class="grow">${t('Localhost ports')}</span>${icon(ChevronRight)}</button>`
@@ -102,7 +107,7 @@ function connection(net) {
     `<div class="node"><i>${icon(i)}</i><b class="clip">${esc(name)}</b><small>${esc(ip)}</small></div>`
   return `<section class="hero aura dusk">
     <span class="between"><span class="live">${status('ready')}</span>${routeName(p) ? `<span class="tag">${esc(routeName(p))}</span>` : ''}</span>
-    <div class="wire">${node(Smartphone, p?.name || t('Phone'), p?.ip || '—')}${node(Laptop, net.host, net.ip || host.ip)}</div>
+    <div class="wire">${node(Smartphone, p?.name || t('Phone'), p?.ip || '—')}${node(hasTerminals(host) ? Laptop : Smartphone, net.host, net.ip || host.ip)}</div>
     ${p ? `<div class="between flow"><span>${t('Computer sent')} <b>${bytes(p.tx)}</b></span><span>${t('Received')} <b>${bytes(p.rx)}</b></span></div>` : ''}
   </section>`
 }
@@ -135,7 +140,7 @@ export function link({ state, error, net }) {
   const canLock = Connector.canLock?.() ?? true
   const ready = state === 'ready'
   return `<header class="bar">${btn('home', ArrowLeft, '', 'circle', t('Back'))}<h1>${t('Settings')}</h1>${btn('refresh', RefreshCw, '', 'circle', t('Refresh'))}</header>
-    ${ready ? connection(net) : offline(state, error)}
+    ${!ready ? offline(state, error) : host.here ? '' : connection(net)}
     ${ready ? net.health.map((h) => `<p class="warning">${esc(h.includes('MagicDNS') ? t('MagicDNS on the computer may not work. Connector uses the Tailscale address itself, so it is not affected.') : t(h))}</p>`).join('') : ''}
     ${choice(t('Appearance'), 'theme', options.theme, [
       ['light', t('Light')],
@@ -149,9 +154,9 @@ export function link({ state, error, net }) {
     ])}
     ${canLock ? '' : `<p class="warning">${t('Set a screen lock on this phone first. Without one, anyone who holds it can use the computer.')}</p>`}
     ${ready ? devices(net) : ''}
-    <h3>${t('Computer')}</h3>
-    <section class="panel">${fact('SSH', `${host.user}@${host.ip}:${host.port}`)}${fact(t('Login key'), 'Android Keystore')}${fact(t('Host key'), 'ECDSA P-256')}${ready ? row('databasePage', Database, t('Database')) : ''}</section>
-    <section class="panel">${row('share', DoorOpen, t('Let other machines in'))}${row('tailscale', ExternalLink, t('Open Tailscale'))}${row('termux', SquareTerminal, t('Open Termux'))}${ready ? row('disconnect', Unplug, t('Disconnect'), t('Sessions keep running')) : ''}${row('forget', Trash2, t('Forget this computer'), '', 'red')}</section>`
+    ${host.here ? '' : `<h3>${hasTerminals(host) ? t('Computer') : t('Phone')}</h3>
+    <section class="panel">${fact('SSH', `${host.user}@${host.ip}:${host.port}`)}${fact(t('Login key'), 'Android Keystore')}${fact(t('Host key'), 'ECDSA P-256')}${ready && hasTerminals(host) ? row('databasePage', Database, t('Database')) : ''}</section>`}
+    <section class="panel">${row('share', DoorOpen, t('Let other machines in'))}${row('tailscale', ExternalLink, t('Open Tailscale'))}${row('termux', SquareTerminal, t('Open Termux'))}${ready && !host.here ? row('disconnect', Unplug, t('Disconnect'), hasTerminals(host) ? t('Sessions keep running') : '') : ''}${host.here ? '' : row('forget', Trash2, hasTerminals(host) ? t('Forget this computer') : t('Forget this machine'), '', 'red')}</section>`
 }
 
 export function databasePage({ state, error, data, localPort, backup, pending, problem }) {

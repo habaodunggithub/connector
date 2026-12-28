@@ -6,7 +6,10 @@ const { Readable, Transform } = require('node:stream')
 const { pipeline } = require('node:stream/promises')
 const { request, response } = require('./connection.cjs')
 
-/** The bytes of a file from `offset` on, after the line that says how long the whole of it is. */
+/**
+ * The bytes of a file from `offset` on, after the line that says how long the whole of it is. `stamp` names
+ * this state of the file: null when it may not be changed, undefined from a helper that cannot save it.
+ */
 async function fetchFrom(connections, host, path, offset) {
   const channel = await connections.open(host, { op: 'fetch', path, offset })
   channel.end()
@@ -29,7 +32,9 @@ async function fetchFrom(connections, host, path, offset) {
         channel.destroy()
       }
     }
-    return { size: answer.file.size, stream: Readable.from(body()) }
+    const stream = Readable.from(body())
+    stream.once('close', () => channel.destroy()) // Also when nobody read any of it.
+    return { size: answer.file.size, stamp: answer.file.stamp, stream }
   }
 }
 
@@ -155,4 +160,4 @@ async function carry(connections, from, to, { path, folder, as, cut = false, id 
 /** Gives up on a copy that failed, and removes what had arrived of it. */
 const discard = (connections, to, folder, id) => request(connections, to, { op: 'discard', directory: folder, id })
 
-module.exports = { copy, discard }
+module.exports = { abortable, copy, current, discard, fetchFrom, send }

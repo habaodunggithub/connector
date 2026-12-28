@@ -49,7 +49,7 @@ const tree = {
   '/': ['etc/', 'home/', 'usr/'],
   '/home': ['test/'],
   [HOME]: ['.config/', 'Code/', 'Documents/', 'notes.md'],
-  [CODE]: ['Connector/', 'model-training/', 'website/', 'README.md'],
+  [CODE]: ['Connector/', 'model-training/', 'website/', 'README.md', 'table.csv'],
   [CODE + '/Connector']: ['app/', 'docs/', 'host/', 'ui/', 'README.md', 'package.json', 'shot.png'],
   [CODE + '/Connector/app']: ['src/', 'build.gradle'],
 }
@@ -57,8 +57,10 @@ const tree = {
 const unpaired = () => (window.name ? window.name === 'new' : location.hash === '#new')
 const laptop = { host: net.host, user: 'test', ip: net.ip, port: 22, home: HOME }
 const homeServer = { host: 'home-server', user: 'test', ip: '100.64.0.5', port: 8022, home: HOME }
-const profiles = { '100.64.0.1:22': laptop, '100.64.0.5:8022': homeServer }
-const profile = () => window.name === 'home-server' ? homeServer : laptop
+const thisPhone = { host: 'Redmi A5', platform: 'android', here: true, home: '/storage/emulated/0' }
+const tablet = { host: 'tablet', user: 'connector', ip: '100.64.0.3', port: 8823, platform: 'android', home: '/storage/emulated/0' }
+const profiles = { here: thisPhone, '100.64.0.1:22': laptop, '100.64.0.5:8022': homeServer, '100.64.0.3:8823': tablet }
+const profile = () => Object.values(profiles).find((item) => item.host === window.name) || laptop
 const event = (name, value = '', wait = 120) => setTimeout(() => window.receive(name, value), wait)
 const reply = (value) => event('result', JSON.stringify(value))
 function browse({ path, hidden = false, query = '' }) {
@@ -76,7 +78,34 @@ function browse({ path, hidden = false, query = '' }) {
   const folders = entries.filter((e) => e.directory).length
   return { path, entries, folders, files: entries.length - folders, offset: 0, hidden, query }
 }
-const texts = {}
+/* What the files hold. An open file has its path for a token, and is short enough to come with the answer. */
+const texts = {
+  [HOME + '/notes.md']: `# Notes
+
+Sample text with **bold**, \`code\` and a [link](https://example.org).
+
+- [x] Read files on the phone
+- [ ] Write some
+
+| Name | Size |
+| :-- | --: |
+| ui | 48 |
+| host | 5 |
+
+\`\`\`mermaid
+flowchart TD
+  A[Phone] -->|SSH| B{Computer}
+  B --> C[tmux]
+  B --> D[Files]
+\`\`\`
+`,
+  [CODE + '/table.csv']: 'name,size,note\nui,48,"shared, both apps"\nhost,5,\n',
+}
+const encoded = (text) => btoa(Array.from(new TextEncoder().encode(text), (b) => String.fromCharCode(b)).join(''))
+const opened = (path, host) => {
+  const text = texts[path] ?? 'Sample text of ' + path + '\n'
+  return { token: path, url: 'open' + path, size: new TextEncoder().encode(text).length, head: encoded(text), ...(host.platform === 'android' ? {} : { stamp: 's1' }) }
+}
 /** Renames an item of the tree, removes it (to = null) or adds it (from = null). */
 function put(from, to) {
   const split = (p) => [p.slice(0, p.lastIndexOf('/')) || '/', p.split('/').pop()]
@@ -205,6 +234,12 @@ function hub(op, args) {
     case 'emptyTrash': return Object.assign(sharing, { trash: 0 })
     case 'letIn': event('guestCode', '100.64.0.2:41234/BCGH-KLMN-PQTV-3479'); return false
     case 'request': return ask(host, args.body)
+    case 'openFile': return opened(args.path, host)
+    case 'closeFile': return
+    case 'saveFile':
+      if (window.changed && !args.force) return { changed: true }
+      texts[args.token] = new TextDecoder().decode(Uint8Array.from(atob(args.data), (c) => c.charCodeAt(0)))
+      return { stamp: 's2', size: atob(args.data).length }
   }
 }
 function ask(host, r) {
@@ -252,9 +287,14 @@ const api = {
   note: (name) => (native ? native.note(name) : sessionStorage.getItem('note-' + name) || ''),
   keepNote: (name, text) => (native ? native.keepNote(name, text) : sessionStorage.setItem('note-' + name, text)),
   canLock: () => true,
+  use(id) {
+    if (!profiles[id]) return 'This machine is no longer paired.'
+    ;(window.used ??= []).push(id)
+    window.name = profiles[id].host
+    return ''
+  },
   cancelPairing: () => window.pairing?.({ error: 'The computer stopped pairing. Run connector pair again.' }),
   folders: () => JSON.stringify([CODE]),
-  saveFolders() {},
   // Like the Android side: one request at a time, answered in order.
   request(raw) {
     const r = JSON.parse(raw)
@@ -282,10 +322,9 @@ const api = {
       window.name = 'new'
       return reply({})
     }
-    if (r.op === 'switchMachine') {
-      if (!profiles[r.id]) return reply({ error: 'This machine is no longer paired.' })
-      window.name = profiles[r.id].host
-      return reply({})
+    if (profile().here) {
+      try { return reply(r.op === 'status' ? { sessions: [], net: { ...net, host: NAME, ip: '100.64.0.2', peers: [] }, system: { now, memory: 61, disk: 40, battery: 64, charging: false } } : ask(network()[0], r)) }
+      catch (error) { return reply({ error: error.message }) }
     }
     const select = (i) => s.windows.forEach((v, k) => (v.active = k === i))
     switch (r.op) {
@@ -325,11 +364,6 @@ const api = {
         tree[r.path].unshift(r.name + '/')
         tree[r.path + '/' + r.name] = []
         return reply({ directory: browse({ path: r.path + '/' + r.name }) })
-      case 'read':
-        return reply({ file: { text: texts[r.path] ?? '# Notes\n\nSample text of ' + r.path, truncated: false, stamp: 's1' } })
-      case 'write':
-        texts[r.path] = r.text
-        return reply(window.changed ? { error: 'The file has changed on the computer. Copy your text and open it again.' } : { stamp: 's2' })
       case 'renameItem':
         return reply(put(r.path, r.path.replace(/[^/]+$/, r.name)))
       case 'moveItem':

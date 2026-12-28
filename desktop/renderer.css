@@ -3,6 +3,8 @@
 @import '@fontsource/fira-code/400.css';
 @import '../ui/network.css';
 @import '../ui/panels.css';
+@import '../ui/reading/viewer.css';
+@import './desk.css';
 
 /* Softer glass than on the phone: a wide edge that melts into the page, and a veil of mist inside.
    The blur is large and the spread small, so the haze bleeds far without covering the words. */
@@ -138,6 +140,8 @@ dialog { --light: var(--press); }
 .side .segment { flex: none; padding: 3px; }
 .side .segment button { min-height: 28px; padding: 0 12px; font-size: 12px; }
 .board .side .use { min-height: 36px; padding: 1px 12px 5px; }
+/* A long list scrolls under its title. It must not follow a line that changes places, so nothing anchors it. */
+.side :is(.programs, .ports) > .entries { max-height: 286px; margin-top: 0; padding-top: 4px; overflow: hidden auto; overflow-anchor: none; scrollbar-width: thin; scrollbar-color: #ffffff59 transparent; }
 #item-actions { max-height: min(560px, 62dvh); overflow: hidden auto; scrollbar-width: none; }
 /* On a laptop screen the page does not scroll: each part scrolls inside itself when it has to. */
 @media (min-width: 1180px) and (min-height: 720px) {
@@ -153,9 +157,12 @@ dialog { --light: var(--press); }
   .column > .grid > * { pointer-events: auto; }
   .folder { display: flex; flex: 1; flex-direction: column; min-height: 150px; }
   .folder > * { flex: none; }
-  .folder > .entries { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #ffffff59 transparent; }
+  .folder > .entries { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: #ffffff59 transparent; }
   .side > * { flex: none; }
-  .side > .ports { flex: 1 1 0; min-height: 110px; overflow: auto; scrollbar-width: thin; scrollbar-color: #ffffff59 transparent; }
+  .side > :is(.programs, .ports) { display: flex; flex: 1 1 0; flex-direction: column; min-height: 110px; }
+  .side > .programs { flex-grow: 1.4; }
+  .side > :is(.programs, .ports) > * { flex: none; }
+  .side > :is(.programs, .ports) > .entries { flex: 0 1 auto; min-height: 0; max-height: none; }
 }
 
 /* A lower screen: the same things, set closer. */
@@ -167,7 +174,6 @@ dialog { --light: var(--press); }
   .machine .threads { height: 22px; margin: 5px 0 3px; }
   .machine .meter { margin: 2px 0 4px; }
   .machine .trace { height: 40px; }
-  .programs .line:nth-child(n+6) { display: none; }
 }
 
 @media (max-width: 1179px) {
@@ -308,9 +314,15 @@ dialog { transition: translate .22s cubic-bezier(.2, .85, .25, 1), opacity .18s,
 .terminal-tab-close { width: 40px; flex: none; margin-right: 6px; }
 .terminal-tab-close svg { width: 15px; height: 15px; }
 .terminal-toolbar :is(#terminal-history, #terminal-paste) { min-height: 44px; padding: 0 22px; font-size: 13px; }
+.terminal-toolbar #terminal-tree[aria-pressed='true'] { color: #fff; }
 .terminal-toolbar #terminal-history[aria-pressed='true'] { --bloom: #bfe4f033; color: #fff; }
+#terminal-size { display: flex; align-items: center; flex: none; }
+#terminal-size button { width: 34px; min-height: 40px; font-size: 13px; font-variant-numeric: tabular-nums; }
+#terminal-size svg { width: 16px; height: 16px; }
+/* The names of the tabs need the room more; the keys and the wheel still work. */
+@media (max-width: 900px) { #terminal-size { display: none; } }
 :is(#terminal-history, #terminal-paste) svg { width: 16px; height: 16px; }
-#terminal-deck { flex: 1; position: relative; }
+#terminal-deck { flex: 1; min-height: 0; position: relative; }
 .terminal-pane { position: absolute; inset: 12px 22px 22px; }
 .terminal-pane .xterm { padding: 0; }
 /* On the phone a touch passes through the text. A mouse selects it. */
@@ -322,7 +334,7 @@ dialog { transition: translate .22s cubic-bezier(.2, .85, .25, 1), opacity .18s,
   margin: 0;
   overflow: auto;
   color: var(--terminal-text);
-  font: 400 13px/1.45 var(--mono);
+  font: 400 var(--terminal-size, 13px)/1.45 var(--mono);
   user-select: text;
 }
 .terminal-pane :is(.xterm-viewport, .terminal-history-output)::-webkit-scrollbar { display: block; width: 8px; height: 8px; }

@@ -130,7 +130,7 @@ export function createNetwork() {
         message(t('{name} cannot open {machine} any more', { name, machine: host.label }))
       }, undefined, true)
   }
-  /** On a phone the rest of the app is about one machine, and this is where another one is chosen. */
+  /** On a phone the rest of the app is about the machine that is chosen here. */
   function drawDoors(host) {
     doors.replaceChildren(...[
       host.here ? itemRow(DoorOpen, t('Let other machines in'), () => go.share()) : null,
@@ -142,7 +142,7 @@ export function createNetwork() {
     t('To use it again you have to pair again. The access of this phone stays until it is removed there.'), t('Forget'), async () => {
       state.machines = await call('remove', { id: host.id })
       status.delete(host.id)
-      state.selected = state.machines[0].id
+      state.selected = ((touch && state.machines.find(go.isHome)) || state.machines[0]).id
       draw(true)
       run(folder.load)
     }, undefined, true)

@@ -1,16 +1,20 @@
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, screen } = require('electron')
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, protocol, screen, shell } = require('electron')
 const fs = require('node:fs')
 const net = require('node:net')
 const os = require('node:os')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
+const { Readable } = require('node:stream')
 const { StringDecoder } = require('node:string_decoder')
 const { pipeline } = require('node:stream/promises')
 const { Connections, identity, pair, receive, request, upload } = require('./connection.cjs')
+const { Files, SCHEME } = require('./files.cjs')
 const { Queue } = require('./queue.cjs')
 const { copy, discard } = require('./transfer.cjs')
 
 app.setName('Connector')
+// No page from the web is ever loaded here, so the network needs no process of its own. That saves some 20 MB.
+app.commandLine.appendSwitch('enable-features', 'NetworkServiceInProcess2')
 const directory = process.env.CONNECTOR_DESKTOP_DATA_DIR || app.getPath('userData')
 if (process.env.CONNECTOR_DESKTOP_DATA_DIR) app.setPath('userData', directory)
 const profilesPath = path.join(directory, 'machines.json')
@@ -22,6 +26,11 @@ const tunnels = new Map()
 const connections = new Connections(() => getKeys().privateKey)
 // Copies travel on connections of their own, so that a terminal stays quick beside them.
 const carriers = new Connections(() => getKeys().privateKey)
+// So does what is being looked at, or a film would hold up both.
+const readers = new Connections(() => getKeys().privateKey)
+const files = new Files({ connections: readers, host: profile, office: path.join(directory, 'office') })
+protocol.registerSchemesAsPrivileged([{ scheme: SCHEME,
+  privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true, corsEnabled: true } }])
 let queue
 
 function getKeys() {
@@ -139,6 +148,16 @@ async function backupFolder(host) {
   return folder
 }
 
+/** Saves the picture in the clipboard of this computer on a machine. */
+async function sendPicture(host) {
+  const item = (await clipboard.read()).find(entry => entry.types.includes('image/png'))
+  if (!item) throw new Error('The clipboard has no picture any more.')
+  const bytes = Buffer.from(await (await item.getType('image/png')).arrayBuffer())
+  const now = new Date()
+  const time = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')
+  return upload(connections, host, { name: 'picture-' + time + '.png', size: bytes.length }, Readable.from([bytes]))
+}
+
 const absolute = value => typeof value === 'string' && value.startsWith('/') && value.length <= 4096
 const checkCopy = ({ from, to, path: source, folder, name }) => {
   profile(from)
@@ -146,8 +165,27 @@ const checkCopy = ({ from, to, path: source, folder, name }) => {
   if (!absolute(source) || !absolute(folder) || typeof name !== 'string') throw new Error('Choose a file and a folder.')
 }
 
+/**
+ * Gives back the memory of pictures and pages that are no longer shown. Chromium keeps hundreds of megabytes of
+ * them until the computer runs short, and only its debugger can tell it that now is the time.
+ */
+async function tidy() {
+  if (!window || window.isDestroyed()) return
+  const { debugger: channel } = window.webContents
+  const ours = !channel.isAttached()
+  try {
+    if (ours) channel.attach()
+    await channel.sendCommand('HeapProfiler.collectGarbage')
+    await channel.sendCommand('Memory.simulatePressureNotification', { level: 'critical' })
+  } catch (error) {
+    console.error('The memory was not tidied: ' + error.message) // Nothing depends on it.
+  } finally {
+    if (ours && channel.isAttached()) channel.detach()
+  }
+}
+
 const simple = new Set([
-  'status', 'browse', 'launch', 'rename', 'kill', 'newWindow', 'capture',
+  'status', 'targets', 'browse', 'launch', 'rename', 'kill', 'newWindow', 'capture',
   'mkdir', 'renameItem', 'moveItem', 'trash', 'untrash',
   'database', 'databaseStart', 'databaseBackup',
   'usage', 'stopProgram', 'ports', 'stopPort', 'access', 'revoke',
@@ -159,8 +197,7 @@ const operations = {
       throw new Error('Check the pairing code and machine name.')
     const host = await pair(code, getKeys().publicKey)
     closeTunnel(host.id)
-    connections.close(host.id)
-    carriers.close(host.id)
+    for (const all of [connections, carriers, readers]) all.close(host.id)
     host.label = label.trim() || host.host || host.ip
     return { id: host.id, machines: save([...profiles.filter(item => item.id !== host.id), host]) }
   },
@@ -169,8 +206,7 @@ const operations = {
     for (const [key, terminal] of terminals) if (terminal.host === id) closeTerminal(key)
     closeTunnel(id)
     queue.forget(id)
-    connections.close(id)
-    carriers.close(id)
+    for (const all of [connections, carriers, readers]) all.close(id)
     return save(profiles.filter(item => item.id !== id))
   },
   request: ({ id, body }) => {
@@ -221,7 +257,33 @@ const operations = {
     }
     return files
   },
+  /** A file without anything in it. It arrives under a plain name, because uploads lose their accents. */
+  newFile: async ({ id, folder, name }) => {
+    if (!absolute(folder) || typeof name !== 'string' || !name || name.includes('/')) throw new Error('Choose a folder and a name.')
+    const host = profile(id)
+    const { saved } = await upload(connections, host, { name: 'new-file', size: 0 }, Readable.from([]), folder)
+    try {
+      await request(connections, host, { op: 'renameItem', path: saved, name })
+    } catch (error) {
+      await request(connections, host, { op: 'trash', path: saved }).catch(() => {})
+      throw error
+    }
+    return { path: path.posix.join(folder, name) }
+  },
   download: ({ id, path: filename }) => download(profile(id), filename),
+  openFile: args => files.open(args),
+  closeFile: ({ token }) => files.close(token),
+  saveFile: args => files.save(args),
+  calculate: args => files.calculate(args),
+  mediaOf: ({ token }) => files.media(token),
+  pictureOf: ({ token }) => files.picture(token),
+  pdfOf: ({ token }) => files.pdf(token),
+  tidy: () => tidy(),
+  /** A link in a document opens in the browser. Other kinds of addresses could start programs here. */
+  openLink: ({ url }) => {
+    if (typeof url !== 'string' || !URL.canParse(url) || !/^(https?|mailto):$/.test(new URL(url).protocol)) throw new Error('This link cannot be opened.')
+    return shell.openExternal(url)
+  },
   latency: ({ id }) => connections.latency(profile(id)),
   transfers: () => queue.list(),
   paste: ({ items }) => {
@@ -245,7 +307,11 @@ const operations = {
     if (typeof text !== 'string' || text.length > 4e6) throw new Error('This text is too long for the clipboard.')
     clipboard.writeText(text)
   },
-  clipboard: () => clipboard.readText(),
+  clipboard: async () => {
+    const text = await clipboard.readText()
+    return { text, picture: !text && await clipboard.has('image/png') }
+  },
+  sendPicture: ({ id }) => sendPicture(profile(id)),
 }
 
 function startWindow() {
@@ -261,6 +327,17 @@ function startWindow() {
     },
   })
   window.webContents.on('will-navigate', event => event.preventDefault())
+  // The page asks to stay when something in it is not saved yet.
+  window.webContents.on('will-prevent-unload', event => {
+    const answer = dialog.showMessageBoxSync(window, { type: 'warning', buttons: ['Keep editing', 'Discard'], defaultId: 0, cancelId: 0,
+      message: 'Discard the changes?', detail: 'An open file has changes that are not saved.' })
+    if (answer === 1) event.preventDefault()
+  })
+  // Nobody looks at it now, and coming back takes a moment at most.
+  let away
+  window.on('minimize', tidy)
+  window.on('blur', () => { away = setTimeout(tidy, 60000) })
+  window.on('focus', () => clearTimeout(away))
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.session.setPermissionRequestHandler((_contents, _permission, respond) => respond(false))
   window.loadFile(path.join(__dirname, 'dist/index.html'))
@@ -292,6 +369,7 @@ else {
     }
     queue.sweep()
     Menu.setApplicationMenu(null)
+    protocol.handle(SCHEME, request => files.handle(request))
     ipcMain.handle('connector:call', async (event, operation, args = {}) => {
       if (!own(event) || !Object.hasOwn(operations, operation)) throw new Error('Invalid Connector action.')
       return operations[operation](args)
@@ -307,9 +385,11 @@ else {
 }
 
 app.on('window-all-closed', () => app.quit())
-app.on('before-quit', () => {
+// Not earlier: a window with changes that are not saved may still refuse to close.
+app.on('will-quit', () => {
   queue?.close()
+  files.end()
   for (const id of terminals.keys()) closeTerminal(id)
   for (const id of tunnels.keys()) closeTunnel(id)
-  for (const all of [connections, carriers]) for (const id of all.links.keys()) all.close(id)
+  for (const all of [connections, carriers, readers]) for (const id of all.links.keys()) all.close(id)
 })

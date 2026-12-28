@@ -1,0 +1,36 @@
+/* A file over the whole screen of a phone. reading/viewer.css holds what it shares with the desktop app. */
+dialog.viewer {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: var(--top) 0 var(--bottom);
+  border-radius: 0;
+}
+/* The name and its buttons stand above the tools, which can be more than fit beside each other. */
+.viewer .grab { flex-wrap: wrap; gap: 0 2px; padding: 6px 8px 6px 20px; touch-action: auto; }
+.viewer .grab .grow { flex: 1 1 0; margin-right: 6px; }
+.viewer .grab .circle { width: 44px; height: 44px; border: 0; background: none; }
+.viewer-tools { order: 1; flex: 1 0 calc(100% + 12px); min-height: 48px; margin: 0 0 0 -12px; overflow: auto hidden; scrollbar-width: none; }
+.viewer-tools > * { flex: none; }
+.viewer .segment button { min-height: 38px; padding: 0 11px; }
+.viewer-size { margin-inline: auto; }
+.viewer .viewer-size .circle { width: 40px; }
+.viewer-size-now { min-height: 44px; font-size: 13px; }
+.viewer-save { min-height: 44px; margin-left: 4px; padding: 0 17px; border-radius: 22px; }
+.viewer-only { min-height: 38px; border-radius: 19px; }
+.viewer-zoom { min-height: 38px; }
+.viewer-stage { margin: 0 8px 8px; border-radius: 22px; }
+.viewer-text { padding: 16px 16px 40px; caret-color: var(--accent); overscroll-behavior: contain; }
+.viewer-markdown { padding: 20px 18px 50px; overscroll-behavior: contain; }
+.viewer :is(.table, .viewer-pdf, .viewer-word) { overscroll-behavior: contain; }
+.viewer-more .chip, .table-foot .chip { min-height: 40px; }
+.viewer-question .body { padding-bottom: calc(var(--bottom) + 22px); }
+.viewer-question .body p { margin: 0; }
+.viewer-answers button { flex: 1 1 auto; min-height: 48px; border-radius: 24px; }
+.viewer-password { max-width: 86%; }
+.table-foot .circle { width: 40px; height: 40px; }
+.table-foot { flex-wrap: wrap; }
+
+.folder .pins .chip { min-height: 44px; border-radius: 22px; }
+.viewer-word > [class$='-wrapper'] { padding: 8px; }

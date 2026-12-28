@@ -1,3 +1,6 @@
+import hashlib
+import io
+import json
 import os
 import subprocess
 import sys
@@ -51,6 +54,50 @@ class ChangeTest(unittest.TestCase):
         for path in ("/", "//", "/.", str(self.home) + "/..", str(self.home) + "/.", self.home, self.root / "home", "/proc", str(self.home) + "/"):
             for op, kw in (("renameItem", dict(name="x")), ("moveItem", dict(to="/tmp")), ("trash", {})):
                 self.refused("has to stay", op, path, **kw)
+
+    def replace(self, path, data, stamp, **kw):
+        req = dict(op="replace", path=str(path), size=len(data), sha256=hashlib.sha256(data).hexdigest(), stamp=stamp) | kw
+        return c.replace(req, io.BytesIO(data))["stamp"]
+
+    def fetched(self, path):
+        sink = io.BytesIO()
+        c.fetch(dict(path=str(path)), sink)
+        return json.loads(sink.getvalue().split(b"\n")[0])["file"]
+
+    def test_replace(self):
+        file = self.home / "book.xlsx"
+        file.write_bytes(b"\0old")
+        file.chmod(0o640)
+        (self.home / "link").symlink_to(file)
+        first = self.fetched(self.home / "link")["stamp"]
+        big = bytes(range(256)) * 9000
+        second = self.replace(self.home / "link", big, first)
+        self.assertEqual((file.read_bytes(), file.stat().st_mode & 0o777), (big, 0o640))
+        self.assertTrue((self.home / "link").is_symlink())
+        self.assertEqual(self.fetched(file)["stamp"], second)
+        with self.assertRaisesRegex(ValueError, "has changed"):
+            self.replace(file, b"x", first)
+        for wrong in (dict(size=5), dict(sha256="0")):
+            with self.assertRaisesRegex(ValueError, "in one piece"):
+                self.replace(file, b"abc", second, **wrong)
+        with self.assertRaisesRegex(ValueError, "regular"):
+            self.replace(self.home, b"", "")
+        self.assertEqual(file.read_bytes(), big)
+        self.assertEqual(sorted(os.listdir(self.home)), ["book.xlsx", "link"])  # No draft stays behind.
+        # A file with two names keeps both.
+        os.link(file, self.home / "twin")
+        self.replace(file, b"short", self.fetched(file)["stamp"])
+        self.assertEqual((self.home / "twin").read_bytes(), b"short")
+
+    @unittest.skipIf(os.getuid() == 0, "root may write everything")
+    def test_replace_read_only(self):
+        file = self.home / "f"
+        file.write_text("a")
+        stamp = self.fetched(file)["stamp"]
+        file.chmod(0o444)
+        self.assertIsNone(self.fetched(file)["stamp"])
+        with self.assertRaisesRegex(ValueError, "may not change"):
+            self.replace(file, b"b", stamp)
 
     def test_move(self):
         (self.home / "folder/sub").mkdir(parents=True)

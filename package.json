@@ -14,10 +14,20 @@
     "@fontsource/lexend": "5.3.1",
     "@xterm/addon-fit": "0.10.0",
     "@xterm/xterm": "5.5.0",
+    "docx-preview": "^0.4.1",
+    "dompurify": "^3.5.2",
     "esbuild": "0.25.12",
+    "hyparquet": "^1.35.3",
+    "hyparquet-compressors": "^1.1.5",
     "jsqr": "1.4.0",
+    "jszip": "^3.10.2",
+    "libheif-js": "^1.23.7",
     "lucide": "0.468.0",
-    "ssh2": "^1.17.0"
+    "marked": "^18.4.4",
+    "mermaid": "^13.0.0",
+    "pdfjs-dist": "^6.5.438",
+    "ssh2": "^1.17.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "electron": "^45.8.2"

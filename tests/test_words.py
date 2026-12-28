@@ -17,7 +17,7 @@ class WordsTest(unittest.TestCase):
 
     def test_all_translated(self):
         used = set()
-        for path in (ROOT / "ui").glob("*.js"):
+        for path in (ROOT / "ui").rglob("*.js"):
             if path.name == "vi.js":
                 continue
             source = path.read_text()
@@ -25,6 +25,8 @@ class WordsTest(unittest.TestCase):
                 # t('…'), or t(one ? '…' : '…'); what follows a comma are values.
                 used.update(re.findall(TEXT, re.split(r"'\s*,\s*\{", call[0] + "")[0] + "'"))
             used.update(re.findall(r"\[\w+, '[^']+', '([^']+)'\]", source))  # the row of keys
+            # What goes wrong in a file is translated where it is shown.
+            used.update(re.findall(r"(?:Error\(|say\(|const [A-Z_]+ = )'([A-Z][^']+\.)'", source))
         for name in ("host/connector.py",):
             used.update(re.findall(r'(?:ValueError\(|or |health=\[)"([A-Z][^"{]+\.)"', (ROOT / name).read_text()))
         used.update(re.findall(r'reply\(error="([^"]+)"', (ROOT / "host/manage.py").read_text()))

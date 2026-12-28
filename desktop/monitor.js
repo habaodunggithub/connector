@@ -179,7 +179,7 @@ export function programPanel({ order, onOrder, onStop }) {
   function draw(resort) {
     for (const [id, item] of sorts) item.setAttribute('aria-pressed', String(order === id))
     if (!programs) return
-    const top = [...programs].sort((a, b) => b[order] - a[order]).slice(0, 7)
+    const top = [...programs].sort((a, b) => b[order] - a[order])
     const key = p => p.pid + ':' + p.start
     // While a pointer or the focus is on the list, it keeps its order: a button must not move away from a click.
     if (!resort && holder.matches(':hover, :focus-within')) {
@@ -211,7 +211,7 @@ export function portPanel({ onStop }) {
     update(ports) {
       empty.textContent = 'No web server runs there now.'
       empty.hidden = !!ports.length
-      keyed(holder, lines, ports.slice(0, 8), p => p.port + ':' + p.pid,
+      keyed(holder, lines, ports, p => p.port + ':' + p.pid,
         p => line(p.pid, 'localhost:' + p.port, () => onStop(p)), (row, p) => {
           row.name.textContent = 'localhost:' + p.port
           row.detail.textContent = list(p.name, p.folder)

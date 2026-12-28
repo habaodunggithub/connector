@@ -29,7 +29,7 @@ import org.json.JSONObject;
 
 public final class MainActivity extends Activity {
     private WebView view;
-    private SshConnection connection;
+    private volatile SshConnection connection;
     private SharedPreferences store;
     private volatile JSONObject host; // the paired computer, or null
     private AppLock lock;
@@ -47,6 +47,9 @@ public final class MainActivity extends Activity {
     private boolean destroyed;
     private volatile String bars = "[0,0]";
     private static final String ORIGIN = "https://connector.invalid/";
+    private static final String OPENED = "open/"; // Files on the machines, which Viewing.java reads.
+    /** The page, and the readers it loads when it needs them. */
+    private static final String ASSETS = "((reading|pdf/[a-z_]+)/)?[a-zA-Z0-9_-]+\\.(html|js|css|woff2|wasm|bcmap|pfb|ttf|icc)";
     private static final String GUIDE = "https://github.com/habaodunggithub/connector#install";
 
     @Override @SuppressLint("SetJavaScriptEnabled")
@@ -54,7 +57,10 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         store = getPreferences(MODE_PRIVATE);
         hub = Hub.of(this);
-        try { host = new JSONObject(store.getString("host", "")); }
+        try {
+            host = new JSONObject(store.getString("host", ""));
+            if (host.optBoolean("here")) host = hub.here(); // It may have a new name.
+        }
         catch (JSONException notPaired) { host = null; }
         startScreen();
         view = new WebView(this);
@@ -83,7 +89,7 @@ public final class MainActivity extends Activity {
             });
         }
         setContentView(root);
-        connection = new SshConnection(host, this::remember, id -> hub.machines().optJSONObject(id), this::emit, files, hub);
+        connection = new SshConnection(host, this::remember, this::emit, files, hub);
         hub.show(emitter);
         hub.keep();
         WebSettings settings = view.getSettings();
@@ -92,6 +98,7 @@ public final class MainActivity extends Activity {
         settings.setBlockNetworkLoads(true);
         settings.setJavaScriptEnabled(true);
         settings.setTextZoom(100);
+        settings.setMediaPlaybackRequiresUserGesture(false); // The person opened the film to see it.
         view.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
                 // The page starts over after pairing. It never goes anywhere else.
@@ -101,21 +108,23 @@ public final class MainActivity extends Activity {
                 Uri uri = req.getUrl();
                 String file = uri.getLastPathSegment();
                 JSONObject about = file == null ? null : files.about(file);
+                if (uri.toString().startsWith(ORIGIN + OPENED) && file != null) return part(file, req.getRequestHeaders());
                 if (about != null && uri.toString().equals(ORIGIN + file))
                     try {
                         return new WebResourceResponse(about.optString("type"), null, new FileInputStream(files.file(file)));
                     } catch (IOException ignored) {}
-                if (uri.toString().equals(ORIGIN + file) && file != null &&
-                        file.matches("[a-zA-Z0-9_-]+\\.(html|js|css|woff2)")) {
-                    String mime = file.endsWith(".html") ? "text/html" : file.endsWith(".js")
-                            ? "text/javascript" : file.endsWith(".css") ? "text/css" : "font/woff2";
-                    try { return new WebResourceResponse(mime, null, getAssets().open(file)); }
+                String asset = uri.getPath() == null ? "" : uri.getPath().substring(1);
+                if (uri.toString().equals(ORIGIN + asset) && asset.matches(ASSETS))
+                    try { return new WebResourceResponse(mime(asset), null, getAssets().open(asset)); }
                     catch (IOException ignored) {}
-                }
                 return new WebResourceResponse("text/plain", "utf-8", null);
             }
         });
         view.setWebChromeClient(new WebChromeClient() {
+            /** Nothing, in place of a large grey arrow, until the first picture of a film is there. */
+            @Override public android.graphics.Bitmap getDefaultVideoPoster() {
+                return android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888);
+            }
             @Override public void onPermissionRequest(PermissionRequest request) {
                 // Only the camera, to scan the code of a computer.
                 if (!ORIGIN.startsWith(request.getOrigin().toString()) || request.getResources().length != 1
@@ -138,6 +147,25 @@ public final class MainActivity extends Activity {
         getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(network);
         if (lockWanted()) cover();
         else view.loadUrl(ORIGIN + "index.html");
+    }
+
+    private static String mime(String asset) {
+        switch (asset.substring(asset.lastIndexOf('.') + 1)) {
+            case "html": return "text/html";
+            case "js": return "text/javascript";
+            case "css": return "text/css";
+            case "woff2": return "font/woff2";
+            case "wasm": return "application/wasm";
+            default: return "application/octet-stream";
+        }
+    }
+
+    private WebResourceResponse part(String token, java.util.Map<String, String> headers) {
+        String range = "";
+        for (java.util.Map.Entry<String, String> header : headers.entrySet())
+            if (header.getKey().equalsIgnoreCase("range")) range = header.getValue();
+        Viewing.Part part = hub.viewing().part(token, range);
+        return new WebResourceResponse(part.type, null, part.status, part.status == 206 ? "Partial Content" : part.status == 200 ? "OK" : "Not Found", part.headers, part.body);
     }
 
     private String say(String english, String vietnamese) {
@@ -266,19 +294,22 @@ public final class MainActivity extends Activity {
     }
 
     static String machineId(JSONObject profile) {
+        if (profile != null && profile.optBoolean("here")) return Links.HERE;
         return profile == null ? "" : profile.optString("ip") + ":" + profile.optInt("port", 22);
     }
 
     private void remember(JSONObject paired) {
         JSONObject known = hub.machines();
         String id = machineId(paired == null ? host : paired);
+        // Going to a machine that is known changes nothing for the copies on their way to it.
+        boolean knownAlready = paired != null && (paired.optBoolean("here") || paired.toString().equals(String.valueOf(known.opt(id))));
         if (paired == null) known.remove(id);
-        else try { known.put(id, paired); }
+        else if (!knownAlready) try { known.put(id, paired); }
         catch (JSONException ignored) {}
         host = paired;
         SharedPreferences.Editor edit = store.edit().putString("machines", known.toString());
         (paired == null ? edit.remove("host") : edit.putString("host", paired.toString())).apply();
-        hub.changed(id, paired == null);
+        if (!knownAlready) hub.changed(id, paired == null);
         synchronized (files) { wanted = null; }
         runOnUiThread(() -> web.close());
         Home.remember(this, "[]"); // Those of another computer.
@@ -290,11 +321,9 @@ public final class MainActivity extends Activity {
     }
 
     private final class Bridge {
+        /** Where folders were pinned before every machine had pins of its own, as a note. */
         @JavascriptInterface public String folders() {
             return store.getString(pins(), "[]");
-        }
-        @JavascriptInterface public void saveFolders(String pins) {
-            store.edit().putString(pins(), pins).apply();
         }
         @JavascriptInterface public String bars() { return bars; }
         @JavascriptInterface public boolean night() { return isNight(getResources().getConfiguration()); }
@@ -327,6 +356,16 @@ public final class MainActivity extends Activity {
         }
         @JavascriptInterface public void tick() {
             runOnUiThread(() -> view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP));
+        }
+        /** From now on the app is about this machine. The page starts over then. Nothing waits for the one before. */
+        @JavascriptInterface public String use(String id) {
+            JSONObject chosen = id.equals(Links.HERE) ? hub.here() : hub.machines().optJSONObject(id);
+            if (chosen == null) return "This machine is no longer paired.";
+            SshConnection before = connection;
+            remember(chosen);
+            connection = new SshConnection(chosen, MainActivity.this::remember, MainActivity.this::emit, files, hub);
+            before.close();
+            return "";
         }
         @JavascriptInterface public String config() { return host == null ? "{}" : host.toString(); }
         @JavascriptInterface public boolean canLock() { return AppLock.available(MainActivity.this); }
@@ -411,7 +450,7 @@ public final class MainActivity extends Activity {
         /** A link from a terminal, for the phone's own browser. */
         @JavascriptInterface public void browse(String link) {
             Uri uri = Uri.parse(link);
-            if (!"https".equals(uri.getScheme()) && !"http".equals(uri.getScheme())) return;
+            if (!java.util.Set.of("https", "http", "mailto").contains(String.valueOf(uri.getScheme()))) return;
             runOnUiThread(() -> {
                 try { startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)); }
                 catch (android.content.ActivityNotFoundException ex) { emit("notice", "This app is not on the phone."); }

@@ -18,10 +18,48 @@ async function copy(text) {
 export async function paste(tab, text) {
   if (!tab) return
   if (tab.closed) throw new Error('This terminal is closed. Open the session again.')
-  const found = text || await call('clipboard')
-  if (!found) return message('The clipboard has no text.')
-  tab.term.paste(pasteable(found))
+  if (!text) {
+    const found = await call('clipboard')
+    if (found.picture) return pastePicture(tab)
+    if (!found.text) return message('The clipboard has no text or picture.')
+    text = found.text
+  }
+  tab.term.paste(pasteable(text))
   tab.term.focus()
+}
+
+/** A terminal takes only text, so the picture is saved on its machine and the path is pasted. */
+async function pastePicture(tab) {
+  message('Sending the picture to ' + tab.host.label + '…')
+  const { saved, text } = await call('sendPicture', { id: tab.host.id })
+  if (tab.closed) throw new Error('This terminal is closed. The picture was saved as ' + saved)
+  tab.term.paste(text + ' ')
+  tab.term.focus()
+  message('Picture saved as ' + saved)
+}
+
+/** These turn the path of a picture into the picture, and take Ctrl+V for one. */
+const TAKES_PICTURES = /^(claude|codex)$/
+
+async function wantsPicture(tab) {
+  if (!(await call('clipboard')).picture) return false
+  const { sessions } = await call('request', { id: tab.host.id, body: { op: 'targets' } })
+  const session = sessions.find(item => item.token === tab.token)
+  const pane = session?.windows.find(item => item.active)?.panes.find(item => item.active)
+  return !!pane && TAKES_PICTURES.test(pane.cmd)
+}
+
+/** Claude Code looks for the picture on its own machine, where the clipboard of this one is not. */
+async function controlV(tab) {
+  if (tab.held) return tab.held.push('\x16')
+  // What is typed until the answer is there has to come after this key.
+  tab.held = []
+  const picture = await wantsPicture(tab).catch(() => false)
+  const { held } = tab
+  tab.held = null
+  if (!picture) tab.send('\x16')
+  held.forEach(tab.send)
+  if (picture) await pastePicture(tab)
 }
 
 /** `others()` lists the other open tabs, `activate(tab)` shows one, with its history put away. */
@@ -70,7 +108,10 @@ export function bindClipboard(tab, { isActive, others, activate }) {
   }, true)
 }
 
-/** Ctrl+C and Ctrl+V belong to the programs in the terminal, so these two take Shift as well. */
+/**
+ * Ctrl+C and Ctrl+V belong to the programs in the terminal, so these two take Shift as well.
+ * Only a picture for a program that takes one goes with Ctrl+V alone.
+ */
 export function clipboardKey(event, tab, pasteHere) {
   const letter = event.key.toLowerCase()
   const both = event.ctrlKey && event.shiftKey && !event.altKey
@@ -79,6 +120,8 @@ export function clipboardKey(event, tab, pasteHere) {
     const text = marked(tab)
     if (text) run(() => copy(text))
     else message('Select some text first.')
-  } else return false
+  } else if (event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey && letter === 'v' &&
+      event.target === tab.term.textarea && !tab.closed) run(() => controlV(tab))
+  else return false
   return true
 }

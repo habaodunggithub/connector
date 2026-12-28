@@ -58,6 +58,9 @@
 .folder[aria-busy='true'] .entries { opacity: .55; transition: opacity .15s .12s; }
 .folder .crumbs { margin-inline: 8px; overflow-x: auto; scrollbar-width: none; }
 .folder .crumb { min-height: 34px; }
+.pins { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 12px 4px; }
+.pins .chip { min-width: 0; max-width: 100%; min-height: 32px; gap: 7px; padding: 0 13px; border-radius: 16px; font-size: 13px; }
+.pins .chip svg { width: 13px; height: 13px; fill: currentColor; opacity: .75; }
 .folder .entry { min-height: 38px; padding-block: 3px; font-size: 14px; }
 .folder .line > .circle { width: 34px; height: 34px; }
 .folder .pager:empty { display: none; }

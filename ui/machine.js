@@ -1,7 +1,8 @@
 // Pure HTML for the page about the computer: its parts, how busy they are, and its programs.
 import { ArrowLeft, Power, RefreshCw } from 'lucide'
-import { btn, bytes, elapsed, esc } from './dom.js'
+import { btn, bytes, elapsed, esc, host } from './dom.js'
 import { t } from './i18n.js'
+import { hasTerminals } from './parts.js'
 
 const share = (part, whole) => (whole ? Math.min(1, Math.max(0, part / whole)) : 0)
 const percent = (part) => Math.round(100 * part)
@@ -82,10 +83,10 @@ function disks(d) {
     ${(d.places || [])
       .map((p) => {
         const part = share(p.used, p.used + p.free)
-        return `<div class="between"><span class="clip">${esc(p.name)}</span><span class="keep ${part >= 0.9 ? 'high' : ''}">${t('{size} free', { size: bytes(p.free) })}</span></div>${meter(part)}`
+        return `<div class="between"><span class="clip">${esc(t(p.name))}</span><span class="keep ${part >= 0.9 ? 'high' : ''}">${t('{size} free', { size: bytes(p.free) })}</span></div>${meter(part)}`
       })
       .join('')}
-    <small>${t('Reads {a}, writes {b}', { a: speed(d.read), b: speed(d.write) })}</small>
+    ${d.read == null ? '' : `<small>${t('Reads {a}, writes {b}', { a: speed(d.read), b: speed(d.write) })}</small>`}
   </section>`
 }
 
@@ -121,6 +122,7 @@ function programList(programs, order) {
   const sort = (id, label) => `<button data-act="order:${id}" aria-pressed="${order === id}">${label}</button>`
   const top = [...programs].sort((a, b) => b[order] - a[order]).slice(0, 10)
   const most = Math.max(order === 'cpu' ? 10 : 1, ...top.map((p) => p[order]))
+  if (!top.length) return '' // Android tells no app about the others.
   return `<h3>${t('Programs')}</h3>
     <div class="segment" role="group" aria-label="${t('Programs')}">${sort('cpu', 'CPU')}${sort('memory', t('Memory'))}</div>
     ${top
@@ -132,7 +134,7 @@ function programList(programs, order) {
 }
 
 export const machineBar = (machine) => `<header class="bar">${btn('home', ArrowLeft, '', 'circle', t('Back'))}
-    <div class="grow"><h1>${t('Computer')}</h1>${machine ? `<small class="clip">${esc(list(machine.model, machine.os))}</small>` : ''}</div>
+    <div class="grow"><h1>${hasTerminals(host) ? t('Computer') : t('Phone')}</h1>${machine ? `<small class="clip">${esc(list(machine.model, machine.os))}</small>` : ''}</div>
     ${btn('refresh', RefreshCw, '', 'circle', t('Refresh'))}</header>`
 
 /** `machine` is missing with an older connector.py on the computer, `programs` before the first answer. */

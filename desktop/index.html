@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: connector-file:; media-src connector-file:; connect-src 'self' connector-file:; worker-src 'self'; font-src 'self' data:;">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Connector</title>
   <link rel="stylesheet" href="renderer.css">
@@ -13,7 +13,9 @@
   <section id="terminal-view" class="aura sea" hidden aria-label="Open terminals">
     <div class="terminal-toolbar">
       <button id="terminal-back" class="circle" type="button" aria-label="Back" title="Back"></button>
+      <button id="terminal-tree" class="circle" type="button" aria-label="Folder tree" title="Folder tree (Ctrl+Shift+E)"></button>
       <nav id="tabs" aria-label="Terminal tabs"></nav>
+      <div id="terminal-size" role="group" aria-label="Text size of the terminal"></div>
       <button id="terminal-paste" type="button" title="Paste (Ctrl+Shift+V)"><span>Paste</span></button>
       <button id="terminal-history" type="button" aria-pressed="false"><span>History</span></button>
     </div>
