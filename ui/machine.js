@@ -141,7 +141,7 @@ export const machineBar = (machine) => `<header class="bar">${btn('home', ArrowL
 export function machinePage({ machine, programs, order, trail, room }) {
   if (!programs) return `${machineBar()}<p class="none">${t('Looking at the computer…')}</p>`
   if (!machine)
-    return `${machineBar()}<p class="warning">${t('To see the hardware too, update Connector on the computer: run install.sh there again.')}</p>${programList(programs, order)}`
+    return `${machineBar()}<p class="warning">${t('To see the hardware too, update Connector on the computer: run install.sh there again, or install.cmd on Windows.')}</p>${programList(programs, order)}`
   const cards = (machine.gpus || []).filter(isCard)
   return `${machineBar(machine)}<div class="parts">
     ${machine.cpu?.threads ? processor(machine.cpu, trail, room) : ''}

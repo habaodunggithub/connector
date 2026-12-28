@@ -27,7 +27,7 @@ class WordsTest(unittest.TestCase):
             used.update(re.findall(r"\[\w+, '[^']+', '([^']+)'\]", source))  # the row of keys
             # What goes wrong in a file is translated where it is shown.
             used.update(re.findall(r"(?:Error\(|say\(|const [A-Z_]+ = )'([A-Z][^']+\.)'", source))
-        for name in ("host/connector.py", "host/windows.py", "host/windows_machine.py"):
+        for name in ("host/connector.py", "host/windows.py", "host/windows_database.py", "host/windows_machine.py"):
             used.update(re.findall(r'(?:ValueError\(|or |health=\[)"([A-Z][^"{]+\.)"', (ROOT / name).read_text()))
         used.update(re.findall(r'reply\(error="([^"]+)"', (ROOT / "host/manage.py").read_text()))
         for path in (ROOT / "app/src/main/java").rglob("*.java"):

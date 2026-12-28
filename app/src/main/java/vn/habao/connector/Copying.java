@@ -59,7 +59,7 @@ final class Copying {
         } catch (Machines.Refusal ex) {
             // A helper from before copying existed takes the request for one about a session.
             if (ex.getMessage().matches("(?i).*(session has changed|unknown request).*"))
-                throw new Machines.Refusal("Update Connector on the other machine first. On a computer, run install.sh there again.");
+                throw new Machines.Refusal("Update Connector on the other machine first. On a computer, run install.sh there again, or install.cmd on Windows.");
             throw ex;
         } finally { close(link); }
     }

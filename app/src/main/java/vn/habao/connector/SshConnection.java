@@ -259,7 +259,7 @@ final class SshConnection {
                 else if (msg.contains("HostKey") || msg.contains("host key"))
                     msg = "The computer’s SSH key has changed. If you know why, pair again.";
                 else if (ex instanceof org.json.JSONException)
-                    msg = "The computer gave an unexpected answer. Run install.sh there again.";
+                    msg = "The computer gave an unexpected answer. Run install.sh there again, or install.cmd on Windows.";
                 else {
                     msg = "The computer could not be reached. Check Tailscale on both devices, and that SSH is on there (connector on).\n" + msg;
                     lasting = false;

@@ -6,13 +6,13 @@
 
 <p align="center">
   <b>Your tmux sessions, in your pocket.</b><br>
-  Open, read and control the terminals of your Linux computer from an Android phone.
+  Open, read and control the terminals of your Linux or Windows computer from an Android phone.
 </p>
 
 <p align="center">
   <a href="https://github.com/habaodunggithub/connector/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/habaodunggithub/connector?label=download&color=2f6f86"></a>
   <img alt="Android 9 or newer" src="https://img.shields.io/badge/phone-Android%209%2B-2f6f86">
-  <img alt="Linux with tmux" src="https://img.shields.io/badge/computer-Linux%20%C2%B7%20tmux-26496f">
+  <img alt="Linux or Windows" src="https://img.shields.io/badge/computer-Linux%20%C2%B7%20Windows-26496f">
   <img alt="Connects over SSH through Tailscale" src="https://img.shields.io/badge/connects%20over-SSH%20%C2%B7%20Tailscale-7f78d2">
   <a href="LICENSE"><img alt="License: PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-a5789b"></a>
   <a href="https://github.com/habaodunggithub/connector/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/habaodunggithub/connector?style=flat&label=stars&color=2f6f86"></a>
@@ -111,7 +111,7 @@ npm run desktop            # launch from this checkout
 npm run desktop:install    # add Connector to the application menu
 ```
 
-Update each host with `./host/install.sh`. Open **Add machine** in Desktop, run
+Update each host with `./host/install.sh`, or `host\install.cmd` on Windows. Open **Add machine** in Desktop, run
 `connector pair` on the host, paste the code, and approve it on that host.
 Desktop uses its own key and saves each machine separately. On the phone, the
 network button beside Settings opens **My network**, where you add machines and
@@ -169,8 +169,8 @@ everything else that can be done with it.
 Text, Markdown, JSON, CSV, `.xlsx` and `.docx` files can be changed right where they are
 shown: write into a text or a document, or double-click a cell, and press
 **Ctrl+S**. The file is replaced in one step, and only if nobody else changed it
-in the meantime. Machines that were set up earlier need `install.sh` once more
-before their files can be changed; until then they are read only.
+in the meantime. Machines that were set up earlier need `install.sh` (on Windows
+`install.cmd`) once more before their files can be changed; until then they are read only.
 
 - A Markdown file opens as a laid out page. **Edit** shows its source, and
   **Preview** shows the page again, with what you changed. Links to other files
@@ -239,16 +239,34 @@ On Termux, `connector off` ends every SSH server of the Termux account and leave
 `~/.local/share/connector/stopped.json`. A boot script that starts `sshd` should
 skip it while that file exists; `connector on`, run on the phone, removes it.
 
+### PostgreSQL on Windows
+
+Run these in a Terminal on the Windows computer:
+
+```bat
+connector-db setup
+connector-db password
+```
+
+`setup` downloads PostgreSQL 18 (344 MB, of which 130 MB stay) from EDB, the
+publisher of its Windows version, and makes a database for this account alone.
+A new Windows also lacks the Visual C++ runtime of Microsoft; it then asks once
+for permission to install it. If another PostgreSQL already uses port 5432, stop
+that one first. Everything else is as on the Home Server above. The database
+does not start with Windows: choose **Start PostgreSQL** in the app, or run
+`connector-db start`.
+
 ### What you need
 
 | Where              | What                                                                                                                                  |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | 🐧 **The computer** | Linux with systemd, tmux 3.2 or newer, Python 3.10 or newer, an OpenSSH server, and [Tailscale](https://tailscale.com/download/linux) |
+| 🪟 **Or a Windows one** | Windows 11 on a 64-bit processor, and [Tailscale](https://tailscale.com/download/windows). The installer brings the rest: Python and [psmux](https://github.com/psmux/psmux), which speaks the language of tmux |
 | 📱 **The phone**    | Android 9 or newer, and [Tailscale](https://play.google.com/store/apps/details?id=com.tailscale.ipn), signed in to the same account   |
 
 Tailscale is the only way Connector connects. It gives both devices a private address that works at home and away, without opening a port on your router. It is free for personal use.
 
-Connector was tried on a Redmi A5 with Android 15 and on CachyOS with tmux 3.8. Other phones and distributions should work but have not been tested.
+Connector was tried on a Redmi A5 with Android 15 and on CachyOS with tmux 3.8. Windows was tried on Windows 11 in a virtual machine, so graphics cards, batteries and Wi-Fi there have not been tested. Other phones and distributions should work but have not been tested either.
 
 ### 1. On the computer
 
@@ -260,6 +278,19 @@ curl -fsSL https://github.com/habaodunggithub/connector/releases/latest/download
 ```
 
 This copies two Python files into your home folder and shows whether SSH and Tailscale are on. It needs no root and starts nothing. If one of them is off, run `connector on`.
+
+**On Windows**, open Terminal as yourself, not as administrator, and run:
+
+```powershell
+curl.exe -fsSLO https://github.com/habaodunggithub/connector/releases/latest/download/connector-windows.zip
+tar.exe -xf connector-windows.zip
+.\connector-windows\install.cmd
+```
+
+Everything goes into `%LOCALAPPDATA%\Connector`, for your account only. If the SSH server of Windows is off, Windows asks once for permission to install and start it; that can take a few minutes. A rule in the firewall, named Connector, lets phones in through Tailscale only. Open a new Terminal afterwards, so that it finds `connector`.
+
+> [!TIP]
+> If your Windows account is an administrator, so is a paired phone: it can change everything on the computer, without being asked. With a standard account it can change only what belongs to that account.
 
 ### 2. On the phone
 
@@ -278,7 +309,7 @@ Download **`Connector-….apk`** from the [latest release](https://github.com/ha
 
 That is all, and you do it once. After a restart of the computer the phone connects by itself, because SSH and Tailscale start with the system.
 
-If the shell does not find `connector`, use `~/.local/bin/connector`.
+If the shell does not find `connector`, use `~/.local/bin/connector`. On Windows, open a new Terminal, or use `%LOCALAPPDATA%\Connector\connector.cmd`. An administrator account pairs in a Terminal opened with **Run as administrator**.
 
 > [!TIP]
 > SSH usually listens on every network the computer joins. Connector needs only Tailscale. With `ufw` you can close the rest, unless you also use SSH from elsewhere:
@@ -307,6 +338,7 @@ Coming from version 2? That app was built on your own computer and signed with y
 - **The key is refused:** the phone got a new Tailscale address, or the app's data was cleared. Pair again.
 - **The host key does not match:** the computer's SSH key changed. If you know why, choose **Forget this computer** in the app's settings and pair again.
 - **SSH has no ECDSA host key:** run `sudo ssh-keygen -A`.
+- **Windows says that phones cannot come in yet:** run `connector on` in a Terminal opened with **Run as administrator**.
 - **SSH uses another port:** pair with `connector pair --port 2222`.
 
 </details>
@@ -316,6 +348,8 @@ Coming from version 2? That app was built on your own computer and signed with y
 
 1. On the computer, run `connector unpair` for each phone, then delete `~/.local/bin/connector`, `~/.local/lib/connector` and `~/.local/share/connector`. If you built the APK yourself, that last folder also holds your signing key.
 2. Uninstall the app from the phone.
+
+On Windows, run `connector unpair` for each phone and `connector off`, end your sessions, then delete `%LOCALAPPDATA%\Connector`. That folder also holds the PostgreSQL database and its backups, if you made one: keep `postgresql\backups` if you need them.
 
 SSH, Tailscale and your tmux sessions stay as they are.
 
@@ -334,7 +368,7 @@ On the computer, Connector runs nothing in the background itself. On the phone i
 | `connector pair`      | Adds a phone. You can pair several                                                                 |
 | `connector unpair`    | Removes a phone and closes the open SSH connections                                                |
 
-`off` and `on` ask for your password, because they change system services. `off` stops SSH for everything, not only for Connector. Your tmux sessions keep running on the computer.
+`off` and `on` ask for your password, because they change system services. `off` stops SSH for everything, not only for Connector. Your tmux sessions keep running on the computer. On Windows, run both in a Terminal opened with **Run as administrator**.
 
 ## How to use it
 
@@ -409,12 +443,22 @@ Ending a session or closing a window or a pane stops the programs in it. Leaving
 
 To notice a bell while the session is also open on the computer, Connector adds one hook to the running tmux server, `alert-bell[77]`. It is gone when tmux stops, and your `~/.tmux.conf` stays as it is.
 
+### On Windows
+
+Everything above works with a Windows computer too, with these differences:
+
+- **Terminals** are PowerShell, kept by psmux instead of tmux. `psmux attach` opens a session at the computer itself. They end when Windows restarts.
+- **No labels.** psmux does not tell when a program rings the bell, nor when something last happened in a session.
+- **Disks** stand at the top of **Folders**, as `C:` and so on. Deleted items go to the recycle bin.
+- **Stop** in the list of programs first sends Ctrl+C to what runs in a terminal. Windows offers no such way for a program with a window, so that one can only be ended at once.
+- **The computer page** has no processor temperature, fans or battery health. The clock, and the load of most graphics cards, show only for an administrator account.
+
 ### Files
 
 - **From the phone** they go to `Connector` in the Downloads folder of the computer, up to 200 MB each. Their paths are typed into the terminal for you, without pressing Enter.
 - **From the computer** they go to `Pictures/Connector` or `Download/Connector` on the phone. This needs Android 10 or newer.
 - **Reading** happens in the app, and only what is shown is fetched: text, JSON, Markdown with `mermaid` diagrams, CSV, Parquet, Excel, PDF, Word (`.docx`), pictures with HEIC, sound and video. Slides, older documents and other formats that need LibreOffice or FFmpeg open only in Desktop; save them on the phone and open them with another app.
-- **Editing** is for text, Markdown, JSON, CSV, `.xlsx` and `.docx`, up to 8 MB for a text. If the file changed on the computer in the meantime, the app asks before it replaces it. The computer needs the current `install.sh`; until then its files are read only. The files of a phone are always read only.
+- **Editing** is for text, Markdown, JSON, CSV, `.xlsx` and `.docx`, up to 8 MB for a text. If the file changed on the computer in the meantime, the app asks before it replaces it. The computer needs the current `install.sh` or `install.cmd`; until then its files are read only. The files of a phone are always read only.
 - **Deleted items** go to the trash of the computer's desktop, on the same disk. **Undo** shows for a few seconds; later, restore them from the trash there.
 - **Renaming and moving** never replace something that has the same name.
 
@@ -439,7 +483,7 @@ It reads what Linux offers on any computer, without root, and leaves out what yo
 - **Memory slots** come from the firmware. Some laptops report more slots than there are on the board.
 - **Disks**: free room, speed and temperature. Also battery health, fans and network speed.
 
-After an update of the app, run `install.sh` on the computer again. With an older version there you see only the programs.
+After an update of the app, run `install.sh` on the computer again, or `install.cmd` on Windows. With an older version there you see only the programs.
 
 The list counts the helpers of a program, such as the processes of a browser, with the program itself. **Stop** asks it to end, as closing it would. If it is still running after a few seconds, you can end it at once, and it loses what it had not saved. Programs of other users and those that keep your login and this connection alive cannot be stopped here.
 
@@ -467,7 +511,7 @@ set -g history-limit 3000
 
 ## Security
 
-**Anyone who gets past the lock of your phone and of the app can run commands as your Linux user.** Keep the app lock on.
+**Anyone who gets past the lock of your phone and of the app can run commands as your user on the computer.** Keep the app lock on.
 
 - **Only through Tailscale.** The app connects to Tailscale addresses and nothing else, over SSH. The helper is no service and opens no port: SSH starts it for each request.
 - **The key stays in the phone.** It is made inside the Android Keystore and cannot be copied out. Only its public half leaves the phone, when you pair.
@@ -495,7 +539,7 @@ The app has no accounts, ads or analytics. It uses the camera only while you sca
 Android app  ──  SSH over Tailscale  ──  sshd  ──  connector.py  ──  tmux
 ```
 
-The app is a page in a WebView with [xterm.js](https://xtermjs.org/) as its terminal, and a little Java for SSH, files, the key and the lock. On the computer, `connector.py` is one Python file without dependencies. SSH starts it with one request; it asks tmux and answers in JSON, attaches the terminal to a session, or passes on a file or the traffic of a `localhost` port.
+The app is a page in a WebView with [xterm.js](https://xtermjs.org/) as its terminal, and a little Java for SSH, files, the key and the lock. On the computer, `connector.py` is one Python file without dependencies. SSH starts it with one request; it asks tmux and answers in JSON, attaches the terminal to a session, or passes on a file or the traffic of a `localhost` port. On Windows, `windows.py` and `windows_machine.py` beside it do what differs there, and psmux takes the place of tmux.
 
 ## Development
 
@@ -506,7 +550,7 @@ The app is a page in a WebView with [xterm.js](https://xtermjs.org/) as its term
 | ------- | ----------------------------------------------------------- |
 | `app/`  | The Android app: WebView, SSH, Android Keystore             |
 | `ui/`   | The interface: plain JavaScript and CSS, bundled by esbuild |
-| `host/` | What runs on the computer: `connector.py` answers the phone, `manage.py` is the `connector` command |
+| `host/` | What runs on the computer: `connector.py` answers the phone, `manage.py` is the `connector` command. The `windows*.py` files take the place of what differs on Windows |
 | `tools/` | Build the APK and install it over USB                      |
 | `tests/` | Tests, and invented data for the preview                   |
 | `ref/`  | Artwork: the logo and icon                             |
@@ -514,7 +558,7 @@ The app is a page in a WebView with [xterm.js](https://xtermjs.org/) as its term
 To build the APK you need JDK 17, Node.js 22 with npm, OpenSSL and the Android SDK 35 with Build Tools 35.0.0 (set `ANDROID_HOME`). Installing over USB also needs `adb`.
 
 ```sh
-./tools/build.sh                       # makes and signs Connector.apk, and packs connector-linux.tar.gz
+./tools/build.sh                       # makes and signs Connector.apk, and packs connector-linux.tar.gz and connector-windows.zip
 ./tools/install.sh                     # installs it over USB and opens it
 ./host/install.sh                      # installs the computer side from this folder
 npm run preview                        # the interface with invented data, at http://127.0.0.1:4173 (add #new for the first start)
@@ -579,6 +623,7 @@ Connector includes software by others, each under its own license. Every APK car
 | [SheetJS](https://sheetjs.com/)                                                                                           | Excel | Apache-2.0 |
 | [hyparquet](https://github.com/hyparam/hyparquet)                                                                         | Parquet | MIT |
 | [libheif-js](https://github.com/catdad-experiments/libheif-js)                                                            | HEIC pictures | LGPL-3.0 |
+| [psmux](https://github.com/psmux/psmux), downloaded by the installer on Windows | Sessions on Windows | MIT |
 | [Lucide](https://lucide.dev/)                                                                                             | Icons         | ISC          |
 | [Lexend](https://fonts.google.com/specimen/Lexend) and [Doto](https://fonts.google.com/specimen/Doto)                     | The typefaces | OFL-1.1      |
 | [Fira Code](https://github.com/tonsky/FiraCode)                                                                           | Lines of tables in the terminal | OFL-1.1 |

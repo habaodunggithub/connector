@@ -30,6 +30,9 @@ export default {
   'PostgreSQL is stopped on this machine.': 'PostgreSQL đang dừng trên máy này.',
   'PostgreSQL is running.': 'PostgreSQL đang chạy.',
   'PostgreSQL is not ready on this machine.': 'PostgreSQL chưa sẵn sàng trên máy này.',
+  'Run connector-db setup first.': 'Hãy chạy connector-db setup trước.',
+  'Another program uses port 5432 on this computer. Stop it first.': 'Một chương trình khác đang dùng cổng 5432 trên máy này. Hãy dừng nó trước.',
+  'PostgreSQL did not start. Look in postgresql.log on the computer.': 'PostgreSQL không khởi động được. Xem postgresql.log trên máy đó.',
   'The database is unavailable.': 'Cơ sở dữ liệu không khả dụng.',
   'Checking PostgreSQL…': 'Đang kiểm tra PostgreSQL…',
   'Starting PostgreSQL…': 'Đang khởi động PostgreSQL…',
@@ -58,7 +61,7 @@ export default {
   'Backup saved in Downloads/Connector.': 'Đã lưu bản sao vào Downloads/Connector.',
 
   // Pairing
-  'The terminals of your Linux computer, on this phone.': 'Terminal của máy Linux, ngay trên điện thoại này.',
+  'The terminals of your computer, on this phone.': 'Terminal của máy tính, ngay trên điện thoại này.',
   'Turn on Tailscale on this phone and on the computer.': 'Bật Tailscale trên điện thoại này và trên máy tính.',
   'On the computer, run': 'Trên máy tính, chạy',
   'Scan the code it shows.': 'Quét mã vừa hiện ra.',
@@ -184,8 +187,8 @@ export default {
   // The computer
   'Parts and programs of the computer': 'Linh kiện và chương trình của máy tính',
   'Looking at the computer…': 'Đang xem máy tính…',
-  'To see the hardware too, update Connector on the computer: run install.sh there again.':
-    'Muốn xem cả phần cứng, hãy cập nhật Connector trên máy tính: chạy lại install.sh ở đó.',
+  'To see the hardware too, update Connector on the computer: run install.sh there again, or install.cmd on Windows.':
+    'Muốn xem cả phần cứng, hãy cập nhật Connector trên máy tính: chạy lại install.sh ở đó, hoặc install.cmd trên Windows.',
   'Load of each thread': 'Tải của từng luồng',
   '{n} fast cores': '{n} nhân mạnh',
   '{n} efficient cores': '{n} nhân tiết kiệm',
@@ -350,8 +353,8 @@ export default {
     'Máy tính không chấp nhận điện thoại này. Hãy ghép lại bằng connector pair.',
   'The computer’s SSH key has changed. If you know why, pair again.':
     'Khóa SSH của máy tính đã đổi. Nếu bạn biết lý do, hãy ghép nối lại.',
-  'The computer gave an unexpected answer. Run install.sh there again.':
-    'Máy tính trả lời không đúng. Hãy chạy lại install.sh trên máy đó.',
+  'The computer gave an unexpected answer. Run install.sh there again, or install.cmd on Windows.':
+    'Máy tính trả lời không đúng. Hãy chạy lại install.sh trên máy đó, hoặc install.cmd nếu là Windows.',
   'The computer could not be reached. Check Tailscale on both devices, and that SSH is on there (connector on).':
     'Không kết nối được máy tính. Kiểm tra Tailscale trên cả hai thiết bị và SSH trên máy tính (connector on).',
   'The answer is too long.': 'Phản hồi quá lớn.',
@@ -644,8 +647,8 @@ export default {
   'This copy has already ended.': 'Lượt chép này đã kết thúc.',
   'Two of these files differ only in capital letters. The phone cannot keep both in one folder.':
     'Có hai tệp chỉ khác nhau chữ hoa chữ thường. Điện thoại không giữ được cả hai trong một thư mục.',
-  'Update Connector on the other machine first. On a computer, run install.sh there again.':
-    'Hãy cập nhật Connector trên máy kia trước. Với máy tính, chạy lại install.sh ở đó.',
+  'Update Connector on the other machine first. On a computer, run install.sh there again, or install.cmd on Windows.':
+    'Hãy cập nhật Connector trên máy kia trước. Với máy tính, chạy lại install.sh ở đó, hoặc install.cmd trên Windows.',
 
   // Files (ui/reading)
   More: 'Thêm',
@@ -698,8 +701,8 @@ export default {
   'You may not change this file on {machine}.': 'Bạn không có quyền sửa tệp này trên {machine}.',
   'Files in the Connector app of a phone can only be read here.':
     'Tệp trên điện thoại dùng app Connector chỉ xem được ở đây, không sửa được.',
-  'To change files, update Connector on {machine} first: run install.sh there again.':
-    'Muốn sửa tệp, hãy cập nhật Connector trên {machine} trước: chạy lại install.sh ở đó.',
+  'To change files, update Connector on {machine} first: run install.sh there again, or install.cmd on Windows.':
+    'Muốn sửa tệp, hãy cập nhật Connector trên {machine} trước: chạy lại install.sh ở đó, hoặc install.cmd trên Windows.',
   'This file is empty.': 'Tệp trống.',
   'This sheet is empty.': 'Trang tính trống.',
   'This file does not hold text.': 'Tệp này không chứa văn bản.',

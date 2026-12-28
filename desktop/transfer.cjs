@@ -81,7 +81,7 @@ async function current(host, answer) {
     return await answer
   } catch (error) {
     if (/session has changed|unknown request/i.test(error.message))
-      throw new Error('Update Connector on ' + (host.label || host.ip) + ' first: run install.sh there again.')
+      throw new Error('Update Connector on ' + (host.label || host.ip) + ' first: run install.sh there again, or install.cmd on Windows.')
     throw error
   }
 }

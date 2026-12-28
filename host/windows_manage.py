@@ -2,7 +2,6 @@
 import ctypes
 import getpass
 import hashlib
-import io
 import json
 import os
 import platform
@@ -11,7 +10,10 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
+import winreg
 import zipfile
+from contextlib import contextmanager
 from ctypes import wintypes
 from pathlib import Path
 
@@ -32,6 +34,7 @@ PSMUX_FILES = {
     "ARM64": ("arm64", "b123398e3b37408032bc268b4da6e7a6eab5b56461e0c3414914513a57a7a5cf"),
 }
 RULE = "Connector"
+FILES = ("connector.py", "manage.py", "windows.py", "windows_database.py", "windows_machine.py", "windows_manage.py")
 DOORS = range(52022, 52032)  # The firewall has to know where phones knock to pair.
 
 
@@ -119,7 +122,9 @@ def off(args):
 
 def checks():
     yield "SSH        " + ("on" if listens() else "off   → connector on")
-    yield "Tailscale  " + (address() or "off or signed out   → open Tailscale and sign in")
+    yield "Tailscale  " + (address() or (
+        "off or signed out   → open Tailscale and sign in" if os.path.isfile(windows.TAILSCALE)
+        else "not installed   → https://tailscale.com/download/windows"))
     if not os.path.isfile(windows.TMUX[0]):
         yield "psmux      missing   → run install.cmd again"
 
@@ -286,47 +291,103 @@ def host_key(port):
 
 # Installing
 
+@contextmanager
+def fetched(name, folder, expected):
+    """A file of others, exactly as it was when Connector was made. It may lie beside this one already."""
+    near = HERE / name
+    with tempfile.TemporaryDirectory(dir=HOME, ignore_cleanup_errors=True) as at:
+        if not near.is_file():
+            near = Path(at, name)
+            # Its folder may have letters that curl cannot read, so it is only told the name.
+            # Not with Python: a new Windows gets the certificates it trusts only when one of its own programs asks for them.
+            if subprocess.run([os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), r"System32\curl.exe"), "-fL", "--progress-bar", "--retry", "3",
+                               "--connect-timeout", "20", "--speed-limit", "1000", "--speed-time", "60", "-o", name, folder + name], cwd=at).returncode:
+                raise SystemExit(f"{name} could not be downloaded. Check the network, then try again.")
+        with open(near, "rb") as f:
+            if hashlib.file_digest(f, "sha256").hexdigest() != expected:
+                raise SystemExit(f"{name} did not arrive as it was published. Try again.")
+        yield near
+
+
+def at_the_computer():
+    """Whether somebody can see a window of this program. Nobody does when it came through SSH."""
+    session = wintypes.DWORD()
+    return bool(windows.kernel.ProcessIdToSessionId(os.getpid(), ctypes.byref(session)) and session.value)
+
+
+def as_administrator(program, words, command):
+    """Runs a program with all rights and waits for it. Windows asks for permission first."""
+    if raised():
+        subprocess.run(f'"{program}" {words}')
+        return
+    if not at_the_computer():
+        raise SystemExit(f"Windows has to ask for permission here, and it can do so only at the computer itself. Run there: {command}")
+    quoted = lambda text: "'" + str(text).replace("'", "''") + "'"
+    if powershell(f"$ErrorActionPreference = 'Stop'; Start-Process {quoted(program)} {quoted(words)} -Verb RunAs -Wait",
+                  capture_output=True).returncode:
+        raise SystemExit(f"Windows did not get the permission. Nothing was changed by it. To try again: {command}")
+
+
+def add_to_path():
+    """So that a new terminal finds `connector`."""
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ | winreg.KEY_WRITE) as key:
+        try:
+            old, kind = winreg.QueryValueEx(key, "Path")
+        except FileNotFoundError:
+            old, kind = "", winreg.REG_EXPAND_SZ
+        if str(HOME).lower() in (os.path.expandvars(part).rstrip("\\").lower() for part in old.split(";")):
+            return
+        winreg.SetValueEx(key, "Path", 0, kind, ";".join(filter(None, [old.rstrip(";"), str(HOME)])))
+    # Explorer reads it again, and gives it to what it starts from now on.
+    ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x1A, 0, ctypes.c_wchar_p("Environment"), 2, 2000, None)
+
+
+def get_psmux():
+    note = HOME / "psmux.version"
+    if (HOME / "psmux.exe").is_file() and note.is_file() and note.read_text() == PSMUX:
+        return
+    kind, expected = PSMUX_FILES.get(platform.machine(), ("", ""))
+    if not kind:
+        raise SystemExit("There is no psmux for this processor.")
+    print(f"Getting psmux {PSMUX}, which keeps the terminals.")
+    with fetched(f"psmux-v{PSMUX}-windows-{kind}.zip", f"https://github.com/psmux/psmux/releases/download/v{PSMUX}/", expected) as package, \
+            zipfile.ZipFile(package) as z:
+        for name in ("psmux.exe", "LICENSE"):
+            target = HOME / ("psmux.LICENSE" if name == "LICENSE" else name)
+            if target.exists():  # A program that runs cannot be replaced, but it can be renamed.
+                old = target.with_name(target.name + ".old")
+                try:
+                    old.unlink(missing_ok=True)
+                    target.rename(old)
+                except OSError:
+                    raise SystemExit("End the sessions on this computer first, then run install.cmd again.") from None
+            target.write_bytes(z.read(name))
+    note.write_text(PSMUX)
+
+
 def install(_):
     """Puts Connector on this computer, for this account only. Run it again to update."""
-    if sys.version_info < (3, 12) or "WindowsApps" in sys.executable:
-        raise SystemExit("Install Python 3.12 or newer from python.org first. The one from the Microsoft Store does not work with SSH.")
-    HOME.mkdir(parents=True, exist_ok=True)
-    for name in ("connector.py", "manage.py", "windows.py", "windows_machine.py", "windows_manage.py"):
-        if HERE != HOME:
+    if not (HOME / "python/python.exe").is_file():
+        raise SystemExit("Run install.cmd instead. It brings a Python that works with SSH.")
+    if HERE != HOME:
+        for name in FILES:
             shutil.copyfile(HERE / name, HOME / name)
-    (HOME / "connector.cmd").write_text(f'@"{sys.executable}" -I "%~dp0manage.py" %*\n', "mbcs")
-    note = HOME / "psmux.version"
-    if not (HOME / "psmux.exe").is_file() or not note.is_file() or note.read_text() != PSMUX:
-        kind, expected = PSMUX_FILES.get(platform.machine(), ("", ""))
-        if not kind:
-            raise SystemExit("There is no psmux for this processor.")
-        near = HERE / f"psmux-v{PSMUX}-windows-{kind}.zip"
-        if near.is_file():
-            data = near.read_bytes()
-        else:
-            print(f"Getting psmux {PSMUX}, which keeps the terminals.")
-            # Not with Python: a new Windows gets the certificates it trusts only when one of its own programs asks for them.
-            got = subprocess.run([os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), r"System32\curl.exe"), "-fsSL", "--max-time", "120",
-                                  f"https://github.com/psmux/psmux/releases/download/v{PSMUX}/{near.name}"], stdout=subprocess.PIPE)
-            if got.returncode:
-                raise SystemExit("psmux could not be downloaded. Check the network, then run install.cmd again.")
-            data = got.stdout
-        if hashlib.sha256(data).hexdigest() != expected:
-            raise SystemExit("psmux did not arrive as it was published. Run install.cmd again.")
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            for name in ("psmux.exe", "LICENSE"):
-                target = HOME / ("psmux.LICENSE" if name == "LICENSE" else name)
-                if target.exists():  # A program that runs cannot be replaced, but it can be renamed.
-                    old = target.with_name(target.name + ".old")
-                    try:
-                        old.unlink(missing_ok=True)
-                        target.rename(old)
-                    except OSError:
-                        raise SystemExit("End the sessions on this computer first, then run install.cmd again.") from None
-                target.write_bytes(z.read(name))
-        note.write_text(PSMUX)
-    print(f"Installed in {HOME}.\n\nNext:\n  1. In a Terminal opened with Run as administrator:  \"{HOME}\\connector.cmd\" on"
-          f"\n  2. To pair a phone:                                  \"{HOME}\\connector.cmd\" pair")
+    for command, name in (("connector", "manage.py"), ("connector-db", "windows_database.py")):
+        (HOME / f"{command}.cmd").write_text(f'@"%~dp0python\\python.exe" -I "%~dp0{name}" %*\n')
+    get_psmux()
+    windows.TMUX[0] = str(HOME / "psmux.exe")
+    add_to_path()
+    print(f"Installed for {getpass.getuser()} in {HOME}.\n")
+    if listens() and let_in() or not raised() and not at_the_computer():
+        for line in checks():
+            print(line)
+    elif raised():
+        on(_)
+    else:
+        print("Phones come in through the SSH server of Windows. It has to be turned on once, and Windows asks for permission.")
+        as_administrator(os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), r"System32\cmd.exe"),
+                         f'/c ""{HOME}\\connector.cmd" on & pause"', "connector on")
+    print(f"\nTo pair a phone, open a new Terminal{' with Run as administrator' if SHARED else ''} and run:  connector pair")
 
 
 def more(add):

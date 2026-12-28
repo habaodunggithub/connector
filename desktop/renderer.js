@@ -177,7 +177,7 @@ function welcome() {
   add.append(icon(Plus), element('span', '', 'Add a machine'))
   return box('div', 'first',
     box('header', 'welcome', logo, element('h1', '', 'Connector'),
-      element('p', '', 'The terminals of your Linux computer, on this desktop.')),
+      element('p', '', 'The terminals of your computer, on this desktop.')),
     box('section', 'hero aura dusk',
       box('ol', 'steps',
         step(1, 'Turn on Tailscale here and on the computer.'),
@@ -424,7 +424,7 @@ function showReading(host) {
     return
   }
   const health = healthCard(host, board.system)
-  const why = reading ? 'To see the hardware too, update Connector on the computer: run install.sh there again.' : ''
+  const why = reading ? 'To see the hardware too, update Connector on the computer: run install.sh there again, or install.cmd on Windows.' : ''
   board.overview.replaceChildren(health, ...(why ? [element('p', 'warning', why)] : []))
 }
 

@@ -1694,11 +1694,20 @@ def check_name(name):
         raise ValueError("Use letters, digits, spaces, _ or -. Start with a letter, a digit or _.")
 
 
+def database_folder():
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "connector/postgresql"
+
+
+def database_helper():
+    """The command that looks after PostgreSQL, or nothing when it is not here."""
+    program = Path.home() / ".local/bin/connector-db"
+    return [program] if program.is_file() else []
+
+
 def database_backups(offset):
     if type(offset) is not int or offset < 0:
         raise ValueError("Invalid position.")
-    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-    folder = data / "connector/postgresql/backups"
+    folder = database_folder() / "backups"
     entries = []
     try:
         with os.scandir(folder) as listing:
@@ -1724,12 +1733,12 @@ def database_backups(offset):
 
 
 def database(action, offset=0):
-    executable = Path.home() / ".local/bin/connector-db"
-    if not executable.is_file():
+    helper = database_helper()
+    if not helper:
         if action == "status":
             return dict(database=dict(state="missing", backups=database_backups(offset)))
         raise ValueError("Install the Connector database helper on this machine.")
-    result = subprocess.run([executable, action], capture_output=True, text=True,
+    result = subprocess.run([*helper, action], capture_output=True, encoding="utf-8", errors="replace",
                             timeout={"backup": 120, "start": 75}.get(action, 12))
     if result.returncode:
         raise ValueError((result.stderr.strip() or "PostgreSQL did not respond.")[:240])

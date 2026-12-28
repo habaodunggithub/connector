@@ -11,7 +11,7 @@ const CODE = /^(connector:)?100\.\d+\.\d+\.\d+:\d+\/[a-z0-9-]{16,24}$/i
 export function welcome(languages) {
   const step = (n, text, extra = '') => `<li><b class="dot">${n}</b><div class="grow">${text}${extra}</div></li>`
   return `<header class="welcome"><img src="${logo}" alt="" /><h1>Connector</h1>
-      <p>${t('The terminals of your Linux computer, on this phone.')}</p></header>
+      <p>${t('The terminals of your computer, on this phone.')}</p></header>
     <section class="hero aura dusk"><ol class="steps">
       ${step(1, t('Turn on Tailscale on this phone and on the computer.'))}
       ${step(2, t('On the computer, run'), ' <code>connector pair</code>')}

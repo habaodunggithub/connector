@@ -167,7 +167,7 @@ export class Reading {
     if (this.stamp) return ''
     if (this.stamp === null) return t('You may not change this file on {machine}.', { machine: this.host.label })
     if (this.host.platform === 'android') return t('Files in the Connector app of a phone can only be read here.')
-    return t('To change files, update Connector on {machine} first: run install.sh there again.', { machine: this.host.label })
+    return t('To change files, update Connector on {machine} first: run install.sh there again, or install.cmd on Windows.', { machine: this.host.label })
   }
 
   /** Says so next to the buttons, for a file that people would expect to change. */

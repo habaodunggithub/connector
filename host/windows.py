@@ -13,8 +13,9 @@ import sys
 import time
 import uuid
 from ctypes import wintypes
+from pathlib import Path
 
-__all__ = ["TMUX", "TAILSCALE", "WAIT", "absolute", "asked", "attach", "battery", "concealed", "control", "directory_path", "disks", "good_name",
+__all__ = ["TMUX", "TAILSCALE", "WAIT", "absolute", "asked", "attach", "battery", "concealed", "control", "database_folder", "database_helper", "directory_path", "disks", "good_name",
            "inbox", "leads_away", "listen_for_bells", "outward", "own", "quote", "real", "rename_new",
            "rules_file", "storable", "swap", "system", "trash", "untrash", "waiting"]
 
@@ -333,6 +334,16 @@ def rules_file():
 def control(*args):
     return subprocess.run([sys.executable, os.path.join(HERE, "manage.py"), *args], capture_output=True,
                           encoding="utf-8", errors="replace", timeout=20)
+
+
+# The database
+
+def database_folder():
+    return Path(HERE, "postgresql")
+
+
+def database_helper():
+    return [sys.executable, "-I", os.path.join(HERE, "windows_database.py")]
 
 
 # This computer

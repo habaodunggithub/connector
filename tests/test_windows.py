@@ -1,8 +1,11 @@
 """The host on Windows. Most of it needs Windows; what does not is tested everywhere."""
+import ast
 import base64
 import hashlib
 import json
 import os
+import re
+import shutil
 import socket
 import struct
 import subprocess
@@ -16,6 +19,7 @@ from pathlib import Path
 HOST = Path(__file__).resolve().parent.parent / "host"
 sys.path.insert(0, str(HOST))
 import windows as w  # noqa: E402
+import windows_database as wd  # noqa: E402
 import windows_machine as wm  # noqa: E402
 
 ON = os.name == "nt"
@@ -52,11 +56,23 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(wm.sticks(b"\x11\x28short"), [])
 
 
+    def test_parts_of_postgresql(self):
+        for name in ("bin/postgres.exe", "bin/libpq.dll", "lib/plpgsql.dll", "share/extension/plpgsql.control", "share/timezone/Asia/"):
+            self.assertTrue(wd.NEEDED.fullmatch("pgsql/" + name), name)
+        for name in ("pgAdmin 4/bin/a.exe", "bin/stackbuilder.exe", "bin/wxbase.dll", "lib/libpq.lib", "lib/libpq.a", "lib/pgxs/a", "doc/a.html"):
+            self.assertFalse(wd.NEEDED.fullmatch("pgsql/" + name), name)
+
+    def test_every_part_is_installed(self):
+        files = re.search(r"^FILES = (\(.+\))$", (HOST / "windows_manage.py").read_text(encoding="utf-8"), re.M)[1]
+        self.assertEqual(sorted(ast.literal_eval(files)), sorted(p.name for p in HOST.glob("*.py")))
+
+
 @unittest.skipUnless(ON, "needs Windows")
 class Helper(unittest.TestCase):
     """Runs the helper the way sshd does."""
 
     command = "connector -"
+    helper = HOST / "connector.py"
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory(dir=os.path.expanduser("~"), ignore_cleanup_errors=True)
@@ -68,10 +84,57 @@ class Helper(unittest.TestCase):
         # The command of an earlier request, or of an app that knows no better, must not count.
         line = b"connector " + base64.urlsafe_b64encode(json.dumps(req).encode()) + b"\n"
         env = dict(os.environ, SSH_ORIGINAL_COMMAND=self.command)
-        return subprocess.run([sys.executable, "-I", HOST / "connector.py"], input=line + data, env=env, capture_output=True, timeout=40).stdout
+        return subprocess.run([sys.executable, "-I", self.helper], input=line + data, env=env, capture_output=True, timeout=40).stdout
 
     def ask(self, data=b"", **req):
         return json.loads(self.raw(data, **req))
+
+
+PROGRAMS = Path(os.environ.get("LOCALAPPDATA", ""), "Connector/postgresql", wd.VERSION)
+
+
+@unittest.skipUnless(ON and PROGRAMS.is_dir(), "needs Windows, and connector-db setup")
+class DatabaseTest(Helper):
+    """With a database of its own, at another port, in a folder PostgreSQL cannot spell."""
+
+    def setUp(self):
+        super().setUp()
+        # PostgreSQL gives up the rights of an administrator, and Python made this folder for those only.
+        subprocess.run(["icacls", self.root, "/grant", f"*{w.account_number()}:(OI)(CI)F"], check=True, capture_output=True)
+        self.host = self.root / "Dữ liệu của tôi"
+        shutil.copytree(HOST, self.host, ignore=shutil.ignore_patterns("*.zip", "__pycache__", "postgresql"))
+        with socket.create_server(("127.0.0.1", 0)) as free:
+            self.port = free.getsockname()[1]
+        for name in ("windows_database.py", "connector.py"):
+            text = (self.host / name).read_text(encoding="utf-8")
+            (self.host / name).write_text(text.replace("PORT = 5432", f"PORT = {self.port}"), encoding="utf-8")
+        self.helper = self.host / "connector.py"
+        self.addCleanup(self.db, "stop")
+
+    def db(self, action, **options):
+        return subprocess.run([sys.executable, "-I", self.host / "windows_database.py", action], stdin=subprocess.DEVNULL, capture_output=True,
+                              encoding="utf-8", timeout=80, **options)
+
+    def test_all(self):
+        self.assertEqual(self.ask(op="database")["database"]["state"], "uninitialized")
+        self.assertEqual(self.ask(op="databaseStart")["error"], "Run connector-db setup first.")
+        (self.host / "postgresql").mkdir()
+        subprocess.run(["cmd", "/c", "mklink", "/j", self.host / "postgresql" / wd.VERSION, PROGRAMS], check=True, capture_output=True)
+        done = self.db("setup")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        ready = self.ask(op="database")["database"]
+        self.assertEqual([ready[k] for k in ("state", "port", "database", "user")], ["ready", self.port, "personal", "connector_user"])
+        self.assertEqual(self.db("setup").returncode, 0)  # Again changes nothing.
+        saved = self.ask(op="databaseBackup")["saved"]
+        entries = self.ask(op="database")["database"]["backups"]["entries"]
+        self.assertEqual([e["path"] for e in entries], [saved])
+        self.assertTrue(self.raw(op="get", path=saved).partition(b"\n")[2].startswith(b"PGDMP"))
+        self.assertEqual(self.db("stop").returncode, 0)
+        self.assertEqual(self.ask(op="database")["database"]["state"], "stopped")
+        with socket.create_server(("127.0.0.1", self.port)):
+            self.assertIn("Another program uses port", self.ask(op="databaseStart")["error"])
+        self.assertEqual(self.ask(op="databaseStart")["database"]["state"], "ready")
+        self.assertEqual(list((self.host / "postgresql/backups").glob(".*")), [])
 
 
 @unittest.skipUnless(ON, "needs Windows")
