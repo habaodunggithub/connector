@@ -139,9 +139,9 @@ function machine() {
     model: 'Test Laptop 16',
     os: 'Linux Test',
     up: 187000,
-    cpu: { name: 'Intel Core i5-13500HX', threads: Array.from({ length: 20 }, (_, i) => about(i % 5 ? 28 : 70, 30)), cores: [6, 8], fast: 12, clock: 3.2, temp: 71 },
+    cpu: { name: 'Intel Core i7-13700H', threads: Array.from({ length: 20 }, (_, i) => about(i % 5 ? 28 : 70, 30)), cores: [6, 8], fast: 12, clock: 3.2, temp: 71 },
     gpus: [
-      { name: 'RTX 4050', use: about(64, 10), memory: 3.4e9, total: 6.44e9, temp: 66, power: 48 },
+      { name: 'RTX 4060', use: about(64, 10), memory: 3.4e9, total: 6.44e9, temp: 66, power: 48 },
       { name: 'Intel UHD Graphics', clock: 750 },
     ],
     memory: {

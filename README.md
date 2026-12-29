@@ -5,23 +5,23 @@
 <h1 align="center">Connector</h1>
 
 <p align="center">
-  <b>Your tmux sessions, in your pocket.</b><br>
-  Open, read and control the terminals of your Linux or Windows computer from an Android phone.
+  <b>Your tmux sessions, in your pocket and on your desk.</b><br>
+  Open, read and control the terminals and files of your computers, from an Android phone or a Linux desktop.
 </p>
 
 <p align="center">
   <a href="https://github.com/habaodunggithub/connector/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/habaodunggithub/connector?label=download&color=2f6f86"></a>
-  <img alt="Android 9 or newer" src="https://img.shields.io/badge/phone-Android%209%2B-2f6f86">
-  <img alt="Linux or Windows" src="https://img.shields.io/badge/computer-Linux%20%C2%B7%20Windows-26496f">
+  <img alt="Apps for Android 9 or newer and Linux" src="https://img.shields.io/badge/apps-Android%209%2B%20%C2%B7%20Linux-2f6f86">
+  <img alt="Reaches Linux, Termux and, as a preview, Windows" src="https://img.shields.io/badge/reaches-Linux%20%C2%B7%20Termux%20%C2%B7%20Windows%20(preview)-26496f">
   <img alt="Connects over SSH through Tailscale" src="https://img.shields.io/badge/connects%20over-SSH%20%C2%B7%20Tailscale-7f78d2">
   <a href="LICENSE"><img alt="License: PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-a5789b"></a>
   <a href="https://github.com/habaodunggithub/connector/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/habaodunggithub/connector?style=flat&label=stars&color=2f6f86"></a>
 </p>
 
 <p align="center">
+  <a href="#install"><b>Install</b></a> ·
   <a href="#features">Features</a> ·
   <a href="#screenshots">Screenshots</a> ·
-  <a href="#install"><b>Install</b></a> ·
   <a href="#how-to-use-it">How to use it</a> ·
   <a href="#security">Security</a> ·
   <a href="#support">Support</a> ·
@@ -29,16 +29,12 @@
 </p>
 
 <p align="center">
-  <img src=".github/readme/home-light.webp" alt="Sessions in the light theme: the computer's load, memory, disk and battery, then one coloured card per tmux session, one of them waiting for an answer" width="270">
-  &nbsp;
-  <img src=".github/readme/terminal-dark.webp" alt="A session open in the terminal, scrolled back through coloured output" width="270">
-  &nbsp;
-  <img src=".github/readme/home-dark.webp" alt="Sessions in the dark theme" width="270">
+  <img src=".github/readme/desktop-home-light.webp" alt="Connector on the desktop: the load of a computer, its tmux sessions, a folder, its programs, localhost ports and database" width="900">
 </p>
 
 Start something at your desk, walk away, and carry on from the phone. Connector shows the same tmux sessions you use on the computer, so nothing stops when you close the app. If the network drops, the terminal waits and connects again by itself. It works with whatever runs in them: a shell, an editor, a build, a coding agent.
 
-To set it up, install the APK, run one command on the computer and scan the code it shows. The app is in English and Vietnamese.
+To set it up, install the app, run one command on the computer and scan the code it shows. The Android app is in English and Vietnamese, Desktop in English.
 
 ## Features
 
@@ -58,6 +54,9 @@ To set it up, install the APK, run one command on the computer and scan the code
 | 🌐 **Localhost ports**      | Open the site you are developing at its usual `localhost` address. Start a web server in any folder, or stop one.                                   |
 | 📊 **Computer at a glance** | CPU load, memory, disk and battery on the first screen. Tap them for every thread, graphics card, memory slot, disk and fan, and for the programs.  |
 | 🏠 **From the home screen** | A widget with your sessions, the menu of the app's icon, and icons for single sessions.                                                             |
+| 🖥️ **On the desktop too**    | Connector Desktop for Linux: sessions in tabs, the folder of a terminal beside it as a tree, and files open above it. |
+| 🗺️ **My network**          | Every machine on one page. Copy files of any size between two of them; a copy goes on after a lost network. |
+| 🐘 **PostgreSQL**          | Start the database of a home server, open a local tunnel to it, make backups and download them. |
 | 📷 **Pair by scanning**     | One code, valid once and for five minutes. No password, no cable, no address to type.                                                               |
 | 🔒 **App lock**             | Asks for your fingerprint or screen lock before it shows a terminal.                                                                                |
 | ⏻ **Off when you want**    | `connector off` stops SSH on the computer, and it stays off until you turn it on again.                                                             |
@@ -65,155 +64,140 @@ To set it up, install the APK, run one command on the computer and scan the code
 
 ## Screenshots
 
-<p align="center">
-  <img src=".github/readme/folders-light.webp" alt="Browsing a folder on the computer" width="250">
-  &nbsp;
-  <img src=".github/readme/file-light.webp" alt="A text file with buttons to copy, edit, save, rename, move and trash it" width="250">
-  &nbsp;
-  <img src=".github/readme/editor-light.webp" alt="Editing the text of a file, with a button to save it" width="250">
-</p>
-<p align="center"><b>Folders</b> · <b>A file</b> · <b>Editing</b></p>
+<table>
+  <tr>
+    <td width="50%"><img src=".github/readme/desktop-terminal-dark.webp" alt="A terminal in the dark theme, with its folder as a tree on the left and a Markdown file with a diagram open above it"></td>
+    <td width="50%"><img src=".github/readme/desktop-network-light.webp" alt="My network: a map of the machines, what each has free, a folder, and a file on its way from one to another"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Terminal</b>: its folder and files beside it</td>
+    <td align="center"><b>My network</b>: copy between machines</td>
+  </tr>
+  <tr>
+    <td><img src=".github/readme/desktop-home-dark.webp" alt="The first page of Desktop in the dark theme"></td>
+    <td><img src=".github/readme/desktop-terminal-light.webp" alt="The terminal in the light theme"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Dark</b></td>
+    <td align="center"><b>Light</b></td>
+  </tr>
+</table>
 
 <p align="center">
-  <img src=".github/readme/open-light.webp" alt="Opening a terminal in a folder: an existing session, a new one, or a new window" width="250">
+  <img src=".github/readme/phone-home-light.webp" alt="Sessions on the phone: the computer's load, memory, disk and battery, then one coloured card per tmux session, one of them waiting for an answer" width="250">
   &nbsp;
-  <img src=".github/readme/ports-light.webp" alt="Localhost ports: web servers that run on the computer, each with a button to stop it, and a row to create one" width="250">
+  <img src=".github/readme/phone-terminal-dark.webp" alt="A session open in the terminal, with the row of keys a phone lacks" width="250">
   &nbsp;
-  <img src=".github/readme/computer-light.webp" alt="The computer: the load of each processor thread, the graphics card, memory with its slots, and disks" width="250">
+  <img src=".github/readme/phone-network-light.webp" alt="My network on the phone: a map of the machines and the facts of one of them" width="250">
 </p>
-<p align="center"><b>Open a terminal here</b> · <b>Localhost ports</b> · <b>The computer</b></p>
+<p align="center"><b>Sessions</b> · <b>Terminal</b> · <b>My network</b></p>
+
+<details>
+<summary><b>More of the phone</b></summary>
+<br>
 
 <p align="center">
-  <img src=".github/readme/link-dark.webp" alt="A localhost address tapped in the terminal, with its address shown before it opens" width="250">
+  <img src=".github/readme/phone-home-dark.webp" alt="Sessions in the dark theme" width="250">
   &nbsp;
-  <img src=".github/readme/tools-dark.webp" alt="Terminal tools: copy, split, zoom, choose and close panes, send files, localhost ports and text size" width="250">
+  <img src=".github/readme/phone-folders-light.webp" alt="Browsing a folder on the computer" width="250">
   &nbsp;
-  <img src=".github/readme/widget-dark.webp" alt="The widget on a phone's home screen, with four sessions in the colours of their cards" width="250">
+  <img src=".github/readme/phone-open-light.webp" alt="Opening a terminal in a folder: an existing session, a new one, or a new window" width="250">
+</p>
+<p align="center"><b>Dark</b> · <b>Folders</b> · <b>Open a terminal here</b></p>
+
+<p align="center">
+  <img src=".github/readme/phone-file-light.webp" alt="A Markdown file with a table and a diagram" width="250">
+  &nbsp;
+  <img src=".github/readme/phone-edit-light.webp" alt="The same file being edited, with a button to save it" width="250">
+  &nbsp;
+  <img src=".github/readme/phone-table-light.webp" alt="A CSV file as a table whose cells can be changed" width="250">
+</p>
+<p align="center"><b>A file</b> · <b>Editing</b> · <b>A table</b></p>
+
+<p align="center">
+  <img src=".github/readme/phone-computer-light.webp" alt="The computer: the load of each processor thread, the graphics card, memory with its slots, and disks" width="250">
+  &nbsp;
+  <img src=".github/readme/phone-ports-light.webp" alt="Localhost ports: web servers that run on the computer, each with a button to stop it, and a row to create one" width="250">
+  &nbsp;
+  <img src=".github/readme/phone-copy-light.webp" alt="A file on its way to the phone from another machine" width="250">
+</p>
+<p align="center"><b>The computer</b> · <b>Localhost ports</b> · <b>Copying</b></p>
+
+<p align="center">
+  <img src=".github/readme/phone-link-dark.webp" alt="A localhost address tapped in the terminal, with its address shown before it opens" width="250">
+  &nbsp;
+  <img src=".github/readme/phone-tools-dark.webp" alt="Terminal tools: copy, split, open a window, send files, localhost ports and text size" width="250">
+  &nbsp;
+  <img src=".github/readme/phone-widget-dark.webp" alt="The widget on a phone's home screen, with four sessions in the colours of their cards" width="250">
 </p>
 <p align="center"><b>A link in the terminal</b> · <b>Terminal tools</b> · <b>Widget</b></p>
 
 <p align="center">
-  <img src=".github/readme/welcome-light.webp" alt="First start: turn on Tailscale, run connector pair on the computer, scan the code" width="250">
+  <img src=".github/readme/phone-welcome-light.webp" alt="First start: turn on Tailscale, run connector pair on the computer, scan the code" width="250">
   &nbsp;
-  <img src=".github/readme/settings-light.webp" alt="Settings: the connection, appearance, language and app lock" width="250">
+  <img src=".github/readme/phone-settings-light.webp" alt="Settings: the connection, appearance, language and app lock" width="250">
 </p>
 <p align="center"><b>First start</b> · <b>Settings</b></p>
+
+</details>
 
 All screenshots use invented data.
 
 ## Install
 
-### Connector Desktop on Linux
+Connector has two sides: a small helper on each computer you want to reach, and the app you reach it with. Get the files from the **[latest release](https://github.com/habaodunggithub/connector/releases/latest)** under **Assets**.
+
+| For                               | Requires                                                                          | File                                  |
+| --------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------- |
+| 📱 **App, Android**               | Android 9 or newer                                                                | `Connector-<version>-android.apk`     |
+| 🐧 **App, Linux**                 | Ubuntu, Debian or Linux Mint, 64-bit (amd64)                                      | `Connector-<version>-amd64.deb`       |
+| 🐧 **App, Linux**                 | Any other 64-bit (x86_64) distribution                                            | `Connector-<version>-x86_64.AppImage` |
+| 🖥️ **Computer to reach, Linux**   | systemd, tmux 3.2 or newer, Python 3.10 or newer, an OpenSSH server               | `connector-linux.tar.gz`              |
+| 🪟 **Computer to reach, Windows** | Windows 11, 64-bit. A [pre-release](https://github.com/habaodunggithub/connector/releases/tag/v3.7.0-windows.1) | `connector-windows.zip`               |
+
+Every device also needs [Tailscale](https://tailscale.com/download), signed in to the same account. It is the only way Connector connects: it gives the devices private addresses that work at home and away, without opening a port on your router. It is free for personal use.
+
+Connector was tried on a Redmi A5 with Android 15 and on CachyOS with tmux 3.8. Other phones and distributions should work but have not been tested.
+
+### 1. On the computer you want to reach
+
+Sign in as the user whose terminals you want to reach, then run:
 
 ```sh
-npm ci
-npm run desktop            # launch from this checkout
-npm run desktop:install    # add Connector to the application menu
+curl -fsSL https://github.com/habaodunggithub/connector/releases/latest/download/connector-linux.tar.gz | tar xz
+./connector-linux/install.sh
 ```
 
-Update each host with `./host/install.sh`, or `host\install.cmd` on Windows. Open **Add machine** in Desktop, run
-`connector pair` on the host, paste the code, and approve it on that host.
-Desktop uses its own key and saves each machine separately. On the phone, the
-network button beside Settings opens **My network**, where you add machines and
-switch between them.
+This copies three small programs into your home folder and shows whether SSH and Tailscale are on. It needs no root and starts nothing. If one of them is off, run `connector on`.
 
-Desktop can open multiple tmux sessions in tabs. Closing a tab detaches the
-terminal. **Manage** on a session lets you rename it, open a new tmux window,
-or end it. In **Files**, you can create folders, rename and move items, undo
-moving an item to the trash, and start a tmux session in the open folder.
-**Upload here** sends local files to the open folder. **Send to…** sends a file
-to another paired machine with an optional destination path. Leave that field
-empty to use the destination's Connector downloads folder.
+<details>
+<summary><b>On Windows (preview)</b></summary>
 
-A terminal has the folder it is in on its left, as a tree, and files open right
-above it, not in a window of their own. `cd` in the terminal, and the tree goes
-along. Click a file to look at it; its place is taken by the next one you click,
-until you double-click it or change it. Each terminal tab keeps its own files.
+The Windows side is new and still a [pre-release](https://github.com/habaodunggithub/connector/releases/tag/v3.7.0-windows.1). It was tried on Windows 11 in a virtual machine, so graphics cards, batteries and Wi-Fi there have not been tested, nor has Windows 10. Open Terminal as yourself, not as administrator, and run:
 
-| To                                        | Do this                                                                     |
-| ----------------------------------------- | --------------------------------------------------------------------------- |
-| Show or put away the tree                 | The button beside **Back**, or **Ctrl+Shift+E**                             |
-| Leave the folder of the terminal          | The arrow above the tree. The round button beside it brings you back        |
-| Create, rename, move, upload, copy        | Right-click an item, or the empty space below the tree                      |
-| Hand a file to the program in the terminal | Drag it from the tree onto the terminal. Its path is typed there           |
-| Pin a folder                              | Right-click it, then **Pin folder**. Pins stay above the tree, one click away |
-| Go between the file and the terminal      | **Ctrl+&#96;**                                                              |
-| Save, close, or go to the next file       | **Ctrl+S**, **Ctrl+W**, **Ctrl+Page Down**                                  |
-| Give a file the whole place               | The button at the right end of the file tabs                                |
+```powershell
+curl.exe -fsSLO https://github.com/habaodunggithub/connector/releases/download/v3.7.0-windows.1/connector-windows.zip
+tar.exe -xf connector-windows.zip
+.\connector-windows\install.cmd
+```
 
-A file that a program changes on the machine is read again while you look at it.
-With changes of your own in it, it stays as it is, and Connector asks before one
-version replaces the other.
+The installer brings Python and [psmux](https://github.com/psmux/psmux), which speaks the language of tmux. Everything goes into `%LOCALAPPDATA%\Connector`, for your account only. If the SSH server of Windows is off, Windows asks once for permission to install and start it; that can take a few minutes. A rule in the firewall, named Connector, lets phones in through Tailscale only. Open a new Terminal afterwards, so that it finds `connector`.
 
-The star at the top of **Files** pins the open folder. Pinned folders stand in a
-row below it, for each machine on its own; right-click one to take the pin away.
+> [!TIP]
+> If your Windows account is an administrator, so is a paired phone: it can change everything on the computer, without being asked. With a standard account it can change only what belongs to that account.
 
-Click a file in **Files** to look into it. Connector reads only what it shows, so
-a film or a large table opens without downloading all of it:
+</details>
 
-| Kind                     | Formats                                                                        | Needs on this computer |
-| ------------------------ | ------------------------------------------------------------------------------ | ---------------------- |
-| Text                     | Any text or source file, JSON                                                  |                        |
-| Markdown                 | `.md`, `.markdown`                                                             |                        |
-| Tables                   | CSV, TSV, Parquet, Excel (`.xlsx`, `.xls`, `.ods`)                             |                        |
-| Documents                | PDF, Word (`.docx`)                                                            |                        |
-| Slides, older documents  | `.pptx`, `.ppt`, `.odp`, `.doc`, `.odt`, `.rtf`                                | LibreOffice            |
-| Pictures                 | JPEG, PNG, WebP, GIF, AVIF, SVG, HEIC                                          |                        |
-| Other pictures           | TIFF, JPEG XL, PSD                                                             | FFmpeg                 |
-| Sound and video          | MP3, M4A, WAV, FLAC, OGG, MP4, WebM, MOV                                       |                        |
-| Other sound and video    | iPhone videos in HEVC, AVI, WMV, WMA                                           | FFmpeg                 |
+<details>
+<summary><b>On an old phone with Termux, as a home server</b></summary>
 
-The arrow buttons open the next file of the folder. Right-click a file for
-everything else that can be done with it.
-
-Text, Markdown, JSON, CSV, `.xlsx` and `.docx` files can be changed right where they are
-shown: write into a text or a document, or double-click a cell, and press
-**Ctrl+S**. The file is replaced in one step, and only if nobody else changed it
-in the meantime. Machines that were set up earlier need `install.sh` (on Windows
-`install.cmd`) once more before their files can be changed; until then they are read only.
-
-- A Markdown file opens as a laid out page. **Edit** shows its source, and
-  **Preview** shows the page again, with what you changed. Links to other files
-  open here, and links to the web in your browser. Pictures from the web are not
-  loaded; click one to see it in the browser. A code block with the language
-  `mermaid` is shown as a diagram.
-- In a Word document the text can be changed, not how it looks. Headers, footers
-  and notes stay as they are.
-- In a spreadsheet, formats, charts and formulas stay. LibreOffice, if it is on
-  this computer, works out the new results; otherwise Excel does so when it opens
-  the file.
-
-Text, Markdown and JSON get larger and smaller with **Ctrl** and the wheel, with
-**Ctrl++** and **Ctrl+-**, or with the buttons above the file. **Ctrl+0** brings
-back the normal size. Connector remembers the size for all text files.
-
-Pictures zoom with the wheel, with **+** and **-**, or to a percentage that you
-type. Drag to move them, double-click for full size, and press **0** to fit them
-into the window.
-
-To copy text from one machine to another, open a terminal on each:
-
-| To                                  | Do this                                                                              |
-| ----------------------------------- | ------------------------------------------------------------------------------------ |
-| Copy                                | Drag over the text. It is copied when you let go                                     |
-| Copy from a program that uses the mouse | Hold **Shift** while you drag                                                        |
-| Copy earlier output                 | Open **History** and drag over the text                                              |
-| Make the letters larger or smaller  | **Ctrl** and the wheel, **Ctrl++** and **Ctrl+-**, or the buttons at the top. **Ctrl+0** for the normal size |
-| Paste                               | **Ctrl+Shift+V**, or **Paste** at the top. A shell waits for you to press Enter       |
-| Paste into another machine at once  | Right-click the marked text and choose the terminal it goes to                       |
-| Paste a picture                     | The same keys. In Claude Code and Codex, **Ctrl+V** works too                         |
-
-A picture is saved in the `Connector` folder in Downloads on the machine of that
-terminal, and its path is pasted. Claude Code shows it as `[Image #1]`.
-
-### Termux Home Server and PostgreSQL
-
-Copy the `host/` files to Termux and run these commands there. Use the IPv4
-address displayed in the Tailscale app in place of `100.x.y.z`.
+Run these commands in Termux. Use the IPv4 address displayed in the Tailscale app
+in place of `100.x.y.z`.
 
 ```sh
-pkg install openssh python tmux postgresql
-bash install.sh
+pkg install openssh python tmux postgresql curl tar
+curl -fsSL https://github.com/habaodunggithub/connector/releases/latest/download/connector-linux.tar.gz | tar xz
+bash connector-linux/install.sh
 ~/.local/bin/connector on --ip 100.x.y.z
 ~/.local/bin/connector pair
 ~/.local/bin/connector-db setup
@@ -239,62 +223,38 @@ On Termux, `connector off` ends every SSH server of the Termux account and leave
 `~/.local/share/connector/stopped.json`. A boot script that starts `sshd` should
 skip it while that file exists; `connector on`, run on the phone, removes it.
 
-### PostgreSQL on Windows
+</details>
 
-Run these in a Terminal on the Windows computer:
+### 2. The app
 
-```bat
-connector-db setup
-connector-db password
-```
+<details open>
+<summary><b>On Android</b></summary>
 
-`setup` downloads PostgreSQL 18 (344 MB, of which 130 MB stay) from EDB, the
-publisher of its Windows version, and makes a database for this account alone.
-A new Windows also lacks the Visual C++ runtime of Microsoft; it then asks once
-for permission to install it. If another PostgreSQL already uses port 5432, stop
-that one first. Everything else is as on the Home Server above. The database
-does not start with Windows: choose **Start PostgreSQL** in the app, or run
-`connector-db start`.
+1. Open `Connector-<version>-android.apk` on your phone.
+2. Allow your browser or file manager to install unknown apps when Android asks.
+3. Choose **Install**. If Google Play Protect warns about an unknown app, choose to install it anyway.
 
-### What you need
+</details>
 
-| Where              | What                                                                                                                                  |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| 🐧 **The computer** | Linux with systemd, tmux 3.2 or newer, Python 3.10 or newer, an OpenSSH server, and [Tailscale](https://tailscale.com/download/linux) |
-| 🪟 **Or a Windows one** | Windows 11 on a 64-bit processor, and [Tailscale](https://tailscale.com/download/windows). The installer brings the rest: Python and [psmux](https://github.com/psmux/psmux), which speaks the language of tmux |
-| 📱 **The phone**    | Android 9 or newer, and [Tailscale](https://play.google.com/store/apps/details?id=com.tailscale.ipn), signed in to the same account   |
+<details>
+<summary><b>On Linux</b></summary>
 
-Tailscale is the only way Connector connects. It gives both devices a private address that works at home and away, without opening a port on your router. It is free for personal use.
-
-Connector was tried on a Redmi A5 with Android 15 and on CachyOS with tmux 3.8. Windows was tried on Windows 11 in a virtual machine, so graphics cards, batteries and Wi-Fi there have not been tested. Other phones and distributions should work but have not been tested either.
-
-### 1. On the computer
-
-Sign in as the user whose terminals you want to reach, then run:
+On Ubuntu, Debian or Linux Mint, install the `.deb`. Connector then appears in your applications:
 
 ```sh
-curl -fsSL https://github.com/habaodunggithub/connector/releases/latest/download/connector-linux.tar.gz | tar xz
-./connector-linux/install.sh
+sudo apt install ./Connector-*-amd64.deb
 ```
 
-This copies two Python files into your home folder and shows whether SSH and Tailscale are on. It needs no root and starts nothing. If one of them is off, run `connector on`.
+On any other distribution, the AppImage runs without being installed:
 
-**On Windows**, open Terminal as yourself, not as administrator, and run:
-
-```powershell
-curl.exe -fsSLO https://github.com/habaodunggithub/connector/releases/latest/download/connector-windows.zip
-tar.exe -xf connector-windows.zip
-.\connector-windows\install.cmd
+```sh
+chmod +x Connector-*-x86_64.AppImage
+./Connector-*-x86_64.AppImage
 ```
 
-Everything goes into `%LOCALAPPDATA%\Connector`, for your account only. If the SSH server of Windows is off, Windows asks once for permission to install and start it; that can take a few minutes. A rule in the firewall, named Connector, lets phones in through Tailscale only. Open a new Terminal afterwards, so that it finds `connector`.
+It needs `ssh-keygen`, which comes with OpenSSH. Slides, older documents and some films also need LibreOffice or FFmpeg.
 
-> [!TIP]
-> If your Windows account is an administrator, so is a paired phone: it can change everything on the computer, without being asked. With a standard account it can change only what belongs to that account.
-
-### 2. On the phone
-
-Download **`Connector-….apk`** from the [latest release](https://github.com/habaodunggithub/connector/releases/latest) and open it. Android asks once whether your browser may install apps.
+</details>
 
 ### 3. Pair them
 
@@ -304,8 +264,8 @@ Download **`Connector-….apk`** from the [latest release](https://github.com/ha
    connector pair
    ```
 
-2. In the app, tap **Scan the code** and point the camera at the terminal. If the camera cannot be used, tap the keyboard next to it and type the line under the code.
-3. Back on the computer, check the name of the phone and answer **y**.
+2. On the phone, tap **Scan the code** and point the camera at the terminal. If the camera cannot be used, tap the keyboard next to it and type the line under the code. In Desktop, choose **Add a machine** and paste that line.
+3. Back on the computer, check the name of the device and answer **y**.
 
 That is all, and you do it once. After a restart of the computer the phone connects by itself, because SSH and Tailscale start with the system.
 
@@ -322,7 +282,7 @@ If the shell does not find `connector`, use `~/.local/bin/connector`. On Windows
 <details>
 <summary><b>Update</b></summary>
 
-Repeat step 1 on the computer, and install the new APK over the old one. Do both: a new feature needs its part on each side. The phone stays paired.
+Repeat step 1 on each computer, and install the new app over the old one. Do both: a new feature needs its part on each side. Everything stays paired.
 
 Coming from version 2? That app was built on your own computer and signed with your own key, so Android does not accept this APK on top of it. Remove the old app first, then pair again.
 
@@ -347,7 +307,7 @@ Coming from version 2? That app was built on your own computer and signed with y
 <summary><b>Uninstall</b></summary>
 
 1. On the computer, run `connector unpair` for each phone, then delete `~/.local/bin/connector`, `~/.local/lib/connector` and `~/.local/share/connector`. If you built the APK yourself, that last folder also holds your signing key.
-2. Uninstall the app from the phone.
+2. Uninstall the app from the phone. For Desktop, run `sudo apt remove connector-desktop` or delete the AppImage, and delete `~/.config/Connector`, which holds its key.
 
 On Windows, run `connector unpair` for each phone and `connector off`, end your sessions, then delete `%LOCALAPPDATA%\Connector`. That folder also holds the PostgreSQL database and its backups, if you made one: keep `postgresql\backups` if you need them.
 
@@ -371,6 +331,8 @@ On the computer, Connector runs nothing in the background itself. On the phone i
 `off` and `on` ask for your password, because they change system services. `off` stops SSH for everything, not only for Connector. Your tmux sessions keep running on the computer. On Windows, run both in a Terminal opened with **Run as administrator**.
 
 ## How to use it
+
+### On the phone
 
 The bar at the bottom holds two places, **Sessions** and **Folders**. The large button between them always opens a terminal: the session you used last, in its colour, or the folder you are in.
 
@@ -432,6 +394,131 @@ The bar at the bottom holds two places, **Sessions** and **Folders**. The large 
 | Reach a session from the icon  | Hold the icon of the app                                        |
 
 Ending a session or closing a window or a pane stops the programs in it. Leaving or disconnecting never does.
+
+### Connector Desktop
+
+Desktop uses its own key and saves each machine separately. It can open several
+tmux sessions in tabs. Closing a tab detaches the terminal. **Manage** on a session lets you rename it, open a new tmux window,
+or end it. In **Files**, you can create folders, rename and move items, undo
+moving an item to the trash, and start a tmux session in the open folder.
+**Upload here** sends local files to the open folder. **Send to…** sends a file
+to another paired machine with an optional destination path. Leave that field
+empty to use the destination's Connector downloads folder.
+
+A terminal has the folder it is in on its left, as a tree, and files open right
+above it, not in a window of their own. `cd` in the terminal, and the tree goes
+along. Click a file to look at it; its place is taken by the next one you click,
+until you double-click it or change it. Each terminal tab keeps its own files.
+
+| To                                        | Do this                                                                     |
+| ----------------------------------------- | --------------------------------------------------------------------------- |
+| Show or put away the tree                 | The button beside **Back**, or **Ctrl+Shift+E**                             |
+| Leave the folder of the terminal          | The arrow above the tree. The round button beside it brings you back        |
+| Create, rename, move, upload, copy        | Right-click an item, or the empty space below the tree                      |
+| Hand a file to the program in the terminal | Drag it from the tree onto the terminal. Its path is typed there           |
+| Pin a folder                              | Right-click it, then **Pin folder**. Pins stay above the tree, one click away |
+| Go between the file and the terminal      | **Ctrl+&#96;**                                                              |
+| Save, close, or go to the next file       | **Ctrl+S**, **Ctrl+W**, **Ctrl+Page Down**                                  |
+| Give a file the whole place               | The button at the right end of the file tabs                                |
+
+A file that a program changes on the machine is read again while you look at it.
+With changes of your own in it, it stays as it is, and Connector asks before one
+version replaces the other.
+
+The star at the top of **Files** pins the open folder. Pinned folders stand in a
+row below it, for each machine on its own; right-click one to take the pin away.
+
+<details>
+<summary><b>Files it can open</b></summary>
+
+Click a file in **Files** to look into it. Connector reads only what it shows, so
+a film or a large table opens without downloading all of it:
+
+| Kind                     | Formats                                                                        | Needs on this computer |
+| ------------------------ | ------------------------------------------------------------------------------ | ---------------------- |
+| Text                     | Any text or source file, JSON                                                  |                        |
+| Markdown                 | `.md`, `.markdown`                                                             |                        |
+| Tables                   | CSV, TSV, Parquet, Excel (`.xlsx`, `.xls`, `.ods`)                             |                        |
+| Documents                | PDF, Word (`.docx`)                                                            |                        |
+| Slides, older documents  | `.pptx`, `.ppt`, `.odp`, `.doc`, `.odt`, `.rtf`                                | LibreOffice            |
+| Pictures                 | JPEG, PNG, WebP, GIF, AVIF, SVG, HEIC                                          |                        |
+| Other pictures           | TIFF, JPEG XL, PSD                                                             | FFmpeg                 |
+| Sound and video          | MP3, M4A, WAV, FLAC, OGG, MP4, WebM, MOV                                       |                        |
+| Other sound and video    | iPhone videos in HEVC, AVI, WMV, WMA                                           | FFmpeg                 |
+
+The arrow buttons open the next file of the folder. Right-click a file for
+everything else that can be done with it.
+
+Text, Markdown, JSON, CSV, `.xlsx` and `.docx` files can be changed right where they are
+shown: write into a text or a document, or double-click a cell, and press
+**Ctrl+S**. The file is replaced in one step, and only if nobody else changed it
+in the meantime. Machines that were set up earlier need `install.sh` (on Windows
+`install.cmd`) once more before their files can be changed; until then they are read only.
+
+- A Markdown file opens as a laid out page. **Edit** shows its source, and
+  **Preview** shows the page again, with what you changed. Links to other files
+  open here, and links to the web in your browser. Pictures from the web are not
+  loaded; click one to see it in the browser. A code block with the language
+  `mermaid` is shown as a diagram.
+- In a Word document the text can be changed, not how it looks. Headers, footers
+  and notes stay as they are.
+- In a spreadsheet, formats, charts and formulas stay. LibreOffice, if it is on
+  this computer, works out the new results; otherwise Excel does so when it opens
+  the file.
+
+Text, Markdown and JSON get larger and smaller with **Ctrl** and the wheel, with
+**Ctrl++** and **Ctrl+-**, or with the buttons above the file. **Ctrl+0** brings
+back the normal size. Connector remembers the size for all text files.
+
+Pictures zoom with the wheel, with **+** and **-**, or to a percentage that you
+type. Drag to move them, double-click for full size, and press **0** to fit them
+into the window.
+
+</details>
+
+<details>
+<summary><b>Copy and paste</b></summary>
+
+To copy text from one machine to another, open a terminal on each:
+
+| To                                  | Do this                                                                              |
+| ----------------------------------- | ------------------------------------------------------------------------------------ |
+| Copy                                | Drag over the text. It is copied when you let go                                     |
+| Copy from a program that uses the mouse | Hold **Shift** while you drag                                                        |
+| Copy earlier output                 | Open **History** and drag over the text                                              |
+| Make the letters larger or smaller  | **Ctrl** and the wheel, **Ctrl++** and **Ctrl+-**, or the buttons at the top. **Ctrl+0** for the normal size |
+| Paste                               | **Ctrl+Shift+V**, or **Paste** at the top. A shell waits for you to press Enter       |
+| Paste into another machine at once  | Right-click the marked text and choose the terminal it goes to                       |
+| Paste a picture                     | The same keys. In Claude Code and Codex, **Ctrl+V** works too                         |
+
+A picture is saved in the `Connector` folder in Downloads on the machine of that
+terminal, and its path is pasted. Claude Code shows it as `[Image #1]`.
+
+</details>
+
+### Databases
+
+On a Termux home server or a Windows computer where `connector-db setup` was run, open **Database** in Desktop or **Settings → Database** on the phone. **Open local tunnel** shows an address, port, database and user for a SQL client on the same device. **Create backup** saves a dump on the server, and the list below it downloads earlier ones.
+
+<details>
+<summary><b>PostgreSQL on Windows</b></summary>
+
+Run these in a Terminal on the Windows computer:
+
+```bat
+connector-db setup
+connector-db password
+```
+
+`setup` downloads PostgreSQL 18 (344 MB, of which 130 MB stay) from EDB, the
+publisher of its Windows version, and makes a database for this account alone.
+A new Windows also lacks the Visual C++ runtime of Microsoft; it then asks once
+for permission to install it. If another PostgreSQL already uses port 5432, stop
+that one first. Everything else is as on the Home Server above. The database
+does not start with Windows: choose **Start PostgreSQL** in the app, or run
+`connector-db start`.
+
+</details>
 
 ### Labels on the cards
 
@@ -514,7 +601,7 @@ set -g history-limit 3000
 **Anyone who gets past the lock of your phone and of the app can run commands as your user on the computer.** Keep the app lock on.
 
 - **Only through Tailscale.** The app connects to Tailscale addresses and nothing else, over SSH. The helper is no service and opens no port: SSH starts it for each request.
-- **The key stays in the phone.** It is made inside the Android Keystore and cannot be copied out. Only its public half leaves the phone, when you pair.
+- **The key stays in the phone.** It is made inside the Android Keystore and cannot be copied out. Only its public half leaves the phone, when you pair. Desktop keeps its key in `~/.config/Connector`, in a file that only your account can read.
 - **The key is limited.** It works only from the phone's Tailscale address and can only start the Connector helper. The helper opens terminals and reaches web servers on the computer, so treat the key as full access to your account.
 - **Pairing is checked on both sides.** The code holds a secret that proves the phone to the computer and the computer to the phone. It works once, for five minutes, only inside your Tailscale network, and you still confirm the phone by name. Do not show the code to others while it is valid.
 - **The computer is remembered.** The app refuses to connect if its host key changes later.
@@ -536,10 +623,12 @@ The app has no accounts, ads or analytics. It uses the camera only while you sca
 ## How it works
 
 ```text
-Android app  ──  SSH over Tailscale  ──  sshd  ──  connector.py  ──  tmux
+Android app      ┐
+                 ├─  SSH over Tailscale  ──  sshd  ──  connector.py  ──  tmux
+Linux desktop    ┘
 ```
 
-The app is a page in a WebView with [xterm.js](https://xtermjs.org/) as its terminal, and a little Java for SSH, files, the key and the lock. On the computer, `connector.py` is one Python file without dependencies. SSH starts it with one request; it asks tmux and answers in JSON, attaches the terminal to a session, or passes on a file or the traffic of a `localhost` port. On Windows, `windows.py` and `windows_machine.py` beside it do what differs there, and psmux takes the place of tmux.
+The Android app is a page in a WebView with [xterm.js](https://xtermjs.org/) as its terminal, and a little Java for SSH, files, the key and the lock. Desktop shares much of that page and runs in Electron. On the computer, `connector.py` is one Python file without dependencies. SSH starts it with one request; it asks tmux and answers in JSON, attaches the terminal to a session, or passes on a file or the traffic of a `localhost` port. On Windows, the `windows*.py` files beside it do what differs there, and psmux takes the place of tmux.
 
 ## Development
 
@@ -550,10 +639,11 @@ The app is a page in a WebView with [xterm.js](https://xtermjs.org/) as its term
 | ------- | ----------------------------------------------------------- |
 | `app/`  | The Android app: WebView, SSH, Android Keystore             |
 | `ui/`   | The interface: plain JavaScript and CSS, bundled by esbuild |
+| `desktop/` | The Linux app: Electron, SSH, copies between machines |
 | `host/` | What runs on the computer: `connector.py` answers the phone, `manage.py` is the `connector` command. The `windows*.py` files take the place of what differs on Windows |
 | `tools/` | Build the APK and install it over USB                      |
 | `tests/` | Tests, and invented data for the preview                   |
-| `ref/`  | Artwork: the logo and icon                             |
+| `ref/`  | Artwork: the logo and icon, and design drafts          |
 
 To build the APK you need JDK 17, Node.js 22 with npm, OpenSSL and the Android SDK 35 with Build Tools 35.0.0 (set `ANDROID_HOME`). Installing over USB also needs `adb`.
 
@@ -561,10 +651,14 @@ To build the APK you need JDK 17, Node.js 22 with npm, OpenSSL and the Android S
 ./tools/build.sh                       # makes and signs Connector.apk, and packs connector-linux.tar.gz and connector-windows.zip
 ./tools/install.sh                     # installs it over USB and opens it
 ./host/install.sh                      # installs the computer side from this folder
+npm ci && npm run desktop              # starts Desktop from this folder; desktop:install adds it to the applications
+npm run desktop:package                # makes the AppImage and the .deb in build/desktop
 npm run preview                        # the interface with invented data, at http://127.0.0.1:4173 (add #new for the first start)
 python3 -m unittest discover -s tests  # the computer side, on a separate tmux server
 ./tests/phone/build.sh                 # the interface on a phone, as a separate app without internet access
 ```
+
+On Arch, the tool that makes the `.deb` needs `libxcrypt-compat`.
 
 The first build creates a signing key in `~/.local/share/connector`. Keep that folder safe: Android only accepts updates signed with the same key. An APK you build is signed with your key, so it cannot replace one from the releases without uninstalling first.
 
@@ -607,11 +701,13 @@ To ask about commercial use, open an issue. This summary is for convenience only
 
 ### Third-party software
 
-Connector includes software by others, each under its own license. Every APK carries their license texts, in `assets/licenses.txt` and `META-INF`.
+Connector includes software by others, each under its own license. Both apps carry their license texts: the APK in `assets/licenses.txt` and `META-INF`, Desktop in `licenses.txt` inside `resources/app.asar` and beside its program.
 
 | Software                                                                                                                  | Used for      | License      |
 | ------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------ |
 | [xterm.js](https://xtermjs.org/)                                                                                          | The terminal  | MIT          |
+| [Electron](https://www.electronjs.org/) | Connector Desktop | MIT |
+| [ssh2](https://github.com/mscdex/ssh2) | SSH in Desktop | MIT |
 | [JSch](https://github.com/mwiede/jsch)                                                                                    | SSH           | BSD-3-Clause |
 | [jsQR](https://github.com/cozmo/jsQR)                                                                                     | Reading the pairing code | Apache-2.0 |
 | [marked](https://marked.js.org/)                                                                                          | Markdown | MIT |
