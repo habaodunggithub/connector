@@ -320,7 +320,7 @@ function startWindow() {
   window = new BrowserWindow({
     width: Math.min(1600, width), height: Math.min(1000, height), minWidth: 650, minHeight: 470,
     backgroundColor: '#e3e8e9', title: 'Connector',
-    icon: path.join(__dirname, '../.github/readme/logo.png'),
+    icon: path.join(__dirname, 'dist/logo.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true, nodeIntegration: false, sandbox: true,

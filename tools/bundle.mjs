@@ -1,6 +1,6 @@
 import { build } from 'esbuild'
-import { copyFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { readers } from './readers.mjs'
+import { copyFileSync, readFileSync } from 'node:fs'
+import { licenses, readers } from './readers.mjs'
 const outdir = 'app/src/main/assets'
 const target = 'chrome95'
 await build({
@@ -38,14 +38,5 @@ await readers(outdir, { target, plugins: [sizes], alias: {
   'pdfjs-dist': pdf + 'build/pdf.mjs',
 } })
 copyFileSync('ui/index.html', outdir + '/index.html')
-writeFileSync(
-  outdir + '/licenses.txt',
-  ['@xterm/xterm', '@xterm/addon-fit', 'jsqr', 'lucide', '@fontsource/lexend', '@fontsource-variable/doto', '@fontsource/fira-code',
-    'marked', 'dompurify', 'mermaid', 'pdfjs-dist', 'docx-preview', 'jszip', 'hyparquet', 'hyparquet-compressors', 'libheif-js', 'xlsx']
-    .map((name) => {
-      const folder = 'node_modules/' + name + '/'
-      return name + '\n' + readFileSync(folder + readdirSync(folder).find((file) => /^license/i.test(file)), 'utf8')
-    })
-    .concat('slf4j-api\n' + readFileSync('tools/licenses/slf4j.txt', 'utf8')) // The other Java parts bring theirs along.
-    .join('\n\n'),
-)
+// The other Java parts bring theirs along.
+licenses(outdir, 'slf4j-api\n' + readFileSync('tools/licenses/slf4j.txt', 'utf8'))
