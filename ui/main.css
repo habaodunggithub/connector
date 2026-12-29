@@ -612,8 +612,12 @@ code {
   width: 52px;
   height: 52px;
 }
+.flow b {
+  white-space: nowrap;
+}
 .links {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 14px;
 }

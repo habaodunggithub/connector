@@ -57,7 +57,10 @@
   .board .panel.map { padding: 20px 26px 18px; }
   [data-net] .column .blob .hit { padding: 20px 17px 20px 20px; }
 }
-@media (max-width: 350px) { [data-net] .facts { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 340px) { [data-net] .column .blob .hit { padding-inline: 14px 12px; } }
+/* Two in a row, or one where the words need more than half. */
+[data-net] .facts { display: flex; flex-wrap: wrap; }
+[data-net] .facts > * { flex: 1 1 calc(50% - 13px); }
 /* A tablet has room for the panes side by side, as in a window. */
 @media (min-width: 761px) { #dashboard[data-net] { max-width: 1180px; } }
 
