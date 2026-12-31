@@ -188,7 +188,7 @@ const simple = new Set([
   'status', 'targets', 'browse', 'launch', 'rename', 'kill', 'newWindow', 'window', 'closeWindow', 'capture',
   'mkdir', 'renameItem', 'moveItem', 'trash', 'untrash',
   'database', 'databaseStart', 'databaseBackup',
-  'usage', 'stopProgram', 'ports', 'stopPort', 'access', 'revoke',
+  'usage', 'quota', 'stopProgram', 'ports', 'stopPort', 'access', 'revoke',
 ])
 const operations = {
   machines: () => list(),

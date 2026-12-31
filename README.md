@@ -561,6 +561,7 @@ Both apps have a page with every machine on it: a map, what each one has free, w
 - **Open the phone from other machines.** On the phone, **Settings → Let other machines in**, turn it on and allow what it asks for. **Pair a machine** shows a code; enter it in Connector on the other machine, then allow that machine on the phone. It can then see and change the files of the phone, only through Tailscale and only with its own key. A phone has no terminals to open. Android keeps apps out of `Android/data`.
 - **Take access away** with the × beside a name under **Allowed in**.
 - **Back up a folder** from its menu. Each backup is a copy of its own, made when you ask for it.
+- **Quota left** shows how much of your Claude, Codex and Antigravity plans is left and when each limit starts anew. It finds the tools `claude`, `codex` and `agy` on your computers and asks them every five minutes while the page is open. That uses nothing of your plan, and Connector never reads their logins. After an update, run `install.sh` or `install.cmd` on each computer again to see it.
 
 ### The computer and its programs
 

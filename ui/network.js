@@ -8,6 +8,7 @@ import { createModel } from './model.js'
 import { arrange, countUp, enter, placeRing, runMeters, still } from './motion.js'
 import { box, element, icon, meter } from './nodes.js'
 import { button, count, go, hasTerminals, iconButton, itemRow, leave, machine, machineBy, named, record, request, run, size, state, uptime } from './parts.js'
+import { quotaPanel } from './quota.js'
 import { backupPanel, collect, queuePanel, send, trayPanel } from './tray.js'
 
 const HUES = [['h3', '#7f8df0'], ['h0', '#52c98c'], ['h1', '#e07bc6'], ['h2', '#f09a5c'], ['h4', '#a99cf0'], ['sea', '#54bcd6'], ['plum', '#b58ae0'], ['mist', '#8d9aa1']]
@@ -76,13 +77,14 @@ export function createNetwork() {
   const cards = element('div', 'grid')
   cards.setAttribute('aria-label', t('Machines'))
   const column = box('div', 'column', cards)
-  const tray = trayPanel({ place: () => folder.place(), below: () => [queue.node] })
+  const tray = trayPanel({ place: () => folder.place(), below: () => [queue.node, quota.node] })
   const folder = createFolder({ trayNode: () => tray.node, onMove: () => tray.draw() })
   column.append(folder.node)
   const queue = queuePanel()
+  const quota = quotaPanel()
   const backups = backupPanel()
   dropZone(tray.node, () => true, collect)
-  const board = box('div', 'board', box('div', 'overview', map), column, box('aside', 'side', tray.node, queue.node, backups.node))
+  const board = box('div', 'board', box('div', 'overview', map), column, box('aside', 'side', tray.node, queue.node, quota.node, backups.node))
   new ResizeObserver(() => placeRing(cards, true)).observe(cards)
 
   /* Machines */
@@ -357,11 +359,13 @@ export function createNetwork() {
     for (const host of state.machines) watch(host, mine)
     run(folder.load)
     run(backups.read)
+    quota.watch(() => mine === visit)
   }
 
   function refresh() {
     for (const [id, item] of status) status.set(id, { ...item, on: item.on || undefined })
     draw()
+    quota.read(0)
     start()
   }
 
@@ -375,6 +379,7 @@ export function createNetwork() {
       draw()
       tray.draw()
       queue.draw()
+      quota.draw()
       backups.draw()
       start()
       return [header, board]
@@ -383,7 +388,7 @@ export function createNetwork() {
       const first = !arrived
       arrived = true
       placeRing(cards, true)
-      arrange([map, ...cards.querySelectorAll('.blob, .add'), folder.node, tray.node, queue.node, backups.node], { slow: first })
+      arrange([map, ...cards.querySelectorAll('.blob, .add'), folder.node, tray.node, queue.node, quota.node, backups.node], { slow: first })
       if (first) model.arrive()
       else model.draw()
     },

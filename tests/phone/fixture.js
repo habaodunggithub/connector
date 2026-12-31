@@ -255,6 +255,11 @@ function ask(host, r) {
     case 'access': return { allowed: host.here ? sharing.allowed : [{ ip: '100.64.0.2', name: 'Redmi A5', current: true }, ...(host.platform ? [{ ip: '100.64.0.1', name: 'linux-test' }] : [{ ip: '100.64.0.9', name: 'old tablet' }])] }
     case 'revoke': sharing.allowed = sharing.allowed.filter((item) => item.ip !== r.ip); return { allowed: sharing.allowed }
     case 'status': return { net }
+    case 'quota': return { quota: host.platform ? [] : [
+      { agent: 'claude', plan: 'max', limits: [{ used: 34, minutes: 300, reset: now + 7000 }, { used: 91.5, minutes: 10080, reset: now + 190000 }] },
+      { agent: 'codex', plan: 'plus', limits: [{ used: 30, minutes: 300, reset: now + 9000 }, { used: 14, minutes: 10080, reset: now + 520000 }] },
+      { agent: 'antigravity', limits: [{ used: 3.1, minutes: 10080, reset: now + 470000 }] },
+    ] }
     case 'usage': {
       if (!host.platform) return { programs, machine: machine() }
       const { memory, net } = machine()

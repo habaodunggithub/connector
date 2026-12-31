@@ -26,6 +26,7 @@ import unicodedata
 import urllib.parse
 import zlib
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 
 # -u: sshd may start this without a UTF-8 locale, and tmux would then replace tabs and accents.
@@ -1749,6 +1750,143 @@ def database(action, offset=0):
     return dict(database=dict(json.loads(result.stdout), backups=database_backups(offset)))
 
 
+# How much of the plans of the coding agents is used. Each tool is asked itself, so its login is never read here,
+# and asking uses nothing of the plan.
+
+QUOTA_WAIT = 17  # The phone gives up after 20.
+# A request may come without the settings of a login shell, and then these are not in PATH.
+TOOLS = ("~/.local/bin", "~/.npm-global/bin", "~/.bun/bin", "~/.nvm/versions/node/*/bin",
+         "~/.local/share/fnm/node-versions/*/installation/bin", "/usr/local/bin", "/opt/homebrew/bin")
+
+
+def tool_path():
+    found = [folder for pattern in TOOLS for folder in sorted(glob.glob(os.path.expanduser(pattern)), reverse=True)]
+    return os.pathsep.join([os.environ.get("PATH", os.defpath), *found])
+
+
+def end_tree(program):
+    """Ends a program and what it started, which would otherwise keep its output open."""
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(program.pid)], capture_output=True)
+        else:
+            os.killpg(program.pid, signal.SIGKILL)
+    except OSError:
+        pass
+
+
+def converse(args, *lines):
+    """What a program answers in JSON, line by line. Its input stays open meanwhile, because Codex ends with it."""
+    program = subprocess.Popen(args, stdin=subprocess.PIPE if lines else subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, encoding="utf-8", errors="replace", start_new_session=True,
+                               cwd=os.path.expanduser("~"), env=dict(os.environ, PATH=tool_path()))
+    timer = threading.Timer(QUOTA_WAIT, end_tree, [program])
+    timer.start()
+    try:
+        if lines:
+            program.stdin.write("".join(json.dumps(line) + "\n" for line in lines))
+            program.stdin.flush()
+        for line in program.stdout:
+            try:
+                answer = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(answer, dict):
+                yield answer
+    finally:
+        timer.cancel()
+        try:
+            if lines:
+                program.stdin.close()
+        except OSError:
+            pass
+        try:
+            program.wait(3)  # It may be writing down a renewed login.
+        except subprocess.TimeoutExpired:
+            end_tree(program)
+            program.wait()
+        program.stdout.close()
+
+
+def moment(text):
+    return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp() if text else None
+
+
+def limit(used, minutes, reset, model=None):
+    """One limit: how many percent are used, how long its window is, and when it starts anew."""
+    return known(used=round(min(100, max(0, used)), 1), minutes=minutes, reset=reset and int(reset), model=model)
+
+
+def claude_quota(program):
+    ask = dict(type="control_request", request_id="quota", request=dict(subtype="get_usage", skip_behaviors=True))
+    # Without hooks, plugins and servers of the person, and without a trace in the list of conversations.
+    for answer in converse([program, "-p", "--safe-mode", "--strict-mcp-config", "--no-session-persistence", "--verbose",
+                            "--input-format", "stream-json", "--output-format", "stream-json"], ask):
+        if answer.get("type") == "control_response":
+            usage = answer["response"].get("response") or {}
+            rows = (usage.get("rate_limits") or {}).get("limits") or []
+            return usage.get("subscription_type"), [
+                limit(row.get("percent_precise", row["percent"]), 300 if row["group"] == "session" else 10080,
+                      moment(row.get("resets_at")), scope_name(row.get("scope"))) for row in rows]
+    return None, []
+
+
+def scope_name(scope):
+    """The model that a limit is for, when it is not for all of them."""
+    if isinstance(scope, dict):
+        return scope.get("display_name") or next(filter(None, map(scope_name, scope.values())), None)
+    return None
+
+
+def codex_quota(program):
+    for answer in converse([program, "app-server"],
+                           dict(id=1, method="initialize", params=dict(clientInfo=dict(name="connector", version="1"))),
+                           dict(method="initialized"), dict(id=2, method="account/rateLimits/read")):
+        if answer.get("id") == 2:
+            result = answer.get("result") or {}
+            main = result.get("rateLimits") or {}
+            groups = list((result.get("rateLimitsByLimitId") or {}).values()) or [main]
+            return main.get("planType"), [
+                limit(row["usedPercent"], row.get("windowDurationMins"), row.get("resetsAt"), group.get("limitName"))
+                for group in groups for row in (group.get("primary"), group.get("secondary")) if row]
+    return None, []
+
+
+def antigravity_quota(program):
+    windows = dict(weekly=10080, daily=1440, monthly=43200)
+    for answer in converse([program, "usage", "--json"]):
+        groups = ((answer.get("command") or {}).get("data") or {}).get("groups") or []
+        rows = [(group, bucket) for group in groups for bucket in group.get("buckets") or []]
+        hours = [re.match(r"(\d+) ?h", str(bucket.get("window"))) for _, bucket in rows]
+        return None, [
+            limit(100 - 100 * bucket["remaining_fraction"], 60 * int(h[1]) if h else windows.get(bucket.get("window")),
+                  moment(bucket.get("reset_time")), group.get("name") if len(groups) > 1 else None)
+            for (group, bucket), h in zip(rows, hours) if bucket.get("remaining_fraction") is not None]
+    return None, []
+
+
+AGENTS = dict(claude=("claude", claude_quota), codex=("codex", codex_quota), antigravity=("agy", antigravity_quota))
+
+
+def quota():
+    """The agents that are installed here. One without limits is not signed in, has no plan, or is too old to tell."""
+    path = tool_path()
+
+    def ask(agent):
+        name, read_quota = AGENTS[agent]
+        program = shutil.which(name, path=path)
+        if not program:
+            return None
+        try:
+            plan, limits = read_quota(program)
+        except (OSError, ValueError, LookupError, TypeError, AttributeError):  # Another version may answer in another way.
+            plan, limits = None, []
+        return known(agent=agent, plan=plan, limits=limits)
+
+    with ThreadPoolExecutor(len(AGENTS)) as pool:
+        return dict(quota=[row for row in pool.map(ask, AGENTS) if row])
+
+
 def handle(req):
     action = req.get("op")
     if action == "database":
@@ -1791,6 +1929,8 @@ def handle(req):
         return untrash(req)
     if action == "usage":
         return overview()
+    if action == "quota":
+        return quota()
     if action == "stopProgram":
         return stop_program(req)
     if action == "ports":
