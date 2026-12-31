@@ -4,6 +4,7 @@ import { Power } from 'lucide'
 import { box, element, icon, meter } from '../ui/nodes.js'
 import { keyed as withKey, rearrange } from '../ui/motion.js'
 import { bytes, uptime } from '../ui/parts.js'
+import { trace } from '../ui/trace.js'
 
 const share = (part, whole) => (whole ? Math.min(1, Math.max(0, part / whole)) : 0)
 const percent = part => Math.round(100 * part)
@@ -16,14 +17,9 @@ const outOf = (used, total) => bytes(used).replace('.0 ', ' ') + ' of ' + bytes(
 /** Disks and memory are sold in round numbers. */
 const sold = n => (n >= 1e12 ? (n / 1e12).toFixed(1).replace('.0', '') + ' TB' : Math.round(n / 1e9) + ' GB')
 
-/** The values since the page was opened, newest at the right. Only numbers go into this markup. */
-function trace(values, most) {
-  if (values.length < 3) return null
-  const room = Math.max(12, values.length)
-  const points = values.map((v, i) =>
-    (100 * (i + room - values.length) / (room - 1)).toFixed(2) + ' ' + (98 - 96 * share(v, most)).toFixed(1))
+function curve(values) {
   const holder = element('template')
-  holder.innerHTML = `<svg class="trace" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="M${points[0].split(' ')[0]} 100L${points.join('L')}V100Z"/><path class="line" d="M${points.join('L')}"/></svg>`
+  holder.innerHTML = trace(values, Math.max(12, values.length))
   return holder.content.firstChild
 }
 
@@ -48,7 +44,7 @@ function processor(cpu, reading, averages) {
   return box('div', 'part cpu',
     between(
       box('div', '', element('h2', '', 'CPU'), box('b', 'dot', document.createTextNode(Math.round(mean(threads))), element('small', '', '%'))),
-      trace(reading.load, 100)),
+      curve(reading.load)),
     bars,
     note(list(cpu.name, cpu.clock ? cpu.clock.toFixed(1) + ' GHz' : '')),
     note(list(second ? first + ' fast + ' + second + ' efficient cores' : threads.length + ' threads',

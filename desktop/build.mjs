@@ -1,6 +1,6 @@
 import { build } from 'esbuild'
 import { copyFile, mkdir } from 'node:fs/promises'
-import { licenses, readers } from '../tools/readers.mjs'
+import { licenses, pictures, readers } from '../tools/readers.mjs'
 
 await mkdir('desktop/dist', { recursive: true })
 await build({
@@ -8,8 +8,9 @@ await build({
   bundle: true,
   alias: { shell: './desktop/app.js' },
   outdir: 'desktop/dist',
-  loader: { '.woff': 'file', '.woff2': 'file', '.png': 'dataurl' },
+  loader: { '.woff': 'file', '.woff2': 'file', '.png': 'dataurl', '.webp': 'dataurl' },
   assetNames: '[name]',
+  plugins: [pictures],
   legalComments: 'eof',
 })
 await readers('desktop/dist')

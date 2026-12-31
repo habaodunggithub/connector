@@ -1,5 +1,6 @@
 // The folder panel, the same on the page of a machine and on the page of the network: where it is,
 // what is in it, and what can be done with that. Picked files go to the tray, or are dragged there.
+import { artOf, stripNote } from './theme.js'
 import { ArchiveRestore, ArrowUp, Check, ChevronRight, ClipboardPaste, Copy, Download, Ellipsis, Eye, File, Folder, FolderInput, FolderPlus,
   House, Pencil, Play, Scissors, Send, SquareTerminal, Star, Trash2, Upload, X } from 'lucide'
 import { call, changeDialog, message, onMenu, openSheet, remedy, touch, withKey } from 'shell'
@@ -408,6 +409,8 @@ export function createFolder({ sessions = false, trayNode = () => null, onMove =
 
   function draw() {
     if (!info) return
+    stripNote(node, 'PATH', info.path)
+    node.dataset.art = artOf(info.path)
     const lines = info.entries.map(row)
     const pager = element('div', 'pager')
     if (info.offset) pager.append(button(t('Previous'), () => open(info.path, info.offset - PAGE), 'outline'))

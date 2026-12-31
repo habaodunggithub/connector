@@ -26,6 +26,37 @@ const stroke = (list, color, width, extra = {}) => svg('polyline', {
   points: points(list), fill: 'none', stroke: color, 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...extra,
 })
 
+/* In the ASCII theme the model is drawn as the frames are: edges of one thread, and sides in grains, more of them the more light a side gets. */
+const TONES = 9
+const chance = i => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v) }
+const grains = () => svg('defs', {}, ...Array.from({ length: TONES }, (_, level) => {
+  const size = 66
+  const dots = { '.45': '', '.9': '' }
+  for (let i = 0, y = 0; y < size; y += 1.5) for (let x = 0; x < size; x += 1.5, i++) {
+    if (chance(i + 1) > (level / (TONES - 1)) ** 1.3 * .72) continue
+    dots[chance(i + 7000) < .55 ? '.45' : '.9'] += `M${(x + chance(i + 3000)).toFixed(1)} ${(y + chance(i + 5000)).toFixed(1)}h1v1h-1z`
+  }
+  return svg('pattern', { id: 'grain-' + level, width: size, height: size, patternUnits: 'userSpaceOnUse' },
+    svg('rect', { width: size, height: size, fill: blend('#76828f', level * 6, '#141517') }),
+    ...Object.entries(dots).map(([opacity, d]) => svg('path', { d, fill: '#dbe5f0', opacity })))
+}))
+const grain = amount => `url(#grain-${Math.max(0, Math.min(TONES - 1, Math.round(amount / 100 * (TONES - 1))))})`
+function thread(list, strength = 1, width = 1.2) {
+  const path = []
+  for (let k = 0; k < list.length - 1; k++) {
+    const [[x, y], [u, v]] = [list[k], list[k + 1]]
+    const l = Math.hypot(u - x, v - y)
+    const n = Math.max(1, Math.round(l / 2.5))
+    for (let i = 0; i < n; i++) {
+      const off = i || path.length ? (chance(i + k * 31) - .5) * 1.3 : 0
+      path.push([x + (u - x) * i / n - (v - y) / l * off, y + (v - y) * i / n + (u - x) / l * off])
+    }
+  }
+  path.push(list.at(-1))
+  return svg('g', { opacity: strength }, stroke(path, '#9fb6cc', 20, { opacity: .05 }), stroke(path, '#9fb6cc', 11, { opacity: .11 }), stroke(path, '#b9cde0', 4.5, { opacity: .27 }), stroke(path, '#ecf2f9', width))
+}
+const knot = ([cx, cy], r) => svg('g', {}, svg('circle', { cx, cy, r: r * 5, fill: '#9fb6cc', opacity: .12 }), svg('circle', { cx, cy, r: r * 2.6, fill: '#b9cde0', opacity: .3 }), svg('circle', { cx, cy, r, fill: '#eef3f9' }))
+
 /** `onPress` gets the id of a machine, or "add" for the free square. */
 export function createModel({ label, addLabel, onPress }) {
   const node = svg('svg', { class: 'scene', role: 'group', 'aria-label': label })
@@ -37,6 +68,8 @@ export function createModel({ label, addLabel, onPress }) {
   let running = 0
   let clock
   let turn = null
+  const layer = svg('g')
+  node.append(grains(), layer)
   const machine = id => machines.find(item => item.id === id)
 
   function seats() {
@@ -67,9 +100,12 @@ export function createModel({ label, addLabel, onPress }) {
     const cy = height / 2 + .46 * s - 6
     const cos = Math.cos(scene.yaw)
     const sin = Math.sin(scene.yaw)
-    const night = document.documentElement.dataset.theme === 'dark'
-    const ink = (color, amount) => blend(color, amount, night ? '#15191d' : '#2c3a55')
-    const glass = night ? '#0a0d11' : '#101a30'
+    const { theme } = document.documentElement.dataset
+    const night = theme !== 'light'
+    const crt = theme === 'ascii'
+    const tint = item => crt ? '#d3deea' : item.glow
+    const ink = (color, amount) => crt ? grain(amount) : blend(color, amount, night ? '#15191d' : '#2c3a55')
+    const glass = crt ? '#0d0e10' : night ? '#0a0d11' : '#101a30'
     const turned = (x, y) => [x * cos - y * sin, x * sin + y * cos]
     const project = (x, y, z = 0) => {
       const [a, b] = turned(x, y)
@@ -83,7 +119,7 @@ export function createModel({ label, addLabel, onPress }) {
     const out = []
     const names = []
 
-    const floor = svg('g', { opacity: night ? .12 : .18 })
+    const floor = svg('g', { opacity: crt ? .17 : night ? .12 : .18 })
     const ex = (wide - 1) / 2 * STEP + 1.75
     const ey = (deep - 1) / 2 * STEP + 1.75
     const squares = n => Math.round(n * 2 / 1.1)
@@ -140,9 +176,12 @@ export function createModel({ label, addLabel, onPress }) {
       const count = Math.round(part.length * Math.max(0, grown))
       if (count < 2) continue
       const drawn = (to === selected ? part.slice(-count) : part.slice(0, count)).map(q => project(...q))
-      const group = svg('g', { opacity: lit ? 1 : .32 })
-      if (lit) group.append(stroke(drawn, '#fff', 7, { opacity: .16 }))
-      group.append(stroke(drawn, '#fff', lit ? 2 : 1.5, off ? { 'stroke-dasharray': '2 6' } : {}))
+      const group = svg('g', { opacity: lit ? 1 : crt ? .45 : .32 })
+      if (crt && !off) group.append(thread(drawn, 1, lit ? 1.7 : 1.2))
+      else {
+        if (lit) group.append(stroke(drawn, '#fff', 7, { opacity: .16 }))
+        group.append(stroke(drawn, '#fff', lit ? 2 : 1.5, off ? { 'stroke-dasharray': '2 6' } : {}))
+      }
       if (grown > .97) {
         for (const [, target] of ways) {
           const path = target === to ? part : [...part].reverse()
@@ -175,7 +214,7 @@ export function createModel({ label, addLabel, onPress }) {
         const k = size / (Math.abs(c) ** 4 + Math.abs(d) ** 4) ** .25
         return project(x + c * k, y + d * k)
       })
-      out.push(stroke(wave, machine(selected).glow, 7, { opacity: (1 - t) * .4 }), stroke(wave, '#fff', 1.5, { opacity: (1 - t) * .8 }))
+      out.push(stroke(wave, tint(machine(selected)), 7, { opacity: (1 - t) * .4 }), stroke(wave, '#fff', 1.5, { opacity: (1 - t) * .8 }))
     }
 
     const depth = seat => turned(...seat.at)[1]
@@ -183,12 +222,21 @@ export function createModel({ label, addLabel, onPress }) {
       const up = scene.lift[id]?.at || 0
       const drop = scene.fall[id]
       const z = .16 + up * .26 + (drop?.at || 0)
-      const glow = item?.glow
+      const glow = item && tint(item)
       const p = (u, v, h = 0) => project(X + u, Y + v, z + h)
-      const face = (list, fill, line = '#ffffff80') => svg('polygon', { points: points(list.map(q => p(...q))), fill, stroke: line, 'stroke-linejoin': 'round' })
+      /** `edge` is how bright the thread round a side is. */
+      const face = (list, fill, line = '#ffffff80', edge = .8) => {
+        const corners = list.map(q => p(...q))
+        if (!crt) return svg('polygon', { points: points(corners), fill, stroke: line, 'stroke-linejoin': 'round' })
+        const side = document.createDocumentFragment()
+        side.append(svg('polygon', { points: points(corners), fill }))
+        if (line !== 'none' && edge) side.append(thread([...corners, corners[0]], edge))
+        return side
+      }
       const plate = (r, h) => [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]].flatMap(([a, b, q]) => Array.from({ length: 7 }, (_, i) => {
         const t = (q + i / 6) * Math.PI / 2
-        return [a * (r - .42) + Math.cos(t) * .42, b * (r - .42) + Math.sin(t) * .42, h]
+        const round = crt ? 0 : .42
+        return [a * (r - round) + Math.cos(t) * round, b * (r - round) + Math.sin(t) * round, h]
       }))
       const group = svg('g', { class: 'device', tabindex: 0, role: 'button', 'data-id': id, 'aria-label': item?.name || addLabel })
       if (item) group.setAttribute('aria-pressed', String(id === selected))
@@ -204,6 +252,14 @@ export function createModel({ label, addLabel, onPress }) {
       }
       if (!item) {
         const [a, b] = [[.24, 0], [0, .34]].map(([x, y]) => [x * cos + y * sin, y * cos - x * sin])
+        if (crt) {
+          // The next machine is only aimed at.
+          group.append(svg('polygon', { points: points([[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => p(a * 1.12, b * 1.12, -z))), fill: '#ffffff0a' }),
+            ...[[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => thread([p(a * 1.12, b * .62, -z), p(a * 1.12, b * 1.12, -z), p(a * .62, b * 1.12, -z)], .9)),
+            ...[a, b].map(([u, v]) => thread([p(-u, -v, -z), p(u, v, -z)], 1, 1.6)))
+          title(addLabel, 0)
+          continue
+        }
         group.append(svg('polygon', { points: points(plate(1.05, -z).map(q => p(...q))), fill: '#ffffff14', stroke: '#ffffffa6', 'stroke-dasharray': '4 5' }),
           ...[a, b].map(([u, v]) => stroke([p(-u, -v, -z), p(u, v, -z)], '#fff', 2)))
         title(addLabel, 0)
@@ -220,7 +276,7 @@ export function createModel({ label, addLabel, onPress }) {
       const front = light(0, 1) !== null
       const onV = (u0, u1, v, low, high, fill) => face([[u0, v, low], [u1, v, low], [u1, v, high], [u0, v, high]], fill, 'none')
 
-      const shade = svg('polygon', { points: points(plate(1.36 + up * .16, -z).map(q => p(...q))), fill: up > .5 ? glow : '#0b1526', opacity: Math.min(.7, .2 + Math.max(0, up) * .4) })
+      const shade = svg('polygon', { points: points(plate(1.36 + up * .16, -z).map(q => p(...q))), fill: up > .5 ? glow : crt ? '#08090b' : '#0b1526', opacity: Math.min(.7, .2 + Math.max(0, up) * (crt ? .2 : .4)) })
       shade.style.filter = 'blur(7px)'
       group.append(shade)
       const rim = plate(RIM, 0)
@@ -229,15 +285,22 @@ export function createModel({ label, addLabel, onPress }) {
         const l = Math.hypot(u2 - u, v2 - v)
         if (l < .001) return
         const amount = light((v2 - v) / l, (u - u2) / l)
-        if (amount !== null) group.append(face([[u, v, 0], [u2, v2, 0], [u2, v2, -.16], [u, v, -.16]], ink(glow, amount), ink(glow, amount)))
+        if (amount !== null) group.append(face([[u, v, 0], [u2, v2, 0], [u2, v2, -.16], [u, v, -.16]], ink(glow, amount), ink(glow, amount), 0))
       })
-      group.append(face(rim, ink(glow, item.off ? 34 : 60), up > .5 ? '#fffffff2' : '#ffffff66'))
+      if (crt) {
+        const low = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => [a * RIM, b * RIM, -.16]).sort((a, b) => p(...a)[0] - p(...b)[0])
+        const near = low.slice(1, 3).sort((a, b) => p(...b)[1] - p(...a)[1])[0]
+        group.append(thread([low[0], near, low[3]].map(q => p(...q)), .5))
+      }
+      group.append(face(rim, ink(glow, crt ? (item.off ? 22 : 40 + 18 * Math.max(0, up)) : item.off ? 34 : 60), up > .5 ? '#fffffff2' : '#ffffff66', .6 + .4 * Math.max(0, Math.min(1, up))))
+      if (crt) for (const [a, b] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) group.append(knot(p(a * RIM, b * RIM), 1.8 + .8 * Math.max(0, up)))
 
       let top = 1.9
       if (item.kind === 'laptop') {
         const lid = (v, h) => [-.52 - .4 * h, v, .1 + 1.12 * h]
         group.append(...solid(.12, 0, .62, .86, 0, .09),
-          face([[-.32, -.68, .092], [.24, -.68, .092], [.24, .68, .092], [-.32, .68, .092]], '#ffffff38', 'none'),
+          ...(crt ? [-.24, -.09, .06, .21].map(u => stroke([p(u, -.68, .092), p(u, .68, .092)], '#eef3f9', s * .06, { 'stroke-dasharray': `${s * .07} ${s * .05}`, 'stroke-linecap': 'butt', opacity: .8 }))
+            : [face([[-.32, -.68, .092], [.24, -.68, .092], [.24, .68, .092], [-.32, .68, .092]], '#ffffff38', 'none')]),
           face([[.36, -.24, .092], [.62, -.24, .092], [.62, .24, .092], [.36, .24, .092]], '#ffffff4d', 'none'))
         const corners = [lid(-.86, 0), lid(.86, 0), lid(.86, 1), lid(-.86, 1)]
         const q = corners.map(c => p(...c))
@@ -254,7 +317,7 @@ export function createModel({ label, addLabel, onPress }) {
           if (!front) continue
           group.append(onV(-.7, .7, .682, low + .09, low + .3, glass))
           const [lx, ly] = p(-.54, .684, low + .195)
-          group.append(svg('circle', { cx: lx, cy: ly, r: s * .045, fill: item.off ? '#ffffff59' : '#b6ffd6' }),
+          group.append(svg('circle', { cx: lx, cy: ly, r: s * .045, fill: item.off ? '#ffffff59' : crt ? '#f4f8fc' : '#b6ffd6' }),
             stroke([p(-.24, .684, low + .195), p(.54, .684, low + .195)], '#ffffff80', s * .03, { 'stroke-dasharray': `${s * .02} ${s * .09}` }))
         }
         top = 1.75
@@ -281,7 +344,7 @@ export function createModel({ label, addLabel, onPress }) {
     out.push(svg('g', { 'pointer-events': 'none' }, ...names))
     node.setAttribute('viewBox', `0 0 ${width} ${height}`)
     const focused = node.contains(document.activeElement) && document.activeElement.dataset.id
-    node.replaceChildren(...out)
+    layer.replaceChildren(...out)
     if (focused) node.querySelector(`[data-id='${CSS.escape(focused)}']`)?.focus({ preventScroll: true })
   }
 

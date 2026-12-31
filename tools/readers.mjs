@@ -2,7 +2,16 @@
 // The readers are large, so each is a file of its own, loaded when it is first needed.
 import { build } from 'esbuild'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { cp } from 'node:fs/promises'
+import { cp, readFile } from 'node:fs/promises'
+
+/** The pictures of the ASCII theme stay files. Inside the styles they would be megabytes of text, and the browser goes
+    through what a page defines each time it works out a style: a terminal then takes a second to change its letters. */
+export const pictures = {
+  name: 'pictures',
+  setup(work) {
+    work.onLoad({ filter: /[\\/]tube-[\w-]+\.(webp|png)$/ }, async ({ path }) => ({ contents: await readFile(path), loader: 'file' }))
+  },
+}
 
 export async function readers(outdir, options) {
   await build({
@@ -29,5 +38,6 @@ export function licenses(outdir, ...more) {
       const folder = 'node_modules/' + name + '/'
       return name + '\n' + readFileSync(folder + readdirSync(folder).find(file => /^license/i.test(file)), 'utf8')
     })
+  texts.push('VT323\n' + readFileSync('tools/licenses/vt323.txt', 'utf8'))
   writeFileSync(outdir + '/licenses.txt', [...texts, ...more].join('\n\n'))
 }

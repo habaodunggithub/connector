@@ -60,7 +60,7 @@ To set it up, install the app, run one command on the computer and scan the code
 | 📷 **Pair by scanning**     | One code, valid once and for five minutes. No password, no cable, no address to type.                                                               |
 | 🔒 **App lock**             | Asks for your fingerprint or screen lock before it shows a terminal.                                                                                |
 | ⏻ **Off when you want**    | `connector off` stops SSH on the computer, and it stays off until you turn it on again.                                                             |
-| 🌗 **Light and dark**       | Choose one, or let it follow the phone.                                                                                                             |
+| 🌗 **Light, dark, ASCII**   | Choose one, or let it follow the phone. ASCII is an old dark screen: bitmap letters, worn glowing lines, X-ray prints.                              |
 
 ## Screenshots
 
@@ -721,7 +721,7 @@ Connector includes software by others, each under its own license. Both apps car
 | [libheif-js](https://github.com/catdad-experiments/libheif-js)                                                            | HEIC pictures | LGPL-3.0 |
 | [psmux](https://github.com/psmux/psmux), downloaded by the installer on Windows | Sessions on Windows | MIT |
 | [Lucide](https://lucide.dev/)                                                                                             | Icons         | ISC          |
-| [Lexend](https://fonts.google.com/specimen/Lexend) and [Doto](https://fonts.google.com/specimen/Doto)                     | The typefaces | OFL-1.1      |
+| [Lexend](https://fonts.google.com/specimen/Lexend), [Doto](https://fonts.google.com/specimen/Doto) and [VT323](https://fonts.google.com/specimen/VT323) | The typefaces | OFL-1.1      |
 | [Fira Code](https://github.com/tonsky/FiraCode)                                                                           | Lines of tables in the terminal | OFL-1.1 |
 
 ---

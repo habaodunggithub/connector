@@ -1,6 +1,6 @@
 import { build } from 'esbuild'
 import { copyFileSync, readFileSync } from 'node:fs'
-import { licenses, readers } from './readers.mjs'
+import { licenses, pictures, readers } from './readers.mjs'
 const outdir = 'app/src/main/assets'
 const target = 'chrome95'
 await build({
@@ -12,6 +12,7 @@ await build({
   target,
   loader: { '.woff': 'empty', '.woff2': 'file', '.png': 'dataurl', '.webp': 'dataurl' },
   assetNames: '[name]',
+  plugins: [pictures],
   legalComments: 'eof',
 })
 // The WebView of a phone may be older than this PDF.js, which has an edition for that.

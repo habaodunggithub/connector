@@ -23,6 +23,7 @@ import {
   Unplug,
 } from 'lucide'
 import logo from './logo.webp'
+import { themes } from './theme.js'
 import { active, btn, bytes, elapsed, esc, host, icon, news, options, row, when, windows } from './dom.js'
 import { t } from './i18n.js'
 import { hasTerminals } from './parts.js'
@@ -143,11 +144,7 @@ export function link({ state, error, net }) {
   return `<header class="bar">${btn('home', ArrowLeft, '', 'circle', t('Back'))}<h1>${t('Settings')}</h1>${btn('refresh', RefreshCw, '', 'circle', t('Refresh'))}</header>
     ${!ready ? offline(state, error) : host.here ? '' : connection(net)}
     ${ready ? net.health.map((h) => `<p class="warning">${esc(h.includes('MagicDNS') ? t('MagicDNS on the computer may not work. Connector uses the Tailscale address itself, so it is not affected.') : t(h))}</p>`).join('') : ''}
-    ${choice(t('Appearance'), 'theme', options.theme, [
-      ['light', t('Light')],
-      ['dark', t('Dark')],
-      ['auto', t('Automatic')],
-    ])}
+    ${choice(t('Appearance'), 'theme', options.theme, themes.map(([id, label]) => [id, t(label)]))}
     ${languages()}
     ${choice(t('Ask for the fingerprint or screen lock'), 'lock', options.lock && canLock ? 'on' : 'off', [
       ['on', t('On')],

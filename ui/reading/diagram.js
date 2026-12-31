@@ -7,16 +7,20 @@ const LOOKS = {
     secondaryColor: '#f1e9e2', tertiaryColor: '#eef1f1', lineColor: '#566064', textColor: '#14181a' },
   dark: { background: '#0b0d0e', primaryColor: '#16303a', primaryBorderColor: '#83c9dd', primaryTextColor: '#f0f2f3',
     secondaryColor: '#3a2a22', tertiaryColor: '#1b2023', lineColor: '#98a1a6', textColor: '#f0f2f3' },
+  ascii: { background: '#18191b', primaryColor: '#373839', primaryBorderColor: '#a5a9ae', primaryTextColor: '#eef2fa',
+    secondaryColor: '#323334', tertiaryColor: '#252525', lineColor: '#bec2c8', textColor: '#eef2fa' },
 }
 let drawn = 0
 
 /** Draws `text` and answers with the node to show. An error says what is wrong with the text. */
 globalThis.connectorDiagram = async (text, dark) => {
+  const ascii = document.documentElement.dataset.theme === 'ascii'
+  const font = ascii ? 'CRT' : 'Lexend'
   // The boxes get the width that the words have in this font, so it has to be there first.
-  await Promise.all(['400', '700'].map(weight => document.fonts.load(weight + ' 15px Lexend', text)))
+  await Promise.all(['400', '700'].map(weight => document.fonts.load(weight + ' 15px ' + font, text)))
   const { svg, width } = await mermaid.render('connector-diagram-' + ++drawn, text, { config: {
-    securityLevel: 'strict', theme: 'base', fontFamily: 'Lexend, sans-serif',
-    themeVariables: { darkMode: dark, fontSize: '15px', ...LOOKS[dark ? 'dark' : 'light'] },
+    securityLevel: 'strict', theme: 'base', fontFamily: font + ', sans-serif',
+    themeVariables: { darkMode: dark, fontSize: '15px', ...LOOKS[ascii ? 'ascii' : dark ? 'dark' : 'light'] },
   } })
   const node = document.createElement('div')
   node.className = 'markdown-diagram'

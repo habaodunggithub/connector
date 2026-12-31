@@ -17,6 +17,7 @@ import { historyReader } from './history.js'
 import { linkAt } from './links.js'
 import { mobileKeyboard } from './keyboard.js'
 import { pasteable } from './nodes.js'
+import { dressTerminal, terminalFont, terminalTheme } from './theme.js'
 import { touchScroll } from './scroll.js'
 
 const KEYS = [
@@ -194,6 +195,9 @@ export function terminalScreen({ request, step, hold, follow }) {
       return lost === 'gone'
     },
 
+    recolor() {
+      if (term) dressTerminal(term, 'phone')
+    },
     open(session, text = '') {
       token = session.token
       first = text
@@ -204,14 +208,9 @@ export function terminalScreen({ request, step, hold, follow }) {
       term = new XTerm({
         cursorBlink: true,
         fontSize: options.font,
-        fontFamily: "'Fira Code', monospace", // see main.css
+        fontFamily: terminalFont(), // see main.css
         scrollback: 0, // The history lives in tmux.
-        theme: {
-          background: '#0a0b0c',
-          foreground: '#e9edef',
-          cursor: '#8fd0e0',
-          selectionBackground: '#2f6f8680',
-        },
+        theme: terminalTheme('phone'),
       })
       fit = new FitAddon()
       term.loadAddon(fit)

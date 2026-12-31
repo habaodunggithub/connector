@@ -1,4 +1,6 @@
 import './renderer.css'
+import '../ui/ascii.css'
+import { applyTheme, dressTerminal, terminalFont, terminalFontReady, terminalTheme, themes, stripNote, whenSeen } from '../ui/theme.js'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { AppWindow, ArrowLeft, ChevronRight, ClipboardPaste, Copy, Database, Ellipsis, Folder, HardDriveDownload, History, Minus, Network, PanelLeft, Pencil, Plug, Plus,
@@ -36,7 +38,11 @@ let programOrder = 'cpu'
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 let theme = localStorage.getItem('theme') || 'auto'
 function updateTheme() {
-  document.documentElement.dataset.theme = theme === 'auto' ? (systemDark.matches ? 'dark' : 'light') : theme
+  const previous = document.documentElement.dataset.theme
+  const next = applyTheme(theme, systemDark.matches)
+  if (previous !== next && (previous === 'ascii' || next === 'ascii')) {
+    for (const { term } of tabs.values()) dressTerminal(term, 'desktop')
+  }
   network?.redrawModel()
 }
 let network
@@ -148,7 +154,6 @@ function offline(host, state, detail) {
   return box('div', 'first', card)
 }
 
-const themes = [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Automatic']]
 function appearance() {
   const group = element('fieldset', 'segment')
   group.setAttribute('aria-label', 'Appearance')
@@ -355,6 +360,7 @@ async function sessions(host) {
   const data = await request(host.id, 'status')
   const header = hello(host)
   const overview = element('div', 'overview')
+  stripNote(overview, 'HOST', host.label)
   const store = element('section', 'panel store aura plum')
   const grid = element('section', 'grid')
   grid.setAttribute('aria-label', 'tmux sessions')
@@ -668,8 +674,7 @@ const roomChanged = new ResizeObserver(() => {
 const INPUT = 32768
 
 async function openTerminal(host, session) {
-  // The terminal measures its letters once, so they have to be there before it.
-  await document.fonts.load('13px "Fira Code"')
+  await terminalFontReady()
   const already = [...tabs.values()].find(tab => tab.host.id === host.id && tab.token === session.token && !tab.closed)
   if (already) {
     activeTab = already.id
@@ -678,9 +683,9 @@ async function openTerminal(host, session) {
   const id = crypto.randomUUID()
   const pane = element('div', 'terminal-pane')
   pane.id = 'terminal-' + id
-  const term = new Terminal({ fontFamily: 'Fira Code, monospace', fontSize: terminalSize(), scrollback: 3000,
+  const term = new Terminal({ fontFamily: terminalFont(), fontSize: terminalSize(), scrollback: 3000,
     allowTransparency: true,
-    theme: { background: '#00000000', foreground: '#f0f2f3', cursor: '#83c9dd' }, cursorBlink: true,
+    theme: terminalTheme('desktop'), cursorBlink: true,
     disableStdin: true })
   const fit = new FitAddon()
   term.loadAddon(fit)
@@ -814,8 +819,10 @@ onTerminalSize((size, was) => {
   const top = current?.history?.scrollTop
   drawHistorySize(size)
   if (top) current.history.scrollTop = top * size / was
-  for (const { term } of tabs.values()) term.options.fontSize = size
-  if (current) fitTerminal(current) // The others take their size when they are shown.
+  for (const tab of tabs.values()) whenSeen(tab.term, () => {
+    tab.term.options.fontSize = terminalSize()
+    fitTerminal(tab)
+  })
 })
 $('#terminal-view').addEventListener('keydown', event => {
   const tab = tabs.get(activeTab)

@@ -22,6 +22,7 @@ final class AppLock {
     private final Text text;
     private final Runnable opened;
     private final LinearLayout cover;
+    private final ImageView logo;
     private final TextView button;
     private final GradientDrawable shape = new GradientDrawable();
     private boolean asked;
@@ -37,14 +38,13 @@ final class AppLock {
         cover = new LinearLayout(activity);
         cover.setOrientation(LinearLayout.VERTICAL);
         cover.setGravity(Gravity.CENTER);
-        ImageView logo = new ImageView(activity);
+        logo = new ImageView(activity);
         logo.setImageResource(R.mipmap.icon_mark);
         cover.addView(logo, new LinearLayout.LayoutParams((int) (190 * dp), (int) (190 * dp)));
         button = new TextView(activity);
         button.setTextSize(16);
         button.setGravity(Gravity.CENTER);
         button.setPadding((int) (34 * dp), 0, (int) (34 * dp), 0);
-        shape.setCornerRadius(26 * dp);
         button.setBackground(shape);
         button.setOnClickListener(v -> ask());
         cover.addView(button, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (int) (52 * dp)));
@@ -58,12 +58,16 @@ final class AppLock {
 
     boolean isLocked() { return locked; }
 
-    void lock(boolean dark, int background) {
+    void lock(boolean dark, boolean ascii, int background) {
         locked = true;
         asked = false;
         button.setText(text.of("Unlock", "Mở khóa"));
         button.setTextColor(dark ? 0xFF1A1D20 : 0xFFFFFFFF);
-        shape.setColor(dark ? 0xFFF3F6F6 : 0xFF2A2C2E);
+        shape.setColor(ascii ? 0xFFE2E6EE : dark ? 0xFFF3F6F6 : 0xFF2A2C2E);
+        shape.setCornerRadius(ascii ? 0 : 26 * cover.getResources().getDisplayMetrics().density);
+        button.setTypeface(ascii ? android.graphics.Typeface.MONOSPACE : android.graphics.Typeface.DEFAULT);
+        if (ascii) logo.setColorFilter(0xFFE2E6EE);
+        else logo.clearColorFilter();
         cover.setBackgroundColor(background);
         content.setVisibility(View.INVISIBLE);
         cover.setVisibility(View.VISIBLE);

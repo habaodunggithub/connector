@@ -3,6 +3,7 @@ import { ArrowLeft, Power, RefreshCw } from 'lucide'
 import { btn, bytes, elapsed, esc, host } from './dom.js'
 import { t } from './i18n.js'
 import { hasTerminals } from './parts.js'
+import { trace } from './trace.js'
 
 const share = (part, whole) => (whole ? Math.min(1, Math.max(0, part / whole)) : 0)
 const percent = (part) => Math.round(100 * part)
@@ -21,14 +22,6 @@ const speed = (n) => bytes(n) + '/s'
 /** Disks and memory are sold in round numbers. */
 const sold = (n) => (n >= 1e12 ? round(n / 1e12, 1).replace('.0', '') + ' TB' : round(n / 1e9) + ' GB')
 
-/** The load since the page was opened, newest at the right. */
-function trace(trail, most) {
-  if (trail.length < 3) return ''
-  const room = Math.min(most, Math.max(12, trail.length)) // It fills its place soon, and then moves on.
-  const points = trail.map((v, i) => `${(100 * (i + room - trail.length)) / (room - 1)} ${(98 - 0.96 * v).toFixed(1)}`)
-  return `<svg class="trace" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="M${points[0].split(' ')[0]} 100L${points.join('L')}V100Z"/><path class="line" d="M${points.join('L')}"/></svg>`
-}
-
 const mean = (values) => (values.length ? values.reduce((a, b) => a + b) / values.length : 0)
 export const cpuLoad = (machine) => Math.round(mean(machine?.cpu?.threads || []))
 
@@ -40,7 +33,7 @@ function processor(cpu, trail, room) {
     : [first ? t('{n} cores', { n: first }) : '', t('{n} threads', { n: threads.length })]
   return `<section class="aura sea card">
     <div class="between"><h2>CPU</h2>${tag(degrees(cpu.temp))}</div>
-    ${figure(Math.round(mean(threads)), '%', 'large')}${trace(trail, room)}
+    ${figure(Math.round(mean(threads)), '%', 'large')}${trace(trail, Math.min(room, Math.max(12, trail.length)))}
     <div class="threads ${threads.length > 32 ? 'many' : ''}" role="img" aria-label="${t('Load of each thread')}">${threads.map((v, i) => `<i class="${i === fast ? 'other' : ''}" style="--part:${v / 100}"></i>`).join('')}</div>
     <div class="between"><small>${kinds[0]}</small><small>${kinds[1]}</small></div>
     <div class="between model"><span>${esc(cpu.name)}</span>${cpu.clock ? `<span class="keep">${round(cpu.clock, 1)} GHz</span>` : ''}</div>

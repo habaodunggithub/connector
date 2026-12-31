@@ -5,8 +5,10 @@ const BASE =
   '2e3436 cc0000 4e9a06 c4a000 3465a4 75507b 06989a d3d7cf 555753 ef2929 8ae234 fce94f 729fcf ad7fa8 34e2e2 eeeeec'
     .split(' ')
     .map((c) => '#' + c)
-function indexed(n) {
-  if (n < 16) return BASE[n]
+const NAMES = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
+NAMES.push(...NAMES.map((name) => 'bright' + name[0].toUpperCase() + name.slice(1)))
+function indexed(n, theme) {
+  if (n < 16) return theme[NAMES[n]] || BASE[n]
   if (n > 231) return `rgb(${Array(3).fill(8 + (n - 232) * 10)})`
   const level = (v) => (v ? 55 + v * 40 : 0)
   n -= 16
@@ -53,7 +55,7 @@ function sgr(style, params) {
 }
 
 function css(s, theme) {
-  const colour = (c) => (typeof c === 'number' ? indexed(c) : c)
+  const colour = (c) => (typeof c === 'number' ? indexed(c, theme) : c)
   let fg = colour(s.bold && typeof s.fg === 'number' && s.fg < 8 ? s.fg + 8 : s.fg),
     bg = colour(s.bg)
   if (s.inverse) [fg, bg] = [bg || theme.background, fg || theme.foreground]

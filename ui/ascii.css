@@ -1,0 +1,477 @@
+/* An old machine's screen in a dark room: a bitmap face, a strip of light with a name at the head of each pane, as in top, and pictures as an old tape gives them back: an angel, a head, an eye, a galaxy between two hands, a winged Victory.
+   Letters are pale and whole on grey with a grain; only what is round them has suffered, so they stay easy to read.
+   Shared by the WebView and the desktop renderer. It changes how things look and never where they are.
+   Pictures, PDFs, QR codes and the camera stay as they were. */
+@font-face { font-family: 'CRT'; src: url(./vt323-latin.woff2) format('woff2'); size-adjust: 133.333%; font-display: block; }
+@font-face {
+  font-family: 'CRT'; src: url(./vt323-vietnamese.woff2) format('woff2'); size-adjust: 133.333%; font-display: block;
+  unicode-range: U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+1EA0-1EF9;
+}
+/* The same letters with the width and the height of Fira Code, which draws the boxes between them. */
+@font-face { font-family: 'CRT Cell'; src: url(./vt323-latin.woff2) format('woff2'); size-adjust: 150%; ascent-override: 66%; descent-override: 21.467%; line-gap-override: 0%; font-display: block; }
+@font-face {
+  font-family: 'CRT Cell'; src: url(./vt323-vietnamese.woff2) format('woff2'); size-adjust: 150%; ascent-override: 66%; descent-override: 21.467%; line-gap-override: 0%; font-display: block;
+  unicode-range: U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+1EA0-1EF9;
+}
+
+:root[data-theme='ascii'],
+[data-theme='ascii'] :is(.panel.aura, #console, #terminal-view, .desk, .viewer, #sheet.night) {
+  color-scheme: dark;
+  --page: #17181a;
+  --sheet: #252526;
+  --ink: #ecf1f9;
+  --dim: #babec5;
+  --accent: #dee2ea;
+  --solid: #e2e6ee;
+  --capsule: #e2e6ee;
+  --red: #ffa6ae;
+  --glass: #b7bbc214;
+  --press: #9ca0a747;
+  --light: #9ca0a733;
+  --hair: #a0a4ab66;
+  --rim: #a0a4ab;
+  --string: #c3d8c9;
+  --value: #f0d9a8;
+  --around: #2b2c2d;
+}
+:root[data-theme='ascii'] {
+  --crt: 'CRT', 'Fira Code', monospace;
+  --mono: 'CRT Cell', 'Fira Code', monospace;
+  font-family: var(--crt);
+  font-weight: 400;
+  font-variant-ligatures: none;
+  /* Only sizes the face was drawn for: no invented bold. */
+  font-synthesis: none;
+  /* What is lit spreads a little into the dark round it. */
+  text-shadow: 0 0 1px #dfe9f366, 0 0 9px #a9bccf73;
+  /* The colours of a title have slipped a little, as they do on a worn tape. */
+  --slip: -1.3px 0 #ff4d6a80, 1.3px 0 #4dbfff80;
+  --halo: 0 0 2px #eef4fa80, 0 0 12px #b9cde0cc, 0 0 28px #9fb6cc99;
+  --shine: 0 0 4px #c9d8e659, 0 0 16px #9fb6cc59;
+  /* The pictures are files of their own (see tools/readers.mjs), drawn at twice their size.
+     The strip lies on the upper edge of a pane, and a thin line runs under it. */
+  --band-art: url(./tube-band.webp);
+  --band: var(--band-art) 110 80 2 80 / 55px 40px 1px 40px / 28px 16px 0 16px stretch;
+  /* What is chosen, and what is under the pointer, lies on a slab of light. It is one plain sheet, so it has no joints; a mask
+     wears its edges away, some rows further than others. The light round it takes 11px on every side. */
+  --lit: repeating-linear-gradient(#e2e8ef 0 2px, #d0d7df 2px 3px);
+  --worn: linear-gradient(#0000, #0000001a 3px, #00000047 6px, #000000d9 9px, #000 11px calc(100% - 11px), #000000d9 calc(100% - 9px), #00000047 calc(100% - 6px), #0000001a calc(100% - 3px), #0000) intersect,
+    linear-gradient(90deg, #0000, #0000001a 4px, #0000004d 7px, #000000d9 10px, #000 13px calc(100% - 13px), #000000d9 calc(100% - 10px), #0000004d calc(100% - 7px), #0000001a calc(100% - 4px), #0000) add,
+    repeating-linear-gradient(#000 0 1px, #0000 4px 6px, #000c 8px, #0000 10px 13px, #000 16px 18px, #0000 21px 22px, #000 23px) intersect,
+    linear-gradient(90deg, #0000, #00000047 4px, #000 8px calc(100% - 11px), #00000047 calc(100% - 6px), #0000);
+  --galaxy: url(./tube-galaxy.webp);
+  --angel: url(./tube-angel.webp);
+  --head: url(./tube-head.webp);
+  --hand: url(./tube-hand.webp);
+  --child: url(./tube-child.webp);
+  --shroud: url(./tube-veil.webp);
+  --fold: url(./tube-fold.webp);
+  /* Each folder has its own picture (see artOf in theme.js). */
+  --art: var(--galaxy);
+  --tone: url(./tube-tone.webp);
+  --chip-art: url(./tube-chip.webp);
+  --rule-art: url(./tube-rule.webp);
+  --chip: var(--chip-art) 36 / 18px / 8px repeat;
+  --ink-fill: url(./tube-ink.webp) 0 0 / 96px;
+  /* The grain is only ever behind the words. */
+  --weave: url(./tube-weave.png);
+  --mesh: radial-gradient(#b7bbc266 .8px, transparent 1.2px) 0 0 / 9px 9px;
+  --rule: var(--rule-art) 0 0 / 900px 7px repeat-x;
+  /* The rows of the tube, and more light in its middle */
+  --tube: repeating-linear-gradient(transparent 0 2px, #0003 2px 3px), radial-gradient(ellipse 75% 75% at 50% 46%, #aec3d80a, transparent);
+  --backdrop: var(--tube), var(--weave);
+}
+
+[data-theme='ascii'] :is(.hello img, .welcome img) {
+  filter: grayscale(1) brightness(1.45) contrast(1.1) drop-shadow(0 0 5px #b9cde0b3) drop-shadow(0 0 18px #9fb6cc99);
+}
+[data-theme='ascii'] :is(.hello h1, .welcome h1, .bar h1, .grab h2, .aura h2, #dashboard h3, .name, .live, .dot, .hero dd, .stat b, .solid svg) {
+  text-shadow: var(--halo);
+}
+[data-theme='ascii'] :is(.hello h1, .welcome h1, .bar h1, .grab h2, .hero .dot, .machine .dot) { text-shadow: var(--slip), var(--halo); }
+[data-theme='ascii'] :is(.hello h1, .welcome h1, .bar h1, .grab h2) { font-weight: 400; letter-spacing: 0; }
+[data-theme='ascii'] .hello h1 { font-size: clamp(20px, 6.4vw, 31px); line-height: 1.15; }
+[data-theme='ascii'] :is(.welcome h1, .live, .hero dt, .solid, .outline, .danger, .tag, .segment :is(button, span), .news) { text-transform: uppercase; }
+[data-theme='ascii'] :is(.dot small, .scene text, .card > .dot small, .machine b.dot small) { font-family: var(--crt); }
+[data-theme='ascii'] :is(code, .mono, #keys button) { font-family: var(--crt); }
+[data-theme='ascii'] .dot { font-variation-settings: 'ROND' 0; }
+[data-theme='ascii'] :is(.xterm, .terminal-history-output, .viewer-markdown) { font-synthesis: weight style; }
+[data-theme='ascii'] :is(.aura small:not(.live), .machine small, .quiet, .hero p, .detail small) { color: var(--dim); }
+
+/* Titles */
+[data-theme='ascii'] :is(#dashboard h3:not(.detail h3), .panel > h2, .panel > .between > h2, .store .head h2, .machine .part h2, .card h2, .body h3) {
+  color: var(--accent);
+  text-transform: uppercase;
+}
+[data-theme='ascii'] .detail h3 { color: var(--accent); text-transform: uppercase; }
+/* As many words to a line as in the other themes */
+[data-theme='ascii'] :is(.machine :is(small, .keep), .side .use small, .side .segment button) { letter-spacing: -.045em; }
+[data-theme='ascii'] .machine small:not(.dot small) { font-size: 12px; }
+[data-theme='ascii'] .side .use small { letter-spacing: -.05em; }
+[data-theme='ascii'] .live::before { border-radius: 0; animation: crt-blink 1.1s steps(1) infinite; }
+[data-theme='ascii'] :is(.hello h1, .bar h1):not(.clip)::after,
+[data-theme='ascii'] .welcome h1::after { content: '\2588' / ''; position: absolute; margin-left: .15em; animation: crt-blink 1.1s steps(1) infinite; }
+@keyframes crt-blink { 50% { opacity: 0; } }
+[data-theme='ascii'] svg[stroke-linecap='round'] { stroke-width: 1.8; stroke-linecap: square; stroke-linejoin: miter; shape-rendering: crispEdges; filter: drop-shadow(0 0 4px #9fb6cc8c); }
+
+/* Every corner is square. */
+[data-theme='ascii'] :is(.aura, .panel, .hero, .segment, .segment :is(span, button), .chip, .node i, button, input, textarea, .tag, .news span, .meter, .ring, .none,
+  .viewer-stage, .text, .find, .carry, .item, .line, .entry, .pick, .tile i, .steps code, .terminals b, .viewer-only, .viewer-zoom, .lifted :is(span, b)),
+[data-theme='ascii'] :is(dialog, #dock, #dock *, #keys button, #toast, #lost, #latest, #pull, #terminal-view, .viewer-stage),
+[data-theme='ascii'] .viewer-markdown :is(code, pre, kbd),
+[data-theme='ascii'] .tray.over::after,
+[data-theme='ascii'] .folder .pins .chip,
+[data-theme='ascii'] .terminal-room.over::after {
+  border-radius: 0;
+  corner-shape: round;
+}
+
+/* Panes. There is no frame: a strip of light on the upper edge says what the pane is. It lies on the edge of the box
+   and outside of it, so nothing inside moves. */
+[data-theme='ascii'] :is(.aura, .panel, .carry) {
+  color: var(--ink);
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  text-shadow: inherit;
+}
+:where([data-theme='ascii']) :where(.panel, .add) { position: relative; }
+[data-theme='ascii'] :is(.aura, .panel, .add):not(.capsule, .web, [id='terminal-view']) { border-image: var(--band); }
+[data-theme='ascii'] .carry { background: var(--weave); border-image: var(--chip); }
+/* The name is dark on the light, and what else there is to say is light on the dark at the far end. */
+[data-theme='ascii'] :is(.aura, .panel, .add):not(.machine, .capsule, .web, [id='terminal-view'])::before,
+[data-theme='ascii'] [data-board] .overview:has(> .machine)::before {
+  content: var(--name) / '';
+  position: absolute;
+  z-index: 1;
+  /* The 5px above the line are for letters with two marks. */
+  top: -14px;
+  left: 8px;
+  right: 8px;
+  box-sizing: border-box;
+  height: 22px;
+  padding-top: 5px;
+  overflow: hidden;
+  font: 400 16px/17px var(--crt);
+  letter-spacing: 0;
+  text-align: left;
+  text-align-last: justify;
+  text-transform: none;
+  text-shadow: none;
+  color: transparent;
+  background: linear-gradient(90deg, #101113 48%, #d5dde6 48%);
+  -webkit-background-clip: text;
+  pointer-events: none;
+}
+[data-theme='ascii'] { --name: 'config'; }
+[data-theme='ascii'] .overview { position: relative; --name: 'btop' ' ' attr(data-note); }
+[data-theme='ascii'] :is(.hero, .card) { --name: 'btop'; }
+[data-theme='ascii'] .hero.dusk { --name: 'connector'; }
+[data-theme='ascii'] .card.h3 { --name: 'gpu'; }
+[data-theme='ascii'] .card.h0 { --name: 'free'; }
+[data-theme='ascii'] .card.ember { --name: 'df'; }
+/* A title over a pane keeps clear of the strip. */
+[data-theme='ascii'] h3:has(+ :is(.panel, .hero)) { translate: 0 -6px; }
+[data-theme='ascii'] .map { --name: 'tailscale' ' ' 'STATUS'; }
+[data-theme='ascii'] .grid { counter-reset: tmux; }
+[data-theme='ascii'] .blob.aura { counter-increment: tmux; --name: 'tmux:' counter(tmux); }
+[data-theme='ascii'] [data-net] .blob.aura { --name: 'ssh'; }
+[data-theme='ascii'] .add { --name: 'new'; }
+/* A figure space is not stretched when the two ends are drawn apart. */
+[data-theme='ascii'] .folder { --name: 'ls\2007-la' ' ' attr(data-note); }
+[data-theme='ascii'] #list { --name: 'ls\2007-la'; }
+[data-theme='ascii'] .programs { --name: 'top' ' ' 'SORT:\2007' 'CPU'; }
+[data-theme='ascii'] .programs:has(.segment button:last-child[aria-pressed='true']) { --name: 'top' ' ' 'SORT:\2007' 'MEMORY'; }
+[data-theme='ascii'] .ports { --name: 'ss\2007-ltn' ' ' 'STATE:\2007' 'LISTEN'; }
+[data-theme='ascii'] .store { --name: 'psql'; }
+[data-theme='ascii'] .tray { --name: 'cp'; }
+[data-theme='ascii'] .queue { --name: 'rsync'; }
+[data-theme='ascii'] :is(.backups, .backup-entries) { --name: 'tar'; }
+/* These cut off what lies outside of them, so they give the name a little room. */
+[data-theme='ascii'] :is(.hero, .folder) { overflow: clip; overflow-clip-margin: 30px; }
+[data-theme='ascii'] .side > .queue { margin-top: -12px; padding-top: 32px; border-image-outset: 16px 16px 0; }
+[data-theme='ascii'] .side > .queue::before { top: -2px; }
+/* In a narrow window the tray lies over the page. */
+@media (max-width: 760px) { [data-theme='ascii'] .side .tray { background: var(--weave); box-shadow: 0 0 0 8px #17181a; } }
+/* A tag is only a word between brackets. */
+[data-theme='ascii'] #dashboard .tag { position: relative; border-image: none; }
+[data-theme='ascii'] #dashboard .tag::before { content: '[' / ''; position: absolute; left: 0; }
+[data-theme='ascii'] #dashboard .tag::after { content: ']' / ''; position: absolute; right: 0; }
+[data-theme='ascii'] :is(.news.failed span, .hero.ember .red, .hero.ember h2) { color: var(--red); text-shadow: none; }
+[data-theme='ascii'] .add { background: url(./tube-scope.webp) center / auto min(172px, 100% + 8px) no-repeat; box-shadow: none; color: var(--accent); }
+/* Without a session its words stand beside the sight, not on it. */
+[data-theme='ascii'] .add:has(span) { flex-direction: row; justify-content: flex-start; gap: 0; padding: 0; min-height: 132px; background-position: 10px 50%; background-size: auto 128px; font-size: 15px; }
+[data-theme='ascii'] .add:has(span) svg { flex: none; width: 24px; height: 24px; margin: 0 70px 0 62px; }
+[data-theme='ascii'] .blob.away { filter: brightness(.72); }
+[data-theme='ascii'] .ring { border: 0; background: var(--lit); mask: var(--worn); filter: opacity(.13); }
+[data-theme='ascii'] #dashboard .segment { border-image: none; }
+[data-theme='ascii'] .none { border-color: var(--rim); }
+
+/* Sheets touch the edges of a phone, so their frame stays inside. */
+[data-theme='ascii'] dialog { color: var(--ink); background: var(--weave); border-color: transparent; border-image: var(--band); box-shadow: 0 0 0 1px #a9bccf2e, 0 0 46px #9fb6cc26, 0 0 90px #000; }
+[data-theme='ascii'] #dock { color: var(--ink); background: var(--weave); border-color: transparent; border-image: var(--chip); box-shadow: 0 0 0 8px #17181a; }
+[data-theme='ascii'] dialog::backdrop { background: #08090b; opacity: .8; }
+[data-theme='ascii'] .grab i { border-radius: 0; background: var(--rim); }
+[data-theme='ascii'] #dock { backdrop-filter: none; }
+[data-theme='ascii'] #dock .capsule { background: linear-gradient(90deg, transparent, #ffffff21 14% 86%, transparent); box-shadow: none; border-image: none; text-shadow: var(--halo); }
+[data-theme='ascii'] .node i { color: var(--accent); background: none; border-color: transparent; border-image: var(--chip); }
+[data-theme='ascii'] .wire::before { height: 6px; margin-top: -2px; background: repeating-linear-gradient(90deg, var(--accent) 0 4px, transparent 4px 8px) 0 2px / 100% 2px no-repeat; }
+
+/* The same for a word that is shortened when it is too long. */
+[data-theme='ascii'] :is(.clip, .store .item .grow, .terminal-tab-name, .terminal-tab-host, .hello span.about) { overflow: clip; overflow-clip-margin: 5px; }
+
+/* Files on their way, and the row they were picked up from */
+[data-theme='ascii'] :is(.lifted, .hop) svg { mask: repeating-linear-gradient(#000 0 2px, #000000b3 2px 3px); }
+[data-theme='ascii'] .hop svg { filter: drop-shadow(0 0 6px #b9cde0a6); }
+[data-theme='ascii'] :is(.lifted, .hop) :is([fill='#8fc0e6'], [fill='#fcfdfd']) { fill: #dfe6ee; }
+[data-theme='ascii'] :is(.lifted, .hop) :is([fill='#4f7fb0'], [fill='#b9cbd8']) { fill: #8a96a3; }
+[data-theme='ascii'] :is(.lifted, .hop) [stroke] { stroke: #5b6570; stroke-linecap: butt; }
+[data-theme='ascii'] .lifted { padding: 10px; }
+[data-theme='ascii'] .lifted span { max-width: 200px; padding: 11px 20px; background: var(--lit); mask: var(--worn); color: #101113; font: 400 14px/18px var(--crt); text-shadow: none; }
+[data-theme='ascii'] .lifted b { top: 4px; background: var(--ink-fill); color: #101113; box-shadow: 0 0 3px 1px #d3dae2, var(--shine); text-shadow: none; }
+[data-theme='ascii'] .folder .line.held { opacity: 1; }
+[data-theme='ascii'] .folder .line.held:not(.picked)::before { filter: opacity(.26); opacity: 1; }
+
+/* What can be pressed, and what is chosen */
+[data-theme='ascii'] :is(.tag, .chip, .news span, .segment, .outline, .viewer-only),
+[data-theme='ascii'] body:has(#dock) :is(.hello, .bar, .grab, .places, #terminalBar) .circle:not(.on),
+[data-theme='ascii'] body:has(#dock) .line .circle:not(.ghost, .folder *),
+[data-theme='ascii'] .circle.bare,
+[data-theme='ascii'] #keys button { background: none; border-color: transparent; border-image: var(--chip); }
+[data-theme='ascii'] .chip:not(.on), [data-theme='ascii'] .segment :is(button, span) { color: var(--dim); }
+[data-theme='ascii'] :is(.solid, .danger, .news.waiting span, .chip.on, .segment input:checked + span, .segment [aria-pressed='true'], #keys button.on),
+[data-theme='ascii'] #dock .circle.on {
+  position: relative;
+  isolation: isolate;
+  color: #151515;
+  background: none;
+  border-color: transparent;
+  text-shadow: none;
+  box-shadow: none;
+  border-image: none;
+}
+[data-theme='ascii'] :is(.solid, .danger, .news.waiting span, .chip.on, .segment input:checked + span, .segment [aria-pressed='true'], #keys button.on)::before,
+[data-theme='ascii'] #dock .circle.on::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -8px;
+  display: block;
+  background: var(--lit);
+  mask: var(--worn);
+  filter: none;
+  opacity: 1;
+  pointer-events: none;
+}
+[data-theme='ascii'] .danger { color: #1c0308; }
+[data-theme='ascii'] .danger::before { background: linear-gradient(var(--red), var(--red)), var(--lit); background-blend-mode: multiply; }
+/* These lie on top of other things, which must not be seen through them. */
+[data-theme='ascii'] :is(#latest, #toast, #lost, #pull, .terminals b) { color: #151515; text-shadow: none; border-color: transparent; background: var(--ink-fill); box-shadow: 0 0 3px 2px #d3dae2, var(--shine); border-image: none; }
+[data-theme='ascii'] :is(.chip.on, .solid, #latest) svg { color: inherit; }
+[data-theme='ascii'] #toast.error { background: var(--ink-fill), var(--red); background-blend-mode: multiply; }
+[data-theme='ascii'] #toast .undo { color: #595b5f; }
+[data-theme='ascii'] :is(.circle, .entry svg, .item > svg) { color: var(--accent); }
+[data-theme='ascii'] .entry svg { fill: #9ca0a740; }
+[data-theme='ascii'] .entry.file svg { fill: none; color: var(--dim); }
+[data-theme='ascii'] :is(.body input:not([type='checkbox']), .find, .table-field) {
+  color: var(--ink);
+  background: none;
+  border-image: var(--chip);
+  box-shadow: none;
+  caret-color: var(--accent);
+}
+[data-theme='ascii'] .find input { border-image: none; }
+[data-theme='ascii'] :is(.body, .find) input::placeholder { color: var(--dim); }
+[data-theme='ascii'] :is(.line, .item, .crumb, .circle, .segment button, .segment label, .blob .hit,
+  .tree-row, .file-tab, .window-tab, .terminal-tab, .window-bar > button, .terminal-toolbar > button)::before {
+  border-radius: 0;
+  filter: opacity(.26);
+  inset: -4px;
+  background: var(--lit);
+  box-shadow: none;
+  mask: var(--worn);
+}
+/* A row of files under the pointer, or a chosen one, is turned round, as in every terminal. */
+[data-theme='ascii'] .folder .line::before { filter: none; inset: -6px -4px; transition: none; }
+[data-theme='ascii'] .folder .line:is(:has(:focus-visible), .picked) { --ink: #101113; --dim: #33373c; --accent: #101113; color: #101113; text-shadow: none; }
+@media (hover: hover) {
+  [data-theme='ascii'] .folder .line:hover:not(.held) { --ink: #101113; --dim: #33373c; --accent: #101113; color: #101113; text-shadow: none; }
+}
+[data-theme='ascii'] .folder .line:is(:hover, :has(:focus-visible), .picked) svg { filter: none; }
+[data-theme='ascii'] .blob .hit::before { inset: 0; }
+[data-theme='ascii'] :where(.panel.aura) .line.picked .pick { background: var(--solid); }
+/* The place of the keyboard: the same light, or for what has none under the pointer, a soft ring of it */
+[data-theme='ascii'] :is(button, input, textarea, select, a, summary, label, [tabindex]):focus-visible { outline: none; }
+[data-theme='ascii'] :is(.solid, .danger, .chip, .outline, .segment [aria-pressed='true'], .capsule, #keys button, #dock .circle, .body input, .find, .table-field):is(:focus-visible, :has(input:focus-visible)) { box-shadow: 0 0 3px 1px #dfe9f38c, 0 0 14px 2px #b9cde073; }
+[data-theme='ascii'] .find input:focus-visible { box-shadow: none; }
+@media (hover: hover) {
+  [data-theme='ascii'] :is(.blob, .hero:is(button), .web):hover { filter: brightness(1.16); }
+}
+
+[data-theme='ascii'] .crumbs { border-color: transparent; }
+/* Between the parts of a machine there is a worn thread. */
+[data-theme='ascii'] :is(.keys, .doors:not(:empty)) { background: var(--rule); }
+[data-theme='ascii'] .detail::before { height: 7px; margin-bottom: -6px; border: 0; background: var(--rule); }
+
+/* Measurements */
+[data-theme='ascii'] :is(.curve, .trace) { background: var(--mesh); stroke: var(--accent); }
+[data-theme='ascii'] .curve { margin-inline: 0; }
+[data-theme='ascii'] :is(.curve, .trace) .line { stroke: #eef3f8; stroke-width: 2.4; filter: drop-shadow(0 0 5px #9fb6ccb3); }
+/* A scope: a fine grid, a trace that shines, and behind it a fainter one. */
+[data-theme='ascii'] .trace {
+  overflow: visible;
+  background: repeating-linear-gradient(90deg, #a9bccf24 0 1px, transparent 1px 11px), repeating-linear-gradient(#a9bccf24 0 1px, transparent 1px 10px);
+}
+[data-theme='ascii'] .trace .line { stroke-width: 1.5; filter: drop-shadow(0 0 1.5px #dcebf9) drop-shadow(0 0 6px #b9cde0) drop-shadow(0 0 16px #9fb6cc); }
+[data-theme='ascii'] .trace .past { stroke: #a9bccf; stroke-width: 1.2; opacity: .6; filter: drop-shadow(0 0 4px #9fb6cc80); }
+[data-theme='ascii'] .curve .tab { stroke: var(--accent); fill: var(--page); }
+[data-theme='ascii'] .curve .lens { fill: #9ca0a759; stroke: var(--accent); }
+[data-theme='ascii'] .curve .now .tab { fill: var(--solid); }
+[data-theme='ascii'] .curve text { font-size: 13px; }
+[data-theme='ascii'] .scene text { stroke: var(--page); fill: var(--ink); }
+[data-theme='ascii'] :is(.threads i, .slots i) { border-radius: 0; }
+/* Gauges: a light that grows towards its end, over a thin line for what is left */
+[data-theme='ascii'] { --rest: repeating-linear-gradient(90deg, #747d86 0 1px, #575e66 1px 3px); --left: linear-gradient(#a9bccf80, #a9bccf80); --grow: linear-gradient(90deg, #8d9aa840, #eef4fa 85%); }
+[data-theme='ascii'] :is(.threads i, .slots .in) { background: var(--rest); }
+[data-theme='ascii'] .meter { background: var(--left) 0 100% / 100% 1px no-repeat; }
+[data-theme='ascii'] :is(.threads i, .slots .in)::before { background: var(--ink-fill); }
+[data-theme='ascii'] .meter i { background: var(--grow); }
+[data-theme='ascii'] .use[style] { background: var(--left) 12px calc(100% - 1px) / calc(100% - 24px) 1px no-repeat; }
+[data-theme='ascii'] .use[style]::after { height: 3px; background: var(--grow); opacity: 1; }
+[data-theme='ascii'] :is(.machine .part, .keys, .doors) { border-color: transparent; }
+
+/* Documents keep their layout. Only their titles glow. */
+[data-theme='ascii'] .viewer-stage:not([data-kind='film']) { background: var(--weave); }
+[data-theme='ascii'] .viewer-markdown :is(h1, h2, h3) { text-shadow: var(--halo); }
+
+/* Terminals */
+[data-theme='ascii'] #terminal-view {
+  --terminal-text: #e9eef5;
+  --terminal-muted: var(--dim);
+  --terminal-edge: var(--hair);
+  --terminal-feather: none;
+  overflow: visible;
+  background: var(--weave);
+}
+[data-theme='ascii'] #terminal-view { border-image: var(--band-art) 110 80 2 80 / 55px 40px 1px 40px / 17px 0 0 stretch; }
+[data-theme='ascii'] #terminal-view::before { content: 'tmux\2007' 'attach' / ''; inset: 1px 10px auto 24px; font: 400 16px/17px var(--crt); text-shadow: none; color: #101113; background: none; }
+[data-theme='ascii'] :is(.terminal-pane, #console) :is(.xterm-rows, .terminal-history-output) { text-shadow: none; }
+/* A letter with two marks, as in "lỗi", is higher than its row. The row may not cut the upper one off. */
+[data-theme='ascii'] .xterm-rows > div { overflow: visible !important; }
+/* The row above may have another ground, so each letter brings a little of its own: dark round a light one, light round a dark one. */
+[data-theme='ascii'] .xterm-rows { text-shadow: 0 0 1px #17181a, 0 0 1px #17181a, 0 0 2px #17181a !important; }
+[data-theme='ascii'] .xterm-rows :is(.xterm-bg-257, .xterm-bg-7, .xterm-bg-15) { text-shadow: 0 0 1px #ecf1f9, 0 0 2px #ecf1f9, 0 0 2px #ecf1f9; }
+[data-theme='ascii'] :is(#console, .history, .text) { background: var(--weave); color: #e9eef5; }
+[data-theme='ascii'] #console :is(.xterm, .xterm-viewport, .xterm-scrollable-element) { background: none !important; }
+[data-theme='ascii'] .files .viewer-stage:not([data-kind='film']) { background: var(--weave); box-shadow: none; border-image: var(--chip-art) 36 / 18px / 4px repeat; }
+[data-theme='ascii'] .terminal-toolbar button { box-shadow: none; }
+[data-theme='ascii'] :is(.tree-row, .terminal-toolbar button) { color: var(--terminal-text); }
+[data-theme='ascii'] #keys button { color: var(--ink); font-size: 14px; }
+[data-theme='ascii'] #keys button:active { background: var(--press); }
+/* An open tab lies on the slab, one under the pointer on a weak one. None of their buttons has a light of its own. */
+[data-theme='ascii'] :is(.window-tab, .terminal-tab, .window-bar > button, .terminal-toolbar > button) { position: relative; isolation: isolate; }
+[data-theme='ascii'] :is(.window-tab, .terminal-tab, .window-bar > button, .terminal-toolbar > button)::before { content: ''; position: absolute; z-index: -1; display: block; opacity: 0; transition: opacity .16s ease-out; pointer-events: none; }
+[data-theme='ascii'] :is(.window-tab, .terminal-tab, .file-tab, .tree-row, .window-bar > button, .terminal-toolbar > button):is(:hover, :focus-visible, :has(:focus-visible)):not(:disabled)::before { opacity: 1; background: var(--lit); }
+[data-theme='ascii'] :is(.window-bar, .terminal-toolbar, .file-bar) button:is(:hover, :focus-visible) { --bloom: transparent; border-radius: 0; background-color: transparent; }
+[data-theme='ascii'] :is(.terminal-tab[aria-current='true'], .window-tab:has([aria-pressed='true']), .file-tab[aria-current='true'], .tree-row[aria-selected='true']) { --ink: #101113; --dim: #33373c; --accent: #101113; --terminal-text: #101113; --terminal-muted: #33373c; color: #101113; text-shadow: none; }
+[data-theme='ascii'] :is(.terminal-tab[aria-current='true'], .window-tab:has([aria-pressed='true']), .file-tab[aria-current='true'], .tree-row[aria-selected='true']) :is(button, small, svg, span) { color: inherit; text-shadow: none; }
+[data-theme='ascii'] :is(.terminal-tab[aria-current='true'], .window-tab:has([aria-pressed='true']), .file-tab[aria-current='true'], .tree-row[aria-selected='true']) svg { filter: none; }
+[data-theme='ascii'] :is(.terminal-tab[aria-current='true'], .window-tab:has([aria-pressed='true']), .file-tab[aria-current='true'], .tree-row[aria-selected='true'])::before { filter: none; opacity: 1; }
+[data-theme='ascii'] .divider { --fade: #000 0 1.5px, #0007 2.5px 3px; }
+[data-theme='ascii'] .divider::before { background: var(--rim); }
+[data-theme='ascii'] .divider.upright::before { -webkit-mask: repeating-linear-gradient(var(--fade)); }
+[data-theme='ascii'] .divider.level::before { -webkit-mask: repeating-linear-gradient(90deg, var(--fade)); }
+
+/* Pictures: prints of an old plate, drawn in grains and in lines. They stand only where nothing else does, and none can be pressed.
+   A small one lies in the free corner of a session. */
+[data-theme='ascii'] :where(#dashboard:not([data-net])) .blob.aura .hit { position: relative; isolation: isolate; }
+[data-theme='ascii'] :where(#dashboard:not([data-net])) .blob.aura .hit::after {
+  --size: 72px;
+  content: '';
+  position: absolute;
+  z-index: -1;
+  right: 9px;
+  bottom: 9px;
+  width: var(--size);
+  height: calc(var(--size) * 5 / 6);
+  background: url(./tube-prints.webp) calc(var(--print, 0) * var(--size) * -1) 0 / calc(var(--size) * 5) auto;
+  pointer-events: none;
+  filter: drop-shadow(0 0 4px #b9cde0a6) drop-shadow(0 0 14px #9fb6cc99);
+}
+[data-theme='ascii'] .blob.aura:has(.news) .hit::after { --size: 50px; bottom: 0; }
+[data-theme='ascii'] .folder[data-art='1'], :root[data-theme='ascii']:has(#list[data-art='1']) { --art: var(--hand); }
+[data-theme='ascii'] .folder[data-art='2'], :root[data-theme='ascii']:has(#list[data-art='2']) { --art: var(--child); }
+[data-theme='ascii'] .folder[data-art='3'], :root[data-theme='ascii']:has(#list[data-art='3']) { --art: var(--shroud); }
+/* A picture under the rows of a folder. --rows is the height of what stands above it; with less than 90px left there is none. */
+[data-theme='ascii'] .folder:not(:has(.line:nth-child(9), .entry:nth-child(9))) {
+  --rows: 424px;
+  background: var(--art) 100% calc(100% - 3px) / auto min(clamp(0px, (100% - var(--rows) - 90px) * 999, 400px), max(0px, 100% - var(--rows))) no-repeat;
+}
+[data-theme='ascii'] .folder:not(:has(.line:nth-child(5), .entry:nth-child(5))) { --rows: 268px; }
+[data-theme='ascii'] .folder:has(.pins .chip):not(:has(.line:nth-child(9), .entry:nth-child(9))) { --rows: 472px; }
+[data-theme='ascii'] .folder:has(.pins .chip):not(:has(.line:nth-child(5), .entry:nth-child(5))) { --rows: 316px; }
+@media (min-width: 1180px) and (min-height: 720px) {
+  /* What a list leaves free in its pane */
+  [data-theme='ascii'] .side > :is(.programs, .ports) { isolation: isolate; }
+  [data-theme='ascii'] .side > :is(.programs, .ports)::after {
+    content: '';
+    flex: 1 1 0;
+    min-height: 0;
+    /* The pictures have a dark margin, in which their light fades. It may lie on the edge of the pane. */
+    margin: 0 -16px -16px;
+    background: var(--head) 100% 100% / auto min(clamp(0px, (100% - 70px) * 999, 272px), 16.2vw, 100%) no-repeat;
+    pointer-events: none;
+    /* Its light spreads into the pane, behind the words. */
+    position: relative;
+    z-index: -1;
+    filter: drop-shadow(0 0 10px #b9cde080) drop-shadow(0 0 38px #9fb6cc80);
+  }
+  [data-theme='ascii'] .side > .ports::after { background-image: url(./tube-eye.webp); background-position: 50% 50%; }
+  [data-theme='ascii'] .side > .queue:not(:has(.line, .item)) { background: url(./tube-victory.webp) 50% 100% / auto min(clamp(0px, (100% - 320px) * 999, 440px), max(0px, 100% - 104px)) no-repeat; }
+  /* Under the machine stands an angel in what is left of its column. */
+  [data-theme='ascii'] [data-board]:not([data-net]) .overview::after {
+    content: '';
+    flex: 1 1 0;
+    min-height: 0;
+    margin-top: 14px;
+    background: linear-gradient(90deg, transparent, #eaf1f8cc, transparent) 0 0 / 100% clamp(0px, (100% - 190px) * 999, 2px) no-repeat, var(--angel) 50% 100% / auto min(clamp(0px, (100% - 190px) * 999, 436px), 27vw, 100%) no-repeat;
+    pointer-events: none;
+  }
+  /* The room round the panes: a broadcast that never quite ended */
+  :root[data-theme='ascii'] {
+    --cast: var(--tone) calc(100% - 230px) 4px / 450px 17px no-repeat;
+    --backdrop: var(--cast), var(--tube), var(--weave);
+  }
+  /* On each side of a narrow page, as wide as the room there is */
+  :root[data-theme='ascii']:has(#dashboard:not([data-board])) {
+    --free: min(50vw - 396px, 400px);
+    --backdrop: var(--tone) 50% 4px / 450px 17px no-repeat, var(--left-art, var(--angel)) 8px calc(100% - 12px) / var(--free) auto no-repeat, var(--right-art, var(--head)) calc(100% - 8px) calc(100% - 12px) / var(--free) auto no-repeat, var(--tube), var(--weave);
+  }
+}
+[data-theme='ascii']:has(body[data-view='settings']) { --left-art: var(--fold); --right-art: var(--shroud); }
+[data-theme='ascii']:has(body[data-view='database']) { --left-art: var(--child); --right-art: var(--hand); }
+/* The glass bends away at its rim, where no word stands. */
+@media (min-width: 1180px) and (min-height: 720px) {
+  [data-theme='ascii'] body:has(#dashboard[data-board]:not([hidden]))::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    border-radius: 34px 34px 20px 20px / 30px 30px 14px 14px;
+    box-shadow: 0 0 0 80px #050606, inset 0 7px 22px #050606, inset 9px 0 24px -6px #050606, inset -9px 0 24px -6px #050606, inset 0 0 3px 1px #cfe0f026;
+    pointer-events: none;
+  }
+}
+/* All of it only where it stays clear of the name of the machine */
+@media (min-width: 1500px) and (min-height: 720px) { :root[data-theme='ascii'] { --cast: url(./tube-signal.webp) calc(100% - 230px) 4px / 750px 66px no-repeat; } }
+/* On a phone the broadcast is behind the clock, and the picture is under a short folder. */
+:root[data-theme='ascii']:has(#dock) { --backdrop: var(--tone) 50% 4px / 450px 17px no-repeat, var(--tube), var(--weave); }
+:root[data-theme='ascii']:has(#dock):has(#list) { --backdrop: var(--tone) 50% 4px / 450px 17px no-repeat, var(--art) 50% calc(100% - 78px) / auto min(64.5vw, 400px) no-repeat, var(--tube), var(--weave); }
+@media (max-width: 379px) {
+  [data-theme='ascii'] #dock .capsule { letter-spacing: -.06em; }
+  [data-theme='ascii'] #dashboard:not([data-net]) .blob.aura .hit::after { --size: 50px; }
+}
+[data-theme='ascii'] .h1 { --print: 1; }
+[data-theme='ascii'] .h2 { --print: 2; }
+[data-theme='ascii'] .h3 { --print: 3; }
+[data-theme='ascii'] .h4 { --print: 4; }

@@ -49,6 +49,7 @@ import { hasTerminals } from './parts.js'
 import { leave } from './reading/viewer.js'
 import { ask, hide, isOpen, show } from './sheet.js'
 import { idOf } from './shell.js'
+import { artOf } from './theme.js'
 
 const parent = (path) => path.slice(0, path.lastIndexOf('/')) || '/'
 const join = (dir, name) => (dir === '/' ? '' : dir) + '/' + name
@@ -504,7 +505,7 @@ export function folderBrowser({ request, render, open, serve, look }) {
             )}</div>`
           : ''
       }
-      <section class="panel tree" id="list" aria-busy="${!!task}">${list()}</section>`
+      <section class="panel tree" id="list" data-art="${artOf(root.path)}" aria-busy="${!!task}">${list()}</section>`
     return page
   }
 

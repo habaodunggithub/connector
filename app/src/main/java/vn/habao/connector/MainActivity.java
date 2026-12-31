@@ -49,7 +49,7 @@ public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://connector.invalid/";
     private static final String OPENED = "open/"; // Files on the machines, which Viewing.java reads.
     /** The page, and the readers it loads when it needs them. */
-    private static final String ASSETS = "((reading|pdf/[a-z_]+)/)?[a-zA-Z0-9_-]+\\.(html|js|css|woff2|wasm|bcmap|pfb|ttf|icc)";
+    private static final String ASSETS = "((reading|pdf/[a-z_]+)/)?[a-zA-Z0-9_-]+\\.(html|js|css|woff2|webp|png|wasm|bcmap|pfb|ttf|icc)";
     private static final String GUIDE = "https://github.com/habaodunggithub/connector#install";
 
     @Override @SuppressLint("SetJavaScriptEnabled")
@@ -155,6 +155,8 @@ public final class MainActivity extends Activity {
             case "js": return "text/javascript";
             case "css": return "text/css";
             case "woff2": return "font/woff2";
+            case "webp": return "image/webp";
+            case "png": return "image/png";
             case "wasm": return "application/wasm";
             default: return "application/octet-stream";
         }
@@ -268,7 +270,7 @@ public final class MainActivity extends Activity {
         if (android.os.Build.VERSION.SDK_INT < 31) return;
         String theme = options().optString("theme", "light");
         getSystemService(android.app.UiModeManager.class).setApplicationNightMode(
-                theme.equals("dark") ? android.app.UiModeManager.MODE_NIGHT_YES
+                theme.equals("dark") || theme.equals("ascii") ? android.app.UiModeManager.MODE_NIGHT_YES
                 : theme.equals("light") ? android.app.UiModeManager.MODE_NIGHT_NO
                 : android.app.UiModeManager.MODE_NIGHT_AUTO);
     }
@@ -276,9 +278,10 @@ public final class MainActivity extends Activity {
     /** Hides the terminals behind a page in the theme that was chosen in the app. */
     private void cover() {
         String theme = options().optString("theme", "light");
-        boolean dark = theme.equals("auto") ? isNight(getResources().getConfiguration()) : theme.equals("dark");
-        int background = dark ? 0xFF0A0B0C : 0xFFE3E8E9;
-        lock.lock(dark, background);
+        boolean ascii = theme.equals("ascii");
+        boolean dark = theme.equals("auto") ? isNight(getResources().getConfiguration()) : theme.equals("dark") || ascii;
+        int background = ascii ? 0xFF17181A : dark ? 0xFF0A0B0C : 0xFFE3E8E9;
+        lock.lock(dark, ascii, background);
         barIcons(dark, background);
     }
 

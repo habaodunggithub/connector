@@ -4,6 +4,8 @@ import './panels.css'
 import './network-phone.css'
 import './reading/viewer.css'
 import './viewer-phone.css'
+import './ascii.css'
+import { applyTheme, terminalFontReady } from './theme.js'
 import {
   ALargeSmall,
   AppWindow,
@@ -128,10 +130,9 @@ const pull = pullToRefresh(dash, () => action('refresh'))
 /* Drawing */
 
 function look() {
-  const dark = options.theme === 'auto' ? night : options.theme === 'dark'
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-  const behind = dark || (terminal.isOpen && !viewing())
-  Connector.look?.(behind, behind ? '#0a0b0c' : '#e3e8e9')
+  const theme = applyTheme(options.theme, night)
+  const behind = theme !== 'light' || (terminal.isOpen && !viewing())
+  Connector.look?.(behind, theme === 'ascii' ? '#17181a' : behind ? '#0a0b0c' : '#e3e8e9')
 }
 /** Shows one of `files` of a machine over the page, whichever page that is. */
 function lookInto(machine, files, index, actions) {
@@ -839,6 +840,8 @@ function action(act) {
     case 'theme':
       remember({ theme: arg })
       look()
+      terminalFontReady()
+      terminal.recolor()
       render()
       break
     case 'lang':
@@ -1304,8 +1307,8 @@ window.receive = (event, value) => {
   if (!busy('status', 'browse')) pull.done()
 }
 
-document.fonts.load("12px 'Fira Code'", '─') // The terminal measures it only once.
 look()
+terminalFontReady()
 bars(Connector.bars?.() || '[0,0]')
 render()
 arrived(true)
