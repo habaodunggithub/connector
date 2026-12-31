@@ -11,7 +11,78 @@
   "license": "SEE LICENSE IN LICENSE",
   "main": "desktop/main.cjs",
   "desktopName": "connector-desktop.desktop",
+  "scripts": {
+    "bundle": "node tools/bundle.mjs",
+    "preview": "npm run bundle && node tests/preview.mjs",
+    "desktop:bundle": "node desktop/build.mjs",
+    "desktop": "npm run desktop:bundle && env -u ELECTRON_RUN_AS_NODE electron desktop/main.cjs",
+    "desktop:install": "npm run desktop:bundle && node desktop/install.cjs",
+    "desktop:package": "npm run desktop:bundle && electron-builder --linux --publish never"
+  },
   "dependencies": {
     "ssh2": "^1.17.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/doto": "5.3.1",
+    "@fontsource/fira-code": "5.3.1",
+    "@fontsource/lexend": "5.3.1",
+    "@xterm/addon-fit": "0.10.0",
+    "@xterm/xterm": "5.5.0",
+    "docx-preview": "^0.4.1",
+    "dompurify": "^3.5.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "0.25.12",
+    "hyparquet": "^1.35.3",
+    "hyparquet-compressors": "^1.1.5",
+    "jsqr": "1.4.0",
+    "jszip": "^3.10.2",
+    "libheif-js": "^1.23.7",
+    "lucide": "0.468.0",
+    "marked": "^18.4.4",
+    "mermaid": "^13.0.0",
+    "pdfjs-dist": "^6.5.438",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "build": {
+    "appId": "vn.habao.connector",
+    "productName": "Connector",
+    "files": [
+      "desktop/*.cjs",
+      "!desktop/install.cjs",
+      "desktop/dist/**",
+      "LICENSE",
+      "!**/*.{node,map,md}",
+      "!node_modules/{cpu-features,nan,buildcheck}/**"
+    ],
+    "npmRebuild": false,
+    "electronLanguages": [
+      "en-US",
+      "vi"
+    ],
+    "directories": {
+      "output": "build/desktop",
+      "buildResources": "build"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Network",
+      "icon": ".github/readme/logo.png",
+      "executableName": "connector-desktop",
+      "syncDesktopName": true
+    },
+    "appImage": {
+      "artifactName": "Connector-${version}-x86_64.AppImage"
+    },
+    "deb": {
+      "artifactName": "Connector-${version}-amd64.deb",
+      "packageName": "connector-desktop",
+      "fpm": [
+        "--depends=openssh-client"
+      ]
+    }
   }
 }
