@@ -32,7 +32,6 @@ let sessionHost
 const tabs = new Map()
 const tunnels = new Map()
 const backupPages = new Map()
-const lastSessions = new Map()
 let board
 let programOrder = 'cpu'
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
@@ -216,7 +215,7 @@ async function forget(host) {
   const ids = [...tabs].filter(([, tab]) => tab.host.id === host.id).map(([id]) => id)
   for (const id of ids) if (await closeTab(id) === false) return $('#change-dialog').close()
   state.machines = await call('remove', { id: host.id })
-  for (const map of [tunnels, backupPages, lastSessions, state.readings]) map.delete(host.id)
+  for (const map of [tunnels, backupPages, state.readings]) map.delete(host.id)
   forgetPlaces(host.id)
   network?.added(host.id)
   setTray(tray.filter(item => item.from !== host.id))
@@ -404,7 +403,6 @@ function fill(panel, read, waiting) {
 
 function showStatus(host, data) {
   const list = [...data.sessions].sort((a, b) => a.created - b.created || a.id.slice(1) - b.id.slice(1))
-  lastSessions.set(host.id, list)
   board.system = data.system
   const now = data.system?.now || Date.now() / 1000 // the computer’s clock, as on the phone
   // The cards are rebuilt only when one of them would read differently, so focus stays on them.
@@ -677,6 +675,7 @@ async function openTerminal(host, session) {
   await terminalFontReady()
   const already = [...tabs.values()].find(tab => tab.host.id === host.id && tab.token === session.token && !tab.closed)
   if (already) {
+    already.desk.update(session)
     activeTab = already.id
     return show('terminal')
   }
@@ -690,7 +689,8 @@ async function openTerminal(host, session) {
   const fit = new FitAddon()
   term.loadAddon(fit)
   const tab = { id, host, name: session.name, colour: hue(session), token: session.token, pane, term, fit }
-  tab.desk = createDesk(tab, { pane, fit: () => fitTerminal(tab) })
+  tab.desk = createDesk(tab, { pane, session, fit: () => fitTerminal(tab),
+    live: () => { if (tab.history) closeHistory(tab) } })
   for (const other of tabs.values()) other.desk.node.hidden = true
   $('#terminal-deck').append(tab.desk.node)
   tabs.set(id, tab)
@@ -741,8 +741,10 @@ function closeHistory(tab) {
   tab.history = null
   tab.pane.classList.remove('show-history')
   tab.term.element.inert = false
-  syncHistoryToggle(tab)
-  tab.term.focus()
+  if (activeTab === tab.id && state.section === 'terminal') {
+    syncHistoryToggle(tab)
+    if (!tab.desk.alone) tab.term.focus()
+  }
 }
 
 async function toggleHistory() {
@@ -953,7 +955,7 @@ form('#pair', async (data, target) => {
 form('#new-session', async (data, target) => {
   const host = sessionHost
   const path = data.path.trim()
-  const name = data.name.trim().normalize('NFC') || nameFor(path, lastSessions.get(host.id) || [])
+  const name = data.name.trim().normalize('NFC') || nameFor(path, (await request(host.id, 'targets')).sessions)
   const result = await request(host.id, 'launch', { path, name })
   target.closest('dialog').close()
   await openTerminal(host, result.sessions.find(entry => entry.token === result.opened))

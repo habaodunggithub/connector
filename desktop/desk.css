@@ -79,9 +79,20 @@
 
 /* The files, above the terminal */
 .bench { display: flex; flex: 1; flex-direction: column; min-width: 0; }
-.terminal-room { flex: 1; position: relative; min-height: 0; }
+.terminal-room { display: flex; flex-direction: column; flex: 1; position: relative; min-height: 0; }
+.window-bar { display: flex; align-items: center; gap: 6px; padding: 10px 22px 0; }
+.window-tabs { display: flex; min-width: 0; margin: -14px -10px -14px -16px; padding: 14px 10px 14px 16px; gap: 6px; overflow: auto hidden; scrollbar-width: thin; scrollbar-color: #99b5c36b transparent; }
+.window-tab { display: flex; flex: none; align-items: center; color: var(--dim); scroll-margin-inline: 12px; }
+.window-tab:has([aria-pressed='true']) { color: #fff; }
+.window-label { min-width: 0; max-width: 180px; height: 32px; gap: 7px; padding: 0 10px; font-size: 12px; }
+.window-label[aria-pressed='true'] svg { color: var(--accent); }
+.window-bar svg { flex: none; width: 15px; height: 15px; }
+.window-close, .window-bar .circle { flex: none; width: 32px; height: 32px; color: var(--dim); }
+.window-bar button:hover { color: #fff; }
+.window-bar .circle:hover, .window-label[aria-pressed='false']:hover { background: var(--press); border-radius: 8px; }
+.window-bar button:focus-visible { outline-offset: -2px; }
 .terminal-room.over::after { content: ''; position: absolute; inset: 6px 14px 14px; border: 1.5px dashed var(--accent); border-radius: 14px; pointer-events: none; }
-.files { display: flex; flex: none; flex-direction: column; height: var(--files); min-height: 0; padding: 10px 22px 12px; text-shadow: none; }
+.files { display: flex; flex: none; flex-direction: column; height: min(var(--files), 100% - 140px); min-height: 0; padding: 10px 22px 12px; text-shadow: none; }
 .files.alone { flex: 1; padding-bottom: 24px; }
 .file-bar { display: flex; align-items: center; gap: 8px; flex: none; min-height: 40px; padding-bottom: 6px; }
 .file-tabs { display: flex; flex: 1; gap: 12px; min-width: 0; margin: -12px -8px -12px -14px; padding: 12px 14px; overflow: auto hidden; scrollbar-width: none; }

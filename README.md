@@ -412,6 +412,9 @@ until you double-click it or change it. Each terminal tab keeps its own files.
 
 | To                                        | Do this                                                                     |
 | ----------------------------------------- | --------------------------------------------------------------------------- |
+| Add a terminal in the current session     | **+** above the terminal opens a tmux window in the active pane’s folder     |
+| Switch or close a terminal                | Select its inner tab, or use **×** to stop its programs after confirmation  |
+| Start a separate session in this folder   | **…** above the tree → **Start a session here**                              |
 | Show or put away the tree                 | The button beside **Back**, or **Ctrl+Shift+E**                             |
 | Leave the folder of the terminal          | The arrow above the tree. The round button beside it brings you back        |
 | Create, rename, move, upload, copy        | Right-click an item, or the empty space below the tree                      |

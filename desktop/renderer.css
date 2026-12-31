@@ -289,12 +289,14 @@ dialog { transition: translate .22s cubic-bezier(.2, .85, .25, 1), opacity .18s,
   max-width: min(320px, 100%);
   min-height: 44px;
 }
-.terminal-tab[aria-current='true'] {
+.terminal-tab[aria-current='true'],
+.window-tab:has([aria-pressed='true']) {
   position: relative;
   isolation: isolate;
 }
 /* A rectangle of light with its edges blurred away. */
-.terminal-tab[aria-current='true']::before {
+.terminal-tab[aria-current='true']::before,
+.window-tab:has([aria-pressed='true'])::before {
   content: '';
   position: absolute;
   z-index: -1;
@@ -323,7 +325,7 @@ dialog { transition: translate .22s cubic-bezier(.2, .85, .25, 1), opacity .18s,
 @media (max-width: 900px) { #terminal-size { display: none; } }
 :is(#terminal-history, #terminal-paste) svg { width: 16px; height: 16px; }
 #terminal-deck { flex: 1; min-height: 0; position: relative; }
-.terminal-pane { position: absolute; inset: 12px 22px 22px; }
+.terminal-pane { position: relative; flex: 1; min-height: 0; margin: 10px 22px 22px; }
 .terminal-pane .xterm { padding: 0; }
 /* On the phone a touch passes through the text. A mouse selects it. */
 .terminal-pane .xterm-rows { pointer-events: auto; }

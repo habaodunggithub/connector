@@ -1,9 +1,9 @@
 // What stands around a terminal: the folder tree on its left, and above it the files that are open. Each
 // terminal has a desk of its own, so that another tab brings back its folder and its files.
-import { PanelBottom, X } from 'lucide'
+import { PanelBottom, Plus, SquareTerminal, X } from 'lucide'
 import { enter, still } from '../ui/motion.js'
 import { box, element, icon, pasteable, word } from '../ui/nodes.js'
-import { button, go, iconButton, request, run, stored } from './app.js'
+import { button, changeDialog, go, iconButton, request, run, stored } from './app.js'
 import { Reading } from '../ui/reading/reading.js'
 import { createTree, nameOf, parentOf } from './tree.js'
 
@@ -100,7 +100,7 @@ function versionOf({ stamp }) {
 const RUNNING = new Set(['sound', 'film'])
 
 /** `pane` is where the terminal is drawn. `fit()` gives it the size that is left for it. */
-export function createDesk(tab, { pane, fit }) {
+export function createDesk(tab, { pane, fit, session, live }) {
   const { host } = tab
   const open = [] // { reading, item, path, kept }
   let current
@@ -133,7 +133,70 @@ export function createDesk(tab, { pane, fit }) {
     const { top, height } = bench.getBoundingClientRect()
     return (event.clientY - top) / height * 100
   })
-  const room = box('div', 'terminal-room', pane)
+  // A single attached client follows the active tmux window in this session.
+  const windows = element('nav', 'window-tabs')
+  windows.setAttribute('aria-label', 'Terminals in this session')
+  const add = iconButton(Plus, 'New terminal in this session', () => changeWindow('newWindow'))
+  const room = box('div', 'terminal-room', box('div', 'window-bar', windows, add), pane)
+  let version = 0
+  let changing = false
+  let selected
+  let drawn
+
+  function update(next, requested = false) {
+    version++
+    const active = next.windows.find(win => win.active)
+    if (requested || (selected && selected !== active?.id)) live()
+    const place = active?.panes.find(item => item.active)?.cwd
+    if (requested && treeShown() && place?.startsWith('/')) run(() => tree.follow(place))
+    selected = active?.id
+    const labels = JSON.stringify(next.windows.map(win => [win.id, win.index, win.name, win.active]))
+    if (drawn === labels) return
+    drawn = labels
+    windows.replaceChildren(...next.windows.map(win => {
+      const title = win.index + ' · ' + win.name
+      const select = button('', () => changeWindow('window', win.id), 'window-label')
+      select.title = title
+      select.setAttribute('aria-pressed', String(win.active))
+      select.append(icon(SquareTerminal), element('span', 'clip', title))
+      const item = box('div', 'window-tab', select)
+      if (win.active && next.windows.length > 1) {
+        item.append(iconButton(X, 'Close terminal ' + title, () => changeDialog('Close ' + title + '?',
+          'All programs in this tmux window will stop on ' + host.label + '.', 'Close terminal',
+          () => changeWindow('closeWindow', win.id), undefined, true), 'window-close'))
+      }
+      return item
+    }))
+    revealWindow()
+  }
+
+  function revealWindow() {
+    windows.querySelector('[aria-pressed="true"]')?.parentElement.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+
+  async function changeWindow(op, id) {
+    if (tab.closed) throw new Error('This terminal is closed. Open the session again.')
+    if (changing) return
+    changing = true
+    version++
+    windows.inert = true
+    add.disabled = true
+    try {
+      const { sessions } = await request(host.id, op, { token: tab.token, window: id })
+      const next = sessions.find(item => item.token === tab.token)
+      if (!next) throw new Error('The session has ended. Refresh the list.')
+      update(next, true)
+      // Give the close confirmation time to release keyboard focus.
+      requestAnimationFrame(() => { if (watching && !alone) tab.term.focus() })
+    } finally {
+      changing = false
+      windows.inert = false
+      add.disabled = false
+      lookSoon()
+    }
+  }
+  update(session)
+
   // An item of the tree that is dropped on the terminal leaves its path there.
   const over = event => {
     const ours = event.dataTransfer.types.includes('connector/path')
@@ -381,10 +444,14 @@ export function createDesk(tab, { pane, fit }) {
     heard = false
     const start = performance.now()
     try {
-      if (treeShown()) {
-        const { sessions } = await request(host.id, 'targets')
-        const session = sessions.find(item => item.token === tab.token)
-        const place = session?.windows.find(item => item.active)?.panes.find(item => item.active)?.cwd
+      // Ignore a poll that started before a window was added, closed or selected.
+      const before = version
+      const { sessions } = await request(host.id, 'targets')
+      const latest = sessions.find(item => item.token === tab.token)
+      const fresh = !changing && before === version
+      if (latest && fresh) update(latest)
+      if (treeShown() && fresh) {
+        const place = latest?.windows.find(item => item.active)?.panes.find(item => item.active)?.cwd
         if (place?.startsWith('/')) await tree.follow(place)
         else if (!tree.place) await tree.follow((await request(host.id, 'browse', { path: '~' })).directory.path)
         await tree.refresh()
@@ -404,7 +471,7 @@ export function createDesk(tab, { pane, fit }) {
 
   arrange()
   return {
-    node, tree, focus,
+    node, tree, focus, update,
     /** Something was written in the terminal, so its folder or a file may be another one now. */
     heard() {
       if (heard) return
@@ -414,6 +481,7 @@ export function createDesk(tab, { pane, fit }) {
     watch(on) {
       if (watching === on) return
       watching = on
+      if (on) revealWindow()
       heard = true
       if (!on) current?.reading.stage.querySelector('video')?.pause()
       plan()

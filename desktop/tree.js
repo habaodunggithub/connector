@@ -364,6 +364,7 @@ export function createTree({ host, look, type, moved }) {
 
   function folderMenu(path) {
     openSheet(nameOf(path), host.label + ' · ' + path,
+      path && leave(SquareTerminal, 'Start a session here', () => go.startSession(host, path), 'strong'),
       pinRow(host, path),
       ...inside(path),
       leave(hidden ? EyeOff : Eye, hidden ? 'Hide dotfiles' : 'Show dotfiles', () => {
