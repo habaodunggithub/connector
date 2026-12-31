@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ ! node_modules/.package-lock.json -nt package-lock.json ]]; then npm ci --no-audit --no-fund; fi
+# npm ci removes Electron's binary, which the desktop launcher runs, and does not fetch it again.
+node node_modules/electron/install.js
 npm run bundle
 ./gradlew :app:assembleRelease
 # Keep the app signing identity on this Linux account, outside the checkout.
