@@ -602,6 +602,8 @@ export default {
   'Nothing is on its way.': 'Không có gì đang chuyển.',
   'Done today': 'Xong hôm nay',
   'Quota left': 'Hạn mức còn lại',
+  'Update the quota': 'Cập nhật hạn mức',
+  'No machine answered. The quota is as old as before.': 'Không máy nào trả lời. Hạn mức vẫn là số liệu cũ.',
   Limit: 'Giới hạn',
   '{n} h': '{n} giờ',
   Day: 'Ngày',
