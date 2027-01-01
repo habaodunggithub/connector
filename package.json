@@ -3,10 +3,10 @@
   "version": "3.7.0",
   "private": true,
   "description": "Open your machines over Tailscale",
-  "homepage": "https://github.com/habaodunggithub/connector",
+  "homepage": "https://github.com/havtbao2603/connector",
   "author": {
     "name": "Ha Van Thien Bao",
-    "email": "175995739+habaodunggithub@users.noreply.github.com"
+    "email": "175995739+havtbao2603@users.noreply.github.com"
   },
   "license": "SEE LICENSE IN LICENSE",
   "main": "desktop/main.cjs",

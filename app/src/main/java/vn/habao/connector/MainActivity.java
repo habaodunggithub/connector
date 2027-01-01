@@ -50,7 +50,7 @@ public final class MainActivity extends Activity {
     private static final String OPENED = "open/"; // Files on the machines, which Viewing.java reads.
     /** The page, and the readers it loads when it needs them. */
     private static final String ASSETS = "((reading|pdf/[a-z_]+)/)?[a-zA-Z0-9_-]+\\.(html|js|css|woff2|webp|png|wasm|bcmap|pfb|ttf|icc)";
-    private static final String GUIDE = "https://github.com/habaodunggithub/connector#install";
+    private static final String GUIDE = "https://github.com/havtbao2603/connector#install";
 
     @Override @SuppressLint("SetJavaScriptEnabled")
     protected void onCreate(Bundle state) {

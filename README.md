@@ -10,12 +10,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/habaodunggithub/connector/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/habaodunggithub/connector?label=download&color=2f6f86"></a>
+  <a href="https://github.com/havtbao2603/connector/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/havtbao2603/connector?label=download&color=2f6f86"></a>
   <img alt="Apps for Android 9 or newer and Linux" src="https://img.shields.io/badge/apps-Android%209%2B%20%C2%B7%20Linux-2f6f86">
   <img alt="Reaches Linux, Termux and, as a preview, Windows" src="https://img.shields.io/badge/reaches-Linux%20%C2%B7%20Termux%20%C2%B7%20Windows%20(preview)-26496f">
   <img alt="Connects over SSH through Tailscale" src="https://img.shields.io/badge/connects%20over-SSH%20%C2%B7%20Tailscale-7f78d2">
   <a href="LICENSE"><img alt="License: PolyForm Noncommercial 1.0.0" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-a5789b"></a>
-  <a href="https://github.com/habaodunggithub/connector/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/habaodunggithub/connector?style=flat&label=stars&color=2f6f86"></a>
+  <a href="https://github.com/havtbao2603/connector/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/havtbao2603/connector?style=flat&label=stars&color=2f6f86"></a>
 </p>
 
 <p align="center">
@@ -145,7 +145,7 @@ All screenshots use invented data.
 
 ## Install
 
-Connector has two sides: a small helper on each computer you want to reach, and the app you reach it with. Get the files from the **[latest release](https://github.com/habaodunggithub/connector/releases/latest)** under **Assets**.
+Connector has two sides: a small helper on each computer you want to reach, and the app you reach it with. Get the files from the **[latest release](https://github.com/havtbao2603/connector/releases/latest)** under **Assets**.
 
 | For                               | Requires                                                                          | File                                  |
 | --------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------- |
@@ -153,7 +153,7 @@ Connector has two sides: a small helper on each computer you want to reach, and 
 | 🐧 **App, Linux**                 | Ubuntu, Debian or Linux Mint, 64-bit (amd64)                                      | `Connector-<version>-amd64.deb`       |
 | 🐧 **App, Linux**                 | Any other 64-bit (x86_64) distribution                                            | `Connector-<version>-x86_64.AppImage` |
 | 🖥️ **Computer to reach, Linux**   | systemd, tmux 3.2 or newer, Python 3.10 or newer, an OpenSSH server               | `connector-linux.tar.gz`              |
-| 🪟 **Computer to reach, Windows** | Windows 11, 64-bit. A [pre-release](https://github.com/habaodunggithub/connector/releases/tag/v3.7.0-windows.1) | `connector-windows.zip`               |
+| 🪟 **Computer to reach, Windows** | Windows 11, 64-bit. A [pre-release](https://github.com/havtbao2603/connector/releases/tag/v3.7.0-windows.1) | `connector-windows.zip`               |
 
 Every device also needs [Tailscale](https://tailscale.com/download), signed in to the same account. It is the only way Connector connects: it gives the devices private addresses that work at home and away, without opening a port on your router. It is free for personal use.
 
@@ -164,7 +164,7 @@ Connector was tried on a Redmi A5 with Android 15 and on CachyOS with tmux 3.8. 
 Sign in as the user whose terminals you want to reach, then run:
 
 ```sh
-curl -fsSL https://github.com/habaodunggithub/connector/releases/latest/download/connector-linux.tar.gz | tar xz
+curl -fsSL https://github.com/havtbao2603/connector/releases/latest/download/connector-linux.tar.gz | tar xz
 ./connector-linux/install.sh
 ```
 
@@ -173,10 +173,10 @@ This copies three small programs into your home folder and shows whether SSH and
 <details>
 <summary><b>On Windows (preview)</b></summary>
 
-The Windows side is new and still a [pre-release](https://github.com/habaodunggithub/connector/releases/tag/v3.7.0-windows.1). It was tried on Windows 11 in a virtual machine, so graphics cards, batteries and Wi-Fi there have not been tested, nor has Windows 10. Open Terminal as yourself, not as administrator, and run:
+The Windows side is new and still a [pre-release](https://github.com/havtbao2603/connector/releases/tag/v3.7.0-windows.1). It was tried on Windows 11 in a virtual machine, so graphics cards, batteries and Wi-Fi there have not been tested, nor has Windows 10. Open Terminal as yourself, not as administrator, and run:
 
 ```powershell
-curl.exe -fsSLO https://github.com/habaodunggithub/connector/releases/download/v3.7.0-windows.1/connector-windows.zip
+curl.exe -fsSLO https://github.com/havtbao2603/connector/releases/download/v3.7.0-windows.1/connector-windows.zip
 tar.exe -xf connector-windows.zip
 .\connector-windows\install.cmd
 ```
@@ -196,7 +196,7 @@ in place of `100.x.y.z`.
 
 ```sh
 pkg install openssh python tmux postgresql curl tar
-curl -fsSL https://github.com/habaodunggithub/connector/releases/latest/download/connector-linux.tar.gz | tar xz
+curl -fsSL https://github.com/havtbao2603/connector/releases/latest/download/connector-linux.tar.gz | tar xz
 bash connector-linux/install.sh
 ~/.local/bin/connector on --ip 100.x.y.z
 ~/.local/bin/connector pair
