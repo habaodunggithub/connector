@@ -1,6 +1,7 @@
 // The network as a model that can be turned. The machines stand on the squares of a floor,
 // and a square that is left over is where the next one goes. It is drawn as plain SVG.
 import { calm, still } from './motion.js'
+import { createTape, MARGIN, UNIT } from './tape.js'
 
 const NS = 'http://www.w3.org/2000/svg'
 export function svg(tag, attributes = {}, ...children) {
@@ -26,41 +27,10 @@ const stroke = (list, color, width, extra = {}) => svg('polyline', {
   points: points(list), fill: 'none', stroke: color, 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...extra,
 })
 
-/* In the ASCII theme the model is drawn as the frames are: edges of one thread, and sides in grains, more of them the more light a side gets. */
-const TONES = 9
-const chance = i => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v) }
-const grains = () => svg('defs', {}, ...Array.from({ length: TONES }, (_, level) => {
-  const size = 66
-  const dots = { '.45': '', '.9': '' }
-  for (let i = 0, y = 0; y < size; y += 1.5) for (let x = 0; x < size; x += 1.5, i++) {
-    if (chance(i + 1) > (level / (TONES - 1)) ** 1.3 * .72) continue
-    dots[chance(i + 7000) < .55 ? '.45' : '.9'] += `M${(x + chance(i + 3000)).toFixed(1)} ${(y + chance(i + 5000)).toFixed(1)}h1v1h-1z`
-  }
-  return svg('pattern', { id: 'grain-' + level, width: size, height: size, patternUnits: 'userSpaceOnUse' },
-    svg('rect', { width: size, height: size, fill: blend('#76828f', level * 6, '#141517') }),
-    ...Object.entries(dots).map(([opacity, d]) => svg('path', { d, fill: '#dbe5f0', opacity })))
-}))
-const grain = amount => `url(#grain-${Math.max(0, Math.min(TONES - 1, Math.round(amount / 100 * (TONES - 1))))})`
-function thread(list, strength = 1, width = 1.2) {
-  const path = []
-  for (let k = 0; k < list.length - 1; k++) {
-    const [[x, y], [u, v]] = [list[k], list[k + 1]]
-    const l = Math.hypot(u - x, v - y)
-    const n = Math.max(1, Math.round(l / 2.5))
-    for (let i = 0; i < n; i++) {
-      const off = i || path.length ? (chance(i + k * 31) - .5) * 1.3 : 0
-      path.push([x + (u - x) * i / n - (v - y) / l * off, y + (v - y) * i / n + (u - x) / l * off])
-    }
-  }
-  path.push(list.at(-1))
-  return svg('g', { opacity: strength }, stroke(path, '#9fb6cc', 20, { opacity: .05 }), stroke(path, '#9fb6cc', 11, { opacity: .11 }), stroke(path, '#b9cde0', 4.5, { opacity: .27 }), stroke(path, '#ecf2f9', width))
-}
-const knot = ([cx, cy], r) => svg('g', {}, svg('circle', { cx, cy, r: r * 5, fill: '#9fb6cc', opacity: .12 }), svg('circle', { cx, cy, r: r * 2.6, fill: '#b9cde0', opacity: .3 }), svg('circle', { cx, cy, r, fill: '#eef3f9' }))
-
 /** `onPress` gets the id of a machine, or "add" for the free square. */
 export function createModel({ label, addLabel, onPress }) {
   const node = svg('svg', { class: 'scene', role: 'group', 'aria-label': label })
-  const scene = { yaw: Math.PI / 4, lift: {}, fall: {}, trace: 1, dawn: 1, ripple: 1, spin: 0, hover: null }
+  const scene = { yaw: Math.PI / 4, lift: {}, fall: {}, trace: 1, dawn: 1, ripple: 1, spin: 0, hover: null, focus: null }
   // [from, to]: "from" holds a key that opens "to".
   let machines = []
   let links = []
@@ -68,8 +38,13 @@ export function createModel({ label, addLabel, onPress }) {
   let running = 0
   let clock
   let turn = null
+  let drawing = false
   const layer = svg('g')
-  node.append(grains(), layer)
+  // In the ASCII theme the shapes only take the pointer. What is seen is a recording of them.
+  const tape = createTape(() => draw())
+  const film = svg('foreignObject', { x: -MARGIN, y: -MARGIN, 'pointer-events': 'none' }, tape.canvas)
+  tape.canvas.style.display = 'block'
+  node.append(film, layer)
   const machine = id => machines.find(item => item.id === id)
 
   function seats() {
@@ -103,9 +78,10 @@ export function createModel({ label, addLabel, onPress }) {
     const { theme } = document.documentElement.dataset
     const night = theme !== 'light'
     const crt = theme === 'ascii'
-    const tint = item => crt ? '#d3deea' : item.glow
-    const ink = (color, amount) => crt ? grain(amount) : blend(color, amount, night ? '#15191d' : '#2c3a55')
-    const glass = crt ? '#0d0e10' : night ? '#0a0d11' : '#101a30'
+    const bold = crt ? 1.6 : 1  // a thin line is lost on the tape
+    const tint = item => crt ? '#ffffff' : item.glow
+    const ink = (color, amount) => crt ? blend('#ffffff', amount, '#000000') : blend(color, amount, night ? '#15191d' : '#2c3a55')
+    const glass = crt ? '#050505' : night ? '#0a0d11' : '#101a30'
     const turned = (x, y) => [x * cos - y * sin, x * sin + y * cos]
     const project = (x, y, z = 0) => {
       const [a, b] = turned(x, y)
@@ -114,12 +90,12 @@ export function createModel({ label, addLabel, onPress }) {
     // How much light a side gets that looks towards (x, y), or nothing when it looks away from the viewer.
     const light = (x, y) => {
       const [a, b] = turned(x, y)
-      return b > .001 ? 35 - 12 * a : null
+      return b > .001 ? crt ? 42 - 30 * a : 35 - 12 * a : null
     }
     const out = []
     const names = []
 
-    const floor = svg('g', { opacity: crt ? .17 : night ? .12 : .18 })
+    const floor = svg('g', { opacity: crt ? .27 : night ? .12 : .18 })
     const ex = (wide - 1) / 2 * STEP + 1.75
     const ey = (deep - 1) / 2 * STEP + 1.75
     const squares = n => Math.round(n * 2 / 1.1)
@@ -177,11 +153,8 @@ export function createModel({ label, addLabel, onPress }) {
       if (count < 2) continue
       const drawn = (to === selected ? part.slice(-count) : part.slice(0, count)).map(q => project(...q))
       const group = svg('g', { opacity: lit ? 1 : crt ? .45 : .32 })
-      if (crt && !off) group.append(thread(drawn, 1, lit ? 1.7 : 1.2))
-      else {
-        if (lit) group.append(stroke(drawn, '#fff', 7, { opacity: .16 }))
-        group.append(stroke(drawn, '#fff', lit ? 2 : 1.5, off ? { 'stroke-dasharray': '2 6' } : {}))
-      }
+      if (lit && !crt) group.append(stroke(drawn, '#fff', 7, { opacity: .16 }))
+      group.append(stroke(drawn, '#fff', (lit ? 2 : 1.5) * bold, off ? { 'stroke-dasharray': '2 6' } : {}))
       if (grown > .97) {
         for (const [, target] of ways) {
           const path = target === to ? part : [...part].reverse()
@@ -191,7 +164,7 @@ export function createModel({ label, addLabel, onPress }) {
           const ux = (x - px) / l
           const uy = (y - py) / l
           group.append(stroke([project(x - ux * .3 + uy * .2, y - uy * .3 - ux * .2), project(x, y),
-            project(x - ux * .3 - uy * .2, y - uy * .3 + ux * .2)], '#fff', lit ? 2.2 : 1.5))
+            project(x - ux * .3 - uy * .2, y - uy * .3 + ux * .2)], '#fff', (lit ? 2.2 : 1.5) * bold))
         }
       }
       out.push(group)
@@ -224,13 +197,23 @@ export function createModel({ label, addLabel, onPress }) {
       const z = .16 + up * .26 + (drop?.at || 0)
       const glow = item && tint(item)
       const p = (u, v, h = 0) => project(X + u, Y + v, z + h)
-      /** `edge` is how bright the thread round a side is. */
-      const face = (list, fill, line = '#ffffff80', edge = .8) => {
+      /** `list` begins with a corner and the next one, and ends with the one before. */
+      const face = (list, fill, line = '#ffffff80') => {
         const corners = list.map(q => p(...q))
-        if (!crt) return svg('polygon', { points: points(corners), fill, stroke: line, 'stroke-linejoin': 'round' })
-        const side = document.createDocumentFragment()
-        side.append(svg('polygon', { points: points(corners), fill }))
-        if (line !== 'none' && edge) side.append(thread([...corners, corners[0]], edge))
+        const side = svg('polygon', { points: points(corners), fill, stroke: line, 'stroke-linejoin': 'round' })
+        if (crt && line !== 'none') {
+          const [xs, ys] = [0, 1].map(k => corners.map(q => q[k]))
+          side.setAttribute('data-from', [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)].map(v => v.toFixed(1)).join(' '))
+          // Where the marble of the tape lies: along two edges, and on every side another part of it.
+          const [o, a, b] = list.length > 4 ? [[-RIM, -RIM], [RIM, -RIM], [-RIM, RIM]].map(q => [...q, list[0][2]]) : [list[0], list[1], list.at(-1)]
+          const [from, ...ends] = [o, a, b].map(q => p(...q))
+          const axes = ends.flatMap(([x, y], i) => {
+            const long = Math.hypot(...[a, b][i].map((v, k) => v - o[k])) * UNIT
+            return [(x - from[0]) / long, (y - from[1]) / long]
+          })
+          const slide = [37 * (X + o[1] + o[2]), 53 * (Y + o[0])]
+          side.setAttribute('data-plane', [...axes, from[0] + axes[0] * slide[0] + axes[2] * slide[1], from[1] + axes[1] * slide[0] + axes[3] * slide[1]].map(v => v.toFixed(3)).join(' '))
+        }
         return side
       }
       const plate = (r, h) => [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]].flatMap(([a, b, q]) => Array.from({ length: 7 }, (_, i) => {
@@ -254,9 +237,9 @@ export function createModel({ label, addLabel, onPress }) {
         const [a, b] = [[.24, 0], [0, .34]].map(([x, y]) => [x * cos + y * sin, y * cos - x * sin])
         if (crt) {
           // The next machine is only aimed at.
-          group.append(svg('polygon', { points: points([[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => p(a * 1.12, b * 1.12, -z))), fill: '#ffffff0a' }),
-            ...[[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => thread([p(a * 1.12, b * .62, -z), p(a * 1.12, b * 1.12, -z), p(a * .62, b * 1.12, -z)], .9)),
-            ...[a, b].map(([u, v]) => thread([p(-u, -v, -z), p(u, v, -z)], 1, 1.6)))
+          group.append(svg('polygon', { points: points([[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => p(a * 1.12, b * 1.12, -z))), fill: '#ffffff1f' }),
+            ...[[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => stroke([p(a * 1.12, b * .62, -z), p(a * 1.12, b * 1.12, -z), p(a * .62, b * 1.12, -z)], '#fff', 2.4)),
+            ...[a, b].map(([u, v]) => stroke([p(-u, -v, -z), p(u, v, -z)], '#fff', 3.2)))
           title(addLabel, 0)
           continue
         }
@@ -272,12 +255,12 @@ export function createModel({ label, addLabel, onPress }) {
           const ends = a ? [[u + a * w, v - h], [u + a * w, v + h]] : [[u - w, v + b * h], [u + w, v + b * h]]
           return [face([[...ends[0], low], [...ends[1], low], [...ends[1], high], [...ends[0], high]], ink(glow, amount))]
         }),
-        face([[u - w, v - h, high], [u + w, v - h, high], [u + w, v + h, high], [u - w, v + h, high]], ink(glow, 72))]
+        face([[u - w, v - h, high], [u + w, v - h, high], [u + w, v + h, high], [u - w, v + h, high]], ink(glow, crt ? 92 : 72))]
       const front = light(0, 1) !== null
       const onV = (u0, u1, v, low, high, fill) => face([[u0, v, low], [u1, v, low], [u1, v, high], [u0, v, high]], fill, 'none')
 
-      const shade = svg('polygon', { points: points(plate(1.36 + up * .16, -z).map(q => p(...q))), fill: up > .5 ? glow : crt ? '#08090b' : '#0b1526', opacity: Math.min(.7, .2 + Math.max(0, up) * (crt ? .2 : .4)) })
-      shade.style.filter = 'blur(7px)'
+      const shade = svg('polygon', { points: points(plate(1.36 + up * .16, -z).map(q => p(...q))), fill: crt ? blend('#ffffff', 26 * Math.max(0, Math.min(1, up)), '#000000') : up > .5 ? glow : '#0b1526', opacity: crt ? 1 : Math.min(.7, .2 + Math.max(0, up) * .4) })
+      if (!crt) shade.style.filter = 'blur(7px)'
       group.append(shade)
       const rim = plate(RIM, 0)
       rim.forEach(([u, v], i) => {
@@ -285,23 +268,24 @@ export function createModel({ label, addLabel, onPress }) {
         const l = Math.hypot(u2 - u, v2 - v)
         if (l < .001) return
         const amount = light((v2 - v) / l, (u - u2) / l)
-        if (amount !== null) group.append(face([[u, v, 0], [u2, v2, 0], [u2, v2, -.16], [u, v, -.16]], ink(glow, amount), ink(glow, amount), 0))
+        if (amount !== null) group.append(face([[u, v, 0], [u2, v2, 0], [u2, v2, -.16], [u, v, -.16]], ink(glow, amount), ink(glow, amount)))
       })
+      const lifted = Math.max(0, Math.min(1, up))
+      group.append(face(rim, ink(glow, crt ? (item.off ? 16 : 36 + 34 * lifted) : item.off ? 34 : 60), up > .5 ? '#fffffff2' : '#ffffff66'))
       if (crt) {
-        const low = [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => [a * RIM, b * RIM, -.16]).sort((a, b) => p(...a)[0] - p(...b)[0])
-        const near = low.slice(1, 3).sort((a, b) => p(...b)[1] - p(...a)[1])[0]
-        group.append(thread([low[0], near, low[3]].map(q => p(...q)), .5))
+        // What stands there keeps the light from the floor behind it.
+        const [w, h] = { laptop: [.85, .95], server: [.95, .8], tower: [.65, .95] }[item.kind] || [.6, .24]
+        const [u, v] = [.16 * cos + .12 * sin, .12 * cos - .16 * sin]
+        group.append(svg('polygon', { points: points([[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([a, b]) => p(a * w + u, b * h + v))), fill: '#000', opacity: .6 }))
       }
-      group.append(face(rim, ink(glow, crt ? (item.off ? 22 : 40 + 18 * Math.max(0, up)) : item.off ? 34 : 60), up > .5 ? '#fffffff2' : '#ffffff66', .6 + .4 * Math.max(0, Math.min(1, up))))
-      if (crt) for (const [a, b] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) group.append(knot(p(a * RIM, b * RIM), 1.8 + .8 * Math.max(0, up)))
 
       let top = 1.9
       if (item.kind === 'laptop') {
         const lid = (v, h) => [-.52 - .4 * h, v, .1 + 1.12 * h]
         group.append(...solid(.12, 0, .62, .86, 0, .09),
-          ...(crt ? [-.24, -.09, .06, .21].map(u => stroke([p(u, -.68, .092), p(u, .68, .092)], '#eef3f9', s * .06, { 'stroke-dasharray': `${s * .07} ${s * .05}`, 'stroke-linecap': 'butt', opacity: .8 }))
-            : [face([[-.32, -.68, .092], [.24, -.68, .092], [.24, .68, .092], [-.32, .68, .092]], '#ffffff38', 'none')]),
-          face([[.36, -.24, .092], [.62, -.24, .092], [.62, .24, .092], [.36, .24, .092]], '#ffffff4d', 'none'))
+          face([[-.32, -.68, .092], [.24, -.68, .092], [.24, .68, .092], [-.32, .68, .092]].map(([u, v, h]) => crt ? [u * 1.06 + .02, v * 1.08, h] : [u, v, h]), crt ? glass : '#ffffff38', 'none'),
+          ...(crt ? [-.24, -.09, .06, .21].map(u => stroke([p(u, -.68, .092), p(u, .68, .092)], '#ffffff', s * .075, { 'stroke-dasharray': `${s * .07} ${s * .05}`, 'stroke-linecap': 'butt', opacity: .8 })) : []),
+          face([[.36, -.24, .092], [.62, -.24, .092], [.62, .24, .092], [.36, .24, .092]], crt ? '#00000066' : '#ffffff4d', 'none'))
         const corners = [lid(-.86, 0), lid(.86, 0), lid(.86, 1), lid(-.86, 1)]
         const q = corners.map(c => p(...c))
         const looks = q.reduce((sum, [x, y], i) => sum + x * q[(i + 1) % 4][1] - q[(i + 1) % 4][0] * y, 0) > 0
@@ -315,10 +299,10 @@ export function createModel({ label, addLabel, onPress }) {
           const low = i * .46
           group.append(...solid(0, 0, .8, .68, low, low + .39))
           if (!front) continue
-          group.append(onV(-.7, .7, .682, low + .09, low + .3, glass))
+          group.append(onV(-.7, .7, .682, low + (crt ? .06 : .09), low + (crt ? .33 : .3), glass))
           const [lx, ly] = p(-.54, .684, low + .195)
-          group.append(svg('circle', { cx: lx, cy: ly, r: s * .045, fill: item.off ? '#ffffff59' : crt ? '#f4f8fc' : '#b6ffd6' }),
-            stroke([p(-.24, .684, low + .195), p(.54, .684, low + .195)], '#ffffff80', s * .03, { 'stroke-dasharray': `${s * .02} ${s * .09}` }))
+          group.append(svg('circle', { cx: lx, cy: ly, r: s * (crt ? .065 : .045), fill: item.off ? '#ffffff59' : crt ? '#f4f8fc' : '#b6ffd6' }),
+            stroke([p(-.24, .684, low + .195), p(.54, .684, low + .195)], crt ? '#ffffff' : '#ffffff80', s * (crt ? .07 : .03), { 'stroke-dasharray': `${s * (crt ? .04 : .02)} ${s * .09}` }))
         }
         top = 1.75
       } else if (item.kind === 'tower') {
@@ -341,12 +325,25 @@ export function createModel({ label, addLabel, onPress }) {
       }
       title(item.name, top)
     }
-    out.push(svg('g', { 'pointer-events': 'none' }, ...names))
     node.setAttribute('viewBox', `0 0 ${width} ${height}`)
+    const shapes = svg('g', {}, ...out)
+    // The points of the tape are finer when the model is small. Without the tape its shapes are shown as they are, in grey.
+    const taped = crt && tape.show(shapes, width, height, Math.max(.55, Math.min(1, s / 60)))
+    film.style.display = taped ? '' : 'none'
+    if (taped) {
+      shapes.setAttribute('opacity', 0)
+      shapes.replaceChildren(...out.filter(shape => shape.matches('.device')))
+      film.setAttribute('width', width + 2 * MARGIN)
+      film.setAttribute('height', height + 2 * MARGIN)
+    }
     const focused = node.contains(document.activeElement) && document.activeElement.dataset.id
-    layer.replaceChildren(...out)
+    drawing = true
+    layer.replaceChildren(shapes, svg('g', { 'pointer-events': 'none' }, ...names))
     if (focused) node.querySelector(`[data-id='${CSS.escape(focused)}']`)?.focus({ preventScroll: true })
+    drawing = false
   }
+
+  const height = id => id === selected ? 1 : id === scene.hover || id === scene.focus ? .34 : 0
 
   /* One loop moves the whole model, and it sleeps as soon as nothing moves any more. */
 
@@ -368,7 +365,7 @@ export function createModel({ label, addLabel, onPress }) {
         body.speed = 0
       } else busy = true
     }
-    for (const { id } of machines) spring(scene.lift[id] ||= { at: 0, speed: 0 }, id === selected ? 1 : id === scene.hover ? .34 : 0, 300, 19)
+    for (const { id } of machines) spring(scene.lift[id] ||= { at: 0, speed: 0 }, height(id), 300, 19)
     for (const [id, body] of Object.entries(scene.fall)) {
       if (time < body.from) { busy = true; continue }
       spring(body, 0, 210, 17)
@@ -391,7 +388,7 @@ export function createModel({ label, addLabel, onPress }) {
   }
 
   function rest() {
-    for (const { id } of machines) scene.lift[id] = { at: id === selected ? 1 : 0, speed: 0 }
+    for (const { id } of machines) scene.lift[id] = { at: height(id), speed: 0 }
     Object.assign(scene, { trace: 1, ripple: 1, dawn: 1, fall: {}, spin: 0 })
     draw()
   }
@@ -437,6 +434,15 @@ export function createModel({ label, addLabel, onPress }) {
   }
   node.addEventListener('pointerover', event => hover(event.pointerType === 'mouse' && !turn ? event.target.closest('.device')?.dataset.id || null : null))
   node.addEventListener('pointerleave', () => hover(null))
+  // The shapes of the ASCII theme cannot be seen, so the machine that has the keyboard rises as under the pointer.
+  const focus = id => {
+    if (drawing || id === scene.focus) return
+    scene.focus = id
+    if (calm.matches) rest()
+    else wake()
+  }
+  node.addEventListener('focusin', event => focus(document.documentElement.dataset.theme === 'ascii' && event.target.matches(':focus-visible') ? event.target.dataset.id : null))
+  node.addEventListener('focusout', () => focus(null))
   node.addEventListener('keydown', event => {
     if (['Enter', ' '].includes(event.key) && event.target.dataset.id) {
       event.preventDefault()
