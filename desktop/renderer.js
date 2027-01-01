@@ -43,10 +43,17 @@ function updateTheme() {
     for (const { term } of tabs.values()) dressTerminal(term, 'desktop')
   }
   network?.redrawModel()
+  call('windowButtons', { light: next === 'light' })
 }
 let network
 systemDark.addEventListener('change', updateTheme)
 updateTheme()
+
+/** Without a title bar the page itself has to leave room for the buttons of the window. A film on the full screen has none. */
+const buttons = navigator.windowControlsOverlay
+const makeRoom = () => document.documentElement.toggleAttribute('data-bare', !!buttons?.visible)
+buttons?.addEventListener('geometrychange', makeRoom)
+makeRoom()
 
 const showing = (host, view) => state.selected === host.id && state.section === view
 const hue = session => 'h' + (Number(session.id?.slice(1)) % 5 || 0)

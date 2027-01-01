@@ -184,6 +184,14 @@ dialog { --light: var(--press); }
   .board { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* A window without a title bar (Windows). It is moved by the strip beside its buttons, and nothing to press lies there. */
+#grip { display: none; }
+[data-bare] #grip { display: block; position: fixed; inset: 0 0 auto; height: 32px; -webkit-app-region: drag; }
+[data-bare] dialog { -webkit-app-region: no-drag; }
+[data-bare] #dashboard { padding-top: 24px; }
+/* On a light page the buttons are dark, so they stay off the dark glass. */
+[data-bare][data-theme='light'] #terminal-view { top: 32px; }
+
 /* Before a computer is paired, and while there is nothing to show */
 .first { max-width: 560px; margin-inline: auto; }
 .first .welcome { padding-top: 6px; }

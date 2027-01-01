@@ -284,6 +284,8 @@ const operations = {
     if (typeof url !== 'string' || !URL.canParse(url) || !/^(https?|mailto):$/.test(new URL(url).protocol)) throw new Error('This link cannot be opened.')
     return shell.openExternal(url)
   },
+  /** The buttons of the window have to be seen on the page of each theme. */
+  windowButtons: ({ light }) => { if (bare) window.setTitleBarOverlay({ symbolColor: light ? '#14181a' : '#eef1f2' }) },
   latency: ({ id }) => connections.latency(profile(id)),
   transfers: () => queue.list(),
   paste: ({ items }) => {
@@ -314,6 +316,9 @@ const operations = {
   sendPicture: ({ id }) => sendPicture(profile(id)),
 }
 
+/** On Windows the page reaches the top of the window, and only the three buttons of the window lie on it. */
+const bare = process.platform === 'win32'
+
 function startWindow() {
   // The first page shows much at once, so it takes what the screen has, up to a laptop's size.
   const { width, height } = screen.getPrimaryDisplay().workAreaSize
@@ -321,6 +326,8 @@ function startWindow() {
     width: Math.min(1600, width), height: Math.min(1000, height), minWidth: 650, minHeight: 470,
     backgroundColor: '#e3e8e9', title: 'Connector',
     icon: path.join(__dirname, 'dist/logo.png'),
+    // The page keeps the same 32px free (#grip in renderer.css).
+    ...bare && { titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#14181a', height: 32 } },
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true, nodeIntegration: false, sandbox: true,
