@@ -1,6 +1,6 @@
 import './renderer.css'
 import '../ui/ascii.css'
-import { applyTheme, dressTerminal, terminalFont, terminalFontReady, terminalTheme, themes, stripNote, whenSeen } from '../ui/theme.js'
+import { applyTheme, cutRows, dressTerminal, terminalFont, terminalFontReady, terminalTheme, themes, stripNote, whenSeen } from '../ui/theme.js'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { AppWindow, ArrowLeft, ChevronRight, ClipboardPaste, Copy, Database, Ellipsis, Folder, HardDriveDownload, History, Minus, Network, PanelLeft, Pencil, Plug, Plus,
@@ -695,6 +695,7 @@ async function openTerminal(host, session) {
     disableStdin: true })
   const fit = new FitAddon()
   term.loadAddon(fit)
+  cutRows(term)
   const tab = { id, host, name: session.name, colour: hue(session), token: session.token, pane, term, fit }
   tab.desk = createDesk(tab, { pane, session, fit: () => fitTerminal(tab),
     live: () => { if (tab.history) closeHistory(tab) } })

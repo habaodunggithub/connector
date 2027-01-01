@@ -357,8 +357,9 @@
 [data-theme='ascii'] #terminal-view { border-image: var(--band-art) 110 80 2 80 / 55px 40px 1px 40px / 17px 0 0 stretch; }
 [data-theme='ascii'] #terminal-view::before { content: 'tmux\2007' 'attach' / ''; inset: 1px 10px auto 24px; font: 400 16px/17px var(--crt); text-shadow: none; color: #101113; background: none; }
 [data-theme='ascii'] :is(.terminal-pane, #console) :is(.xterm-rows, .terminal-history-output) { text-shadow: none; }
-/* A letter with two marks, as in "lỗi", is higher than its row. The row may not cut the upper one off. */
-[data-theme='ascii'] .xterm-rows > div { overflow: visible !important; }
+/* A letter with two marks, as in "lỗi", is higher than its row. The row may not cut the upper one off.
+   It still ends at its last column: past that xterm may hold what stood there before the terminal became narrower. */
+[data-theme='ascii'] .xterm-rows > div { overflow: clip visible !important; }
 /* The row above may have another ground, so each letter brings a little of its own: dark round a light one, light round a dark one. */
 [data-theme='ascii'] .xterm-rows { text-shadow: 0 0 1px #17181a, 0 0 1px #17181a, 0 0 2px #17181a !important; }
 [data-theme='ascii'] .xterm-rows :is(.xterm-bg-257, .xterm-bg-7, .xterm-bg-15) { text-shadow: 0 0 1px #ecf1f9, 0 0 2px #ecf1f9, 0 0 2px #ecf1f9; }

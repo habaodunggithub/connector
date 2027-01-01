@@ -17,7 +17,7 @@ import { historyReader } from './history.js'
 import { linkAt } from './links.js'
 import { mobileKeyboard } from './keyboard.js'
 import { pasteable } from './nodes.js'
-import { dressTerminal, terminalFont, terminalTheme } from './theme.js'
+import { cutRows, dressTerminal, terminalFont, terminalTheme } from './theme.js'
 import { touchScroll } from './scroll.js'
 
 const KEYS = [
@@ -214,6 +214,7 @@ export function terminalScreen({ request, step, hold, follow }) {
       })
       fit = new FitAddon()
       term.loadAddon(fit)
+      cutRows(term)
       term.open(box)
       // xterm itself reports clicks and answers questions from tmux. Those are not typing
       // and must not end reading the history.

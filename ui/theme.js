@@ -79,6 +79,18 @@ export function whenSeen({ element }, change) {
   }).observe(element)
 }
 
+/** Makes rows end where a terminal that became narrower ends. On the screen that tmux uses, xterm 5.5 leaves them as long
+    as they were, with the old text past the edge, where it is painted and copied along. There is no public way to cut them. */
+export function cutRows(term) {
+  term.onResize(({ cols }) => {
+    const { alternate } = term.buffer
+    for (let y = 0; y < alternate.length; y++) {
+      const row = alternate.getLine(y)?._line
+      if (row?.length > cols) row.resize(cols)
+    }
+  })
+}
+
 /** Gives an open terminal the look of the theme that was just chosen. */
 export async function dressTerminal(term, client) {
   term.options.theme = terminalTheme(client)
